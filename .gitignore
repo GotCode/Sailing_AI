@@ -49,3 +49,7 @@ yarn-error.*
 *.zip
 *.b64
 *.bundle
+
+# Test coverage reports (backend and frontend)
+backend/coverage/
+coverage/
