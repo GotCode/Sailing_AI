@@ -4,7 +4,7 @@
 
 1. **Azure CLI**: Install from https://docs.microsoft.com/en-us/cli/azure/install-azure-cli
 2. **Azure Account**: Sign up at https://azure.microsoft.com/
-3. **Node.js 18+**: Installed on your local machine
+3. **Node.js 20+**: Installed on your local machine
 
 ## Step 1: Azure Login
 
@@ -56,7 +56,7 @@ az webapp create \
   --resource-group lagoon440-rg \
   --plan lagoon440-plan \
   --name lagoon440-api \
-  --runtime "NODE:18-lts"
+  --runtime "NODE:20-lts"
 ```
 
 ## Step 6: Configure Environment Variables
@@ -85,7 +85,7 @@ npm run build
 az webapp up \
   --name lagoon440-api \
   --resource-group lagoon440-rg \
-  --runtime "NODE:18-lts"
+  --runtime "NODE:20-lts"
 ```
 
 ### Option B: Using GitHub Actions

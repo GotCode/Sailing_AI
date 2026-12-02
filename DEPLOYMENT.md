@@ -32,7 +32,7 @@ The Lagoon 440 Sailing App consists of two main components:
 
 - Azure account (https://azure.microsoft.com/)
 - Azure CLI installed
-- Node.js 18+
+- Node.js 20+
 - MongoDB Atlas account OR Azure Cosmos DB
 
 ### Step 1: Set up MongoDB
@@ -93,7 +93,7 @@ az webapp create \
   --resource-group lagoon440-rg \
   --plan lagoon440-plan \
   --name lagoon440-api \
-  --runtime "NODE:18-lts"
+  --runtime "NODE:20-lts"
 
 # Configure environment variables
 az webapp config appsettings set \
