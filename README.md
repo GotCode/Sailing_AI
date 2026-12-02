@@ -264,7 +264,7 @@ lagoon440-sailing-app/
 │   │   └── middleware/
 │   │       └── auth.ts
 │   └── package.json
-├── DEPLOYMENT.md                    # Complete deployment guide
+├── DEPLOYMENT.md                    # Deployment guide (backend + Web/iOS/Android)
 ├── POLAR_GUIDE.md                   # Polar diagram documentation
 └── README.md
 ```
