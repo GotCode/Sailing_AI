@@ -1,41 +1,136 @@
 # Lagoon 440 Sailing App - Complete Deployment Guide
 
+## Contents
+
+- [Architecture Overview](#architecture-overview)
+- [Quick Start (Web — default)](#quick-start-web--default)
+- [Part 1: Backend Server](#part-1-backend-server)
+- [Part 2: Frontend App](#part-2-frontend-app)
+  - [2.1 Shared configuration (all platforms)](#21-shared-configuration-all-platforms)
+  - [2.2 Web (default)](#22-web-default)
+  - [2.3 iOS](#23-ios)
+  - [2.4 Android](#24-android)
+- [Parts 3–8: Features, testing and operations](#part-3-weather-monitoring-setup)
+
 ## Architecture Overview
 
 The Lagoon 440 Sailing App consists of two main components:
 
-1. **Mobile App** (React Native/Expo) - iOS, Android, and Web
-2. **Backend API** (Node.js/Express) - Hosted on Azure
+1. **Backend Server** (Node.js/Express API) - hosted on Azure App Service
+2. **Frontend App** (React Native/Expo) - one codebase, three targets:
+   - **Web** (default installation)
+   - iOS
+   - Android
 
 ```
-┌──────────────┐
-│  Mobile App  │
-│ (Expo/React  │
-│   Native)    │
-└──────┬───────┘
-       │ HTTPS/REST
-       ▼
-┌──────────────────┐
-│   Azure Web App  │
-│  (Node.js API)   │
-└──────┬───────────┘
-       │
-       ├─► MongoDB (Cosmos DB)
-       ├─► Windy.com API
-       ├─► Twilio (SMS)
-       └─► Expo Push Service
+┌────────────────────────────────────────┐
+│          Frontend App (Expo)           │
+│  ┌──────────┐  ┌───────┐  ┌─────────┐  │
+│  │ Web      │  │ iOS   │  │ Android │  │
+│  │(default) │  │       │  │         │  │
+│  └──────────┘  └───────┘  └─────────┘  │
+└───────────────────┬────────────────────┘
+                    │ HTTPS/REST  (EXPO_PUBLIC_API_URL)
+                    ▼
+          ┌──────────────────┐
+          │  Azure Web App   │
+          │  (Node.js API)   │
+          └────────┬─────────┘
+                   │
+                   ├─► MongoDB (Cosmos DB / Atlas)
+                   ├─► Twilio (SMS)
+                   └─► Expo Push Service
 ```
 
-## Part 1: Backend Deployment to Azure
+The frontend also calls the Windy.com forecast API directly from the client.
+
+## Quick Start (Web — default)
+
+The Web app is the default installation. To run the full stack locally:
+
+```bash
+# 1. Install frontend + backend dependencies
+npm run setup
+```
+
+```bash
+# 2. Configure and start the backend (terminal 1)
+cd backend
+cp .env.example .env      # then edit values — see Part 1, Step 1
+npm run dev
+```
+
+```bash
+# 3. Start the Web app (terminal 2, from the repo root)
+npm run web
+```
+
+`npm run web` starts Expo in web mode and opens your browser automatically.
+The app talks to `http://localhost:3000/api` unless `EXPO_PUBLIC_API_URL` is set (see 2.1).
+
+Only follow 2.3 / 2.4 if you also need native iOS or Android builds.
+
+---
+
+## Part 1: Backend Server
 
 ### Prerequisites
 
 - Azure account (https://azure.microsoft.com/)
 - Azure CLI installed
-- Node.js 18+
+- Node.js 20 LTS (Node 18 is end-of-life and no longer offered by Azure App Service)
 - MongoDB Atlas account OR Azure Cosmos DB
 
-### Step 1: Set up MongoDB
+### Step 1: Backend configuration (environment variables)
+
+The backend reads its configuration from environment variables (locally from `backend/.env`,
+in Azure from App Settings). A template is in `backend/.env.example`.
+
+| Variable | Required | Purpose |
+|----------|----------|---------|
+| `PORT` | No (default `3000`) | HTTP port. Azure sets this automatically. |
+| `NODE_ENV` | Yes in production | Set to `production` in Azure. |
+| `MONGODB_URI` | Yes | MongoDB / Cosmos DB connection string (default `mongodb://localhost:27017/lagoon440`). |
+| `JWT_SECRET` | **Yes** | Secret used to sign login tokens. Use a long random value; never the example value. |
+| `TWILIO_ACCOUNT_SID` | Only for SMS | Twilio account SID. |
+| `TWILIO_AUTH_TOKEN` | Only for SMS | Twilio auth token. |
+| `TWILIO_PHONE_NUMBER` | Only for SMS | Sending number in E.164 format, e.g. `+1234567890`. |
+
+Generate a strong JWT secret:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+> Never commit `backend/.env`. In Azure, store secrets in App Settings or Azure Key Vault.
+
+### Step 2: Run the backend locally
+
+```bash
+cd backend
+npm install
+npm run dev          # hot-reload development server on http://localhost:3000
+```
+
+Production-style run and tests:
+
+```bash
+cd backend
+npm run build && npm start
+```
+
+```bash
+cd backend
+npm test
+```
+
+Check it is up:
+
+```bash
+curl http://localhost:3000/api/health
+```
+
+### Step 3: Set up MongoDB
 
 **Option A: Azure Cosmos DB (Recommended for Azure)**
 
@@ -67,13 +162,13 @@ az cosmosdb keys list \
 2. Create a free cluster
 3. Get connection string from Atlas dashboard
 
-### Step 2: Set up Twilio for SMS (Optional)
+### Step 4: Set up Twilio for SMS (Optional)
 
 1. Sign up at https://www.twilio.com/
 2. Get Account SID, Auth Token, and Phone Number
 3. Add credits for SMS sending
 
-### Step 3: Deploy Backend to Azure
+### Step 5: Deploy the backend to Azure
 
 ```bash
 cd backend
@@ -93,9 +188,9 @@ az webapp create \
   --resource-group lagoon440-rg \
   --plan lagoon440-plan \
   --name lagoon440-api \
-  --runtime "NODE:18-lts"
+  --runtime "NODE:20-lts"
 
-# Configure environment variables
+# Configure environment variables (see Step 1 for the full list)
 az webapp config appsettings set \
   --resource-group lagoon440-rg \
   --name lagoon440-api \
@@ -103,30 +198,48 @@ az webapp config appsettings set \
     NODE_ENV=production \
     MONGODB_URI="<your-mongodb-connection-string>" \
     JWT_SECRET="<generate-random-secret-key>" \
-    WINDY_API_KEY="<your-windy-api-key>" \
     TWILIO_ACCOUNT_SID="<your-twilio-sid>" \
     TWILIO_AUTH_TOKEN="<your-twilio-token>" \
     TWILIO_PHONE_NUMBER="<your-twilio-number>"
 
-# Deploy
+# Enforce HTTPS
+az webapp update \
+  --resource-group lagoon440-rg \
+  --name lagoon440-api \
+  --https-only true
+
+# Build and deploy
 npm run build
 az webapp up \
   --name lagoon440-api \
   --resource-group lagoon440-rg
 
-# Enable CORS
-az webapp cors add \
-  --resource-group lagoon440-rg \
-  --name lagoon440-api \
-  --allowed-origins "*"
-
 # Test deployment
-curl https://lagoon440-api.azurewebsites.net/health
+curl https://lagoon440-api.azurewebsites.net/api/health
 ```
 
 Your backend API should now be live at: `https://lagoon440-api.azurewebsites.net`
 
-### Step 4: Monitor Backend
+**Continuous deployment:** `.github/workflows/azure-deploy.yml` builds and deploys the
+backend on every push to `main`. It needs the repository secret
+`AZURE_WEBAPP_PUBLISH_PROFILE` (download from the Web App's *Overview → Get publish profile*).
+
+### Step 6: CORS (allow the Web app's origin)
+
+Native iOS/Android apps are not subject to CORS; the **Web app is**. Allow only the
+origin(s) the Web app is served from — avoid `*` in production:
+
+```bash
+az webapp cors add \
+  --resource-group lagoon440-rg \
+  --name lagoon440-api \
+  --allowed-origins "https://<your-web-app-domain>"
+```
+
+For local development, `http://localhost:8081` (the Expo web dev server) also needs access;
+the backend's default `cors()` middleware already allows it when running locally.
+
+### Step 7: Monitor the backend
 
 ```bash
 # View real-time logs
@@ -137,74 +250,201 @@ az monitor metrics list \
   --resource /subscriptions/<subscription-id>/resourceGroups/lagoon440-rg/providers/Microsoft.Web/sites/lagoon440-api
 ```
 
-## Part 2: Mobile App Configuration
+---
 
-### Update API Endpoint
+## Part 2: Frontend App
 
-1. Create `/src/config/api.ts`:
+### 2.1 Shared configuration (all platforms)
 
-```typescript
-export const API_BASE_URL = __DEV__
-  ? 'http://localhost:3000'
-  : 'https://lagoon440-api.azurewebsites.net';
+These settings apply to Web, iOS and Android alike.
 
-export const API_ENDPOINTS = {
-  AUTH: {
-    REGISTER: '/api/auth/register',
-    LOGIN: '/api/auth/login',
-    PROFILE: '/api/auth/profile',
-    PUSH_TOKEN: '/api/auth/push-token',
-  },
-  ROUTES: {
-    LIST: '/api/routes',
-    CREATE: '/api/routes',
-    UPDATE: (id: string) => `/api/routes/${id}`,
-    DELETE: (id: string) => `/api/routes/${id}`,
-    ACTIVATE: (id: string) => `/api/routes/${id}/activate`,
-  },
-  WEATHER: {
-    HISTORY: '/api/weather/history',
-    SAVE: '/api/weather/history',
-    ACCURACY: '/api/weather/accuracy',
-  },
-  NOTIFICATIONS: {
-    PUSH: '/api/notifications/push',
-    SMS: '/api/notifications/sms',
-    ALERT: '/api/notifications/weather-alert',
-  },
-};
-```
+**Backend URL** — the app reads `EXPO_PUBLIC_API_URL` at build time
+(`src/contexts/AuthContext.tsx`, `src/services/notificationApi.ts`).
+The value **must include the `/api` suffix**. If unset, it falls back to `http://localhost:3000/api`.
 
-### Install Additional Dependencies
+| Environment | `EXPO_PUBLIC_API_URL` |
+|-------------|------------------------|
+| Local (Web / iOS Simulator) | `http://localhost:3000/api` (default — nothing to set) |
+| Local (Android Emulator) | `http://10.0.2.2:3000/api` |
+| Local (physical phone via Expo Go) | `http://<your-computer-LAN-IP>:3000/api` |
+| Production | `https://lagoon440-api.azurewebsites.net/api` |
+
+Set it in a `.env` file in the repository root (Expo loads it automatically):
 
 ```bash
-npm install expo-notifications expo-secure-store @react-native-async-storage/async-storage
+echo "EXPO_PUBLIC_API_URL=https://lagoon440-api.azurewebsites.net/api" > .env
 ```
 
-### Build and Deploy Mobile App
+> `EXPO_PUBLIC_*` values are embedded in the shipped app and visible to anyone.
+> Never put secrets (JWT secret, Twilio credentials, DB strings) in them — those belong on the backend only.
 
-**For Development:**
+**App identity** — `app.json` holds shared metadata: `name` (`Lagoon 440 Sailing`),
+`slug`, `version`, icon and splash. Bump `version` for each release.
+
+**Install dependencies** (once, from the repository root):
+
 ```bash
-npx expo start
+npm install --legacy-peer-deps
 ```
 
-**For Production (iOS):**
-```bash
-# Build for iOS
-eas build --platform ios
+### 2.2 Web (default)
 
-# Submit to App Store
+Web is the default installation and needs no app-store accounts or device tooling.
+
+**Configuration** — `app.json → expo.web`:
+
+```json
+"web": {
+  "favicon": "./assets/favicon.png"
+}
+```
+
+Maps on Web use Leaflet (`leaflet`, `react-leaflet`); no Google Maps key is required for the base map.
+Location uses the browser Geolocation API, which only works on `https://` origins (or `localhost`).
+
+**Run locally:**
+
+```bash
+npm run web
+```
+
+This runs `scripts/open-web.js`, which starts `expo start --web` and opens the browser
+(normally `http://localhost:8081`).
+
+**Build for production** (static site written to `dist/`):
+
+```bash
+EXPO_PUBLIC_API_URL=https://lagoon440-api.azurewebsites.net/api npx expo export --platform web
+```
+
+**Deploy to Azure Static Web Apps** (recommended, keeps everything in Azure):
+
+```bash
+# Create the Static Web App (one time)
+az staticwebapp create \
+  --name lagoon440-web \
+  --resource-group lagoon440-rg \
+  --location eastus2 \
+  --sku Free
+```
+
+```bash
+# Deploy the dist/ folder
+npx @azure/static-web-apps-cli deploy ./dist --env production \
+  --deployment-token "$(az staticwebapp secrets list --name lagoon440-web --resource-group lagoon440-rg --query properties.apiKey -o tsv)"
+```
+
+So that page refreshes don't 404, add `public/staticwebapp.config.json` (copied into `dist/` on export):
+
+```json
+{
+  "navigationFallback": { "rewrite": "/index.html" }
+}
+```
+
+Any static host works (Netlify, Vercel, S3 + CloudFront, Nginx) — upload `dist/` and add an
+SPA fallback to `index.html`.
+
+**After deploying:** add the Web app's URL to the backend CORS list (Part 1, Step 6).
+
+**Web limitations:**
+- Push notifications (Expo push) are not available on Web — use SMS alerts instead.
+- Device sensors (compass/motion via `expo-sensors`) depend on browser support and are limited on desktop.
+
+### 2.3 iOS
+
+**Prerequisites:** Apple Developer account ($99/year), Expo account, EAS CLI
+(`npm install -g eas-cli`). A Mac with Xcode is needed only for the local simulator.
+
+**Configuration** — `app.json → expo.ios`:
+
+| Key | Value | Notes |
+|-----|-------|-------|
+| `bundleIdentifier` | `com.sailing.lagoon440` | Must be unique and match App Store Connect. |
+| `supportsTablet` | `true` | iPad support. |
+| `infoPlist.NSLocationWhenInUseUsageDescription` | location permission text | Required by Apple for GPS access. |
+| `buildNumber` | e.g. `"1"` | Add and increment for each App Store upload. |
+
+**Run locally:**
+
+```bash
+npm run ios
+```
+
+(Opens the iOS Simulator on a Mac, or scan the QR code with Expo Go on an iPhone.)
+
+**Build and submit:**
+
+```bash
+eas login
+```
+
+```bash
+eas build:configure     # creates eas.json (first time only)
+```
+
+Add the production backend URL to the build profile in `eas.json`:
+
+```json
+{
+  "build": {
+    "production": {
+      "env": { "EXPO_PUBLIC_API_URL": "https://lagoon440-api.azurewebsites.net/api" }
+    }
+  }
+}
+```
+
+```bash
+eas build --platform ios --profile production
+```
+
+```bash
 eas submit --platform ios
 ```
 
-**For Production (Android):**
-```bash
-# Build for Android
-eas build --platform android
+**Push notifications:** EAS manages the Apple Push Notification (APNs) key when you build;
+accept the prompt to generate one. See Part 4.
 
-# Submit to Play Store
+### 2.4 Android
+
+**Prerequisites:** Google Play Console account ($25 one-time), Expo account, EAS CLI.
+Android Studio is needed only for the local emulator.
+
+**Configuration** — `app.json → expo.android`:
+
+| Key | Value | Notes |
+|-----|-------|-------|
+| `package` | `com.sailing.lagoon440` | Must be unique and match the Play Console listing. |
+| `permissions` | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | GPS access. |
+| `adaptiveIcon` | `./assets/adaptive-icon.png` on white | Launcher icon. |
+| `versionCode` | e.g. `1` | Add and increment for each Play Store upload. |
+
+**Run locally:**
+
+```bash
+npm run android
+```
+
+(The Android Emulator reaches your computer's backend at `10.0.2.2` — set
+`EXPO_PUBLIC_API_URL=http://10.0.2.2:3000/api`. See 2.1.)
+
+**Build and submit** (uses the same `eas.json` production profile as iOS):
+
+```bash
+eas build --platform android --profile production
+```
+
+```bash
 eas submit --platform android
 ```
+
+The first Play Store upload must be done manually in the Play Console; `eas submit` works after that.
+
+**Push notifications:** Android push requires Firebase Cloud Messaging (FCM) credentials —
+upload them with `eas credentials`. See Part 4.
+
+---
 
 ## Part 3: Weather Monitoring Setup
 
@@ -234,7 +474,13 @@ const monitoringService = getWeatherMonitoringService(monitoringConfig);
 monitoringService.startMonitoring(currentRoute, currentGPSPosition);
 ```
 
-## Part 4: Push Notifications Setup
+## Part 4: Push Notifications Setup (iOS & Android)
+
+Push notifications are native-only (not available on Web). Install the required packages first:
+
+```bash
+npx expo install expo-notifications expo-secure-store
+```
 
 ### Configure Expo Notifications
 
@@ -444,7 +690,7 @@ az cosmosdb restore \
 - [ ] Change default JWT secret
 - [ ] Enable HTTPS only
 - [ ] Set up Azure Key Vault for secrets
-- [ ] Configure CORS for specific domains only
+- [ ] Configure CORS for your Web app domain only (no `*` in production)
 - [ ] Enable Azure AD authentication
 - [ ] Set up rate limiting
 - [ ] Enable database encryption
@@ -487,7 +733,7 @@ For issues:
 1. ✅ Deploy backend to Azure
 2. ✅ Configure environment variables
 3. ✅ Test all API endpoints
-4. ✅ Build and deploy mobile app
+4. ✅ Deploy the Web app (default), then iOS/Android if needed
 5. ✅ Set up push notifications
 6. ✅ Configure SMS alerts
 7. ✅ Test weather monitoring
