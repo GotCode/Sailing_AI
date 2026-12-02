@@ -66,7 +66,7 @@ This package contains the complete Lagoon 440 Sailing Mobile Application with al
 ## Installation Instructions
 
 ### Prerequisites
-- Node.js 18+ and npm
+- Node.js 20 LTS+ and npm
 - MongoDB (local or cloud)
 - Expo CLI: `npm install -g expo-cli`
 

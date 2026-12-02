@@ -54,5 +54,8 @@
     "@expo/image-utils": "0.8.12",
     "jimp-compact": "0.16.2"
   },
-  "private": true
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  }
 }
