@@ -220,6 +220,20 @@ curl https://lagoon440-api.azurewebsites.net/api/health
 
 Your backend API should now be live at: `https://lagoon440-api.azurewebsites.net`
 
+**Upgrading an existing Web App from Node 18:** the runtime is a setting on the Web App itself,
+so redeploying code does not change it. Switch it once, then restart:
+
+```bash
+az webapp config set \
+  --resource-group lagoon440-rg \
+  --name lagoon440-api \
+  --linux-fx-version "NODE|20-lts"
+```
+
+```bash
+az webapp restart --resource-group lagoon440-rg --name lagoon440-api
+```
+
 **Continuous deployment:** `.github/workflows/azure-deploy.yml` builds and deploys the
 backend on every push to `main`. It needs the repository secret
 `AZURE_WEBAPP_PUBLISH_PROFILE` (download from the Web App's *Overview → Get publish profile*).
