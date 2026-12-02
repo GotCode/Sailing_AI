@@ -90,47 +90,76 @@ A comprehensive cloud-based mobile application designed for Lagoon 440 catamaran
 ## Installation
 
 ### Prerequisites
-- Node.js (v16 or higher)
-- npm or yarn
-- Expo CLI: `npm install -g expo-cli`
-- iOS Simulator (Mac) or Android Emulator
+- Node.js 20 LTS or newer (required by Expo SDK 54) and npm
+- MongoDB — only needed to run the backend against a real database (local `mongod`, MongoDB Atlas or Azure Cosmos DB)
+- A modern browser for the **Web app (default)**
+- Optional, native only: Expo Go on a phone, Xcode + iOS Simulator (Mac), or Android Studio + Android Emulator
+
+No global Expo CLI install is needed — the scripts use the project's local `expo` via `npx`.
 
 ### Setup Steps
 
-1. **Clone or download this repository**
+1. **Clone the repository**:
+```bash
+git clone https://github.com/GotCode/Sailing_AI.git
+```
 
-2. **Single-command setup, build, and test**:
+```bash
+cd Sailing_AI
+```
+
+2. **Install, build and test (frontend + backend) in one command**:
 ```bash
 npm run ci
 ```
+This runs `npm run setup` (installs frontend and backend dependencies), `npm run build:backend` and `npm run test:backend`. The backend tests do not need a running MongoDB.
 
-3. **(Optional) Use explicit commands**:
+   To run the steps individually instead:
 ```bash
 npm run setup
+```
+
+```bash
 npm run build:backend
+```
+
+```bash
 npm run test:backend
 ```
 
-4. **Configure Windy.com API (Optional but Recommended)**:
-   - Register for a free API key at https://api.windy.com/api-key
-   - Open `src/services/windyService.ts`
-   - Replace `'YOUR_WINDY_API_KEY'` with your actual API key
-
-5. **Run backend tests (beta verification)**:
+3. **Configure the backend**:
 ```bash
-cd backend
-npm test
+cp backend/.env.example backend/.env
+```
+   Edit `backend/.env` and set at least `MONGODB_URI` and `JWT_SECRET` (use a long random value). Twilio settings are only needed for SMS alerts. See [DEPLOYMENT.md](DEPLOYMENT.md#part-1-backend-server) for all variables.
+
+4. **Start the backend** (terminal 1):
+```bash
+cd backend && npm run dev
+```
+   Check it at http://localhost:3000/api/health.
+
+5. **Start the Web app — default** (terminal 2, repo root):
+```bash
+npm run web
+```
+   Expo starts in web mode and opens your browser (normally http://localhost:8081). The app uses `http://localhost:3000/api` by default; set `EXPO_PUBLIC_API_URL` to point elsewhere (see [DEPLOYMENT.md](DEPLOYMENT.md#21-shared-configuration-all-platforms)).
+
+6. **Configure Windy.com (optional but recommended)**:
+   - Get a free API key at https://api.windy.com/keys
+   - In the app, open the **Settings** tab, enter the key and validate it. The key is saved on the device; no code changes are needed.
+
+7. **(Optional) Run on iOS or Android**:
+```bash
+npm run ios
 ```
 
-6. **Start the development server**:
 ```bash
-npm start
+npm run android
 ```
+   Or run `npm start` and scan the QR code with Expo Go. On the Android Emulator set `EXPO_PUBLIC_API_URL=http://10.0.2.2:3000/api`; on a physical phone use your computer's LAN IP. Push notifications are only available on iOS/Android.
 
-5. **Run on your device**:
-   - **iOS**: Press `i` in the terminal or scan QR code with Expo Go app
-   - **Android**: Press `a` in the terminal or scan QR code with Expo Go app
-   - **Web**: Press `w` in the terminal (limited functionality)
+For production deployment of the backend and the Web, iOS and Android apps, see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Usage
 
@@ -319,9 +348,13 @@ export function getWindyService(apiKey?: string): WindyService {
 - Ensure GPS coordinates are valid (not 0, 0)
 
 ### App Won't Start
-- Clear Expo cache: `expo start -c`
-- Reinstall dependencies: `rm -rf node_modules && npm install`
-- Update Expo: `npm install expo@latest`
+- Clear Expo cache: `npx expo start --web -c`
+- Reinstall dependencies (frontend + backend): `rm -rf node_modules backend/node_modules && npm run setup`
+- Align Expo package versions with the installed SDK: `npx expo install --check`
+
+### Backend Won't Start
+- Check `backend/.env` exists and `MONGODB_URI` points to a running MongoDB
+- Confirm the health check responds: `curl http://localhost:3000/api/health`
 
 ## Future Enhancements
 
