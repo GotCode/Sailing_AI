@@ -6,11 +6,33 @@
 2. **Azure Account**: Sign up at https://azure.microsoft.com/
 3. **Node.js 20 LTS+**: Installed on your local machine
 
-## Step 1: Azure Login
+## Step 1: Azure Login and Register Resource Providers
 
 ```bash
 az login
 ```
+
+Register the Azure resource providers this guide uses. A subscription must register each
+provider once before it can create that kind of resource; otherwise commands fail with
+`MissingSubscriptionRegistration`. Registering is free and safe to re-run. It needs a role that
+can register providers on the subscription (Owner or Contributor).
+
+```bash
+for ns in Microsoft.DocumentDB Microsoft.Web Microsoft.Insights Microsoft.OperationalInsights; do
+  az provider register --namespace "$ns" --wait
+done
+
+# Check: each line should end in "Registered"
+for ns in Microsoft.DocumentDB Microsoft.Web Microsoft.Insights Microsoft.OperationalInsights; do
+  echo "$ns: $(az provider show --namespace "$ns" --query registrationState -o tsv)"
+done
+```
+
+| Provider | Needed for |
+|----------|-----------|
+| `Microsoft.DocumentDB` | Cosmos DB (MongoDB API) |
+| `Microsoft.Web` | App Service (backend) and Static Web Apps (Web frontend) |
+| `Microsoft.Insights`, `Microsoft.OperationalInsights` | Application Insights and alerts |
 
 ## Step 2: Create Resource Group
 
@@ -232,6 +254,15 @@ az webapp scale \
 ```bash
 az webapp log tail --name lagoon440-api --resource-group lagoon440-rg
 ```
+
+### `MissingSubscriptionRegistration` ("The subscription is not registered to use namespace ...")
+The subscription hasn't registered that resource provider yet. Register the namespace named in the
+error, wait for it to finish, then re-run the failed command:
+```bash
+az provider register --namespace Microsoft.DocumentDB --wait
+az provider show --namespace Microsoft.DocumentDB --query registrationState -o tsv   # Registered
+```
+See the provider list under the Azure login step for the namespaces this guide uses.
 
 ### Database connection issues
 - Check connection string in app settings

@@ -135,10 +135,37 @@ curl http://localhost:3000/api/health
 
 **Option A: Azure Cosmos DB (Recommended for Azure)**
 
-```bash
-# Login to Azure
-az login
+First sign in and register the resource providers (one time per subscription):
 
+```bash
+az login
+```
+
+Register the Azure resource providers this guide uses. A subscription must register each
+provider once before it can create that kind of resource; otherwise commands fail with
+`MissingSubscriptionRegistration`. Registering is free and safe to re-run. It needs a role that
+can register providers on the subscription (Owner or Contributor).
+
+```bash
+for ns in Microsoft.DocumentDB Microsoft.Web Microsoft.Insights Microsoft.OperationalInsights; do
+  az provider register --namespace "$ns" --wait
+done
+
+# Check: each line should end in "Registered"
+for ns in Microsoft.DocumentDB Microsoft.Web Microsoft.Insights Microsoft.OperationalInsights; do
+  echo "$ns: $(az provider show --namespace "$ns" --query registrationState -o tsv)"
+done
+```
+
+| Provider | Needed for |
+|----------|-----------|
+| `Microsoft.DocumentDB` | Cosmos DB (MongoDB API) |
+| `Microsoft.Web` | App Service (backend) and Static Web Apps (Web frontend) |
+| `Microsoft.Insights`, `Microsoft.OperationalInsights` | Application Insights and alerts |
+
+Then create the resource group and Cosmos DB account:
+
+```bash
 # Create resource group
 az group create --name lagoon440-rg --location eastus
 
@@ -720,6 +747,15 @@ az cosmosdb restore \
 ```bash
 az webapp log tail --name lagoon440-api --resource-group lagoon440-rg
 ```
+
+### `MissingSubscriptionRegistration` ("The subscription is not registered to use namespace ...")
+The subscription hasn't registered that resource provider yet. Register the namespace named in the
+error, wait for it to finish, then re-run the failed command:
+```bash
+az provider register --namespace Microsoft.DocumentDB --wait
+az provider show --namespace Microsoft.DocumentDB --query registrationState -o tsv   # Registered
+```
+See the provider list in Part 1, Step 3 for the namespaces this guide uses.
 
 ### Database connection fails
 - Check connection string in app settings
