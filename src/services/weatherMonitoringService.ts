@@ -1,514 +1,455 @@
-// Weather monitoring service for route tracking
+// Weather monitoring client.
+//
+// The monitoring itself runs on the backend: when the user starts monitoring, the app sends
+// the route and position to the server, whose agent checks the weather along the remaining
+// route on a schedule and sends push/SMS alerts, even when the app is closed.
+//
+// While the app is open, this client checks in with the boat's position at the interval set in
+// the user's profile (checkInIntervalMinutes) and receives the latest status and alerts.
 
-import {
-  Route,
-  Waypoint,
-  WindForecast,
-  GPSCoordinates,
-  SailingData,
-  StormHandlingConfig,
-  StormHandlingRecommendation,
-} from '../types/sailing';
-import { getWindyService } from './windyService';
-import { calculateDistance, calculateBearing, evaluateStormTactic } from '../utils/sailingCalculations';
-import { sendWeatherAlert } from './notificationApi';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { formatCoordsDM } from '../utils/coordinateParser';
+import { AppState, AppStateStatus } from 'react-native';
+import * as Location from 'expo-location';
+import { backendRequest, BackendError } from './backendApi';
+import { GPSCoordinates, Route, StormHandlingRecommendation, Waypoint } from '../types/sailing';
+import { calculateDistance } from '../utils/sailingCalculations';
 
-const STORM_HANDLING_CONFIG_STORAGE = 'storm_handling_config';
-
-const DEFAULT_STORM_CONFIG: StormHandlingConfig = {
-  hasParachuteSeaAnchor: false,
-  hasJordanSeriesDrogue: false,
-  autopilotReliable: true,
-  defaultSeaRoomNm: 50,
-};
-
-export interface MonitoringConfig {
-  intervalHours: number; // Check weather every X hours
-  forecastDays: number; // Look ahead X days
-  maxWindSpeed: number; // Alert if wind exceeds this (knots)
-  maxWaveHeight: number; // Alert if waves exceed this (meters)
-  avoidStorms: boolean; // Avoid storm systems
-  ensureDaytimeArrival: boolean; // Try to arrive in daylight
-  notifyViaPush: boolean;
-  notifyViaSMS: boolean;
-  phoneNumber?: string;
-}
+export type AlertType =
+  | 'storm'
+  | 'high_wind'
+  | 'high_waves'
+  | 'squall'
+  | 'daytime_arrival'
+  | 'storm_handling'
+  | 'info';
 
 export interface WeatherAlert {
   id: string;
   timestamp: Date;
-  type: 'storm' | 'high_wind' | 'high_waves' | 'squall' | 'daytime_arrival' | 'storm_handling';
+  type: AlertType;
   severity: 'low' | 'medium' | 'high' | 'critical';
   location: GPSCoordinates;
-  distance: number; // nautical miles from current position
+  locationLabel?: string;
+  distance: number; // nautical miles along the route from the boat
+  startsAt?: Date;
   message: string;
   recommendation?: string;
-  alternativeRoute?: Waypoint[];
-  stormHandling?: StormHandlingRecommendation; // Lagoon 440 specific tactic
+  stormHandling?: StormHandlingRecommendation;
+  simulated?: boolean;
 }
 
-export interface WeatherHistory {
+/** The user's monitoring settings, stored in their profile on the server. */
+export interface MonitoringSettings {
+  intervalHours: number;
+  forecastDays: number;
+  maxWindSpeed: number;
+  maxWaveHeight: number;
+  avoidStorms: boolean;
+  ensureDaytimeArrival: boolean;
+  checkInIntervalMinutes: number;
+  passageUpdates: boolean;
+  stormHandling: {
+    hasParachuteSeaAnchor: boolean;
+    hasJordanSeriesDrogue: boolean;
+    autopilotReliable: boolean;
+    defaultSeaRoomNm: number;
+  };
+}
+
+export interface NotificationPreferences {
+  push: boolean;
+  sms: boolean;
+  email: boolean;
+}
+
+export interface MonitoringProfile {
+  settings: MonitoringSettings;
+  notificationPreferences: NotificationPreferences;
+  phoneNumber: string;
+  limits: Record<string, { min: number; max: number; integer: boolean }>;
+}
+
+export interface MonitorStatus {
   id: string;
-  timestamp: Date;
-  location: GPSCoordinates;
-  forecast: WindForecast;
-  actualConditions?: SailingData;
+  status: 'active' | 'stopped' | 'completed';
+  routeName: string;
+  waypoints: Array<{ id: string; name: string; latitude: number; longitude: number; order: number; arrived: boolean }>;
+  position: { latitude: number; longitude: number; sogKnots?: number; recordedAt: Date };
+  lastCheckInAt: Date;
+  checkInIntervalMinutes: number;
+  weatherCheckIntervalHours: number;
+  nextCheckAt: Date | null;
+  lastCheckAt: Date | null;
+  lastCheckStatus: 'ok' | 'partial' | 'failed' | null;
+  lastCheckError: string | null;
+  contactLost: boolean;
+  alerts: WeatherAlert[];
+  summary: {
+    distanceRemainingNm: number;
+    speedKnots: number;
+    speedSource: 'reported' | 'derived' | 'assumed';
+    etaAt: Date | null;
+    nextWaypointName: string | null;
+    destinationName: string | null;
+  } | null;
+  startedAt: Date;
+  endedAt: Date | null;
+  endReason: string | null;
+}
+
+export interface PositionReport extends GPSCoordinates {
+  sogKnots?: number;
+  cogDegrees?: number;
+}
+
+export interface ClientState {
+  monitor: MonitorStatus | null;
+  /** Last check-in or refresh error, if the most recent attempt failed. */
+  connectionError: string | null;
+  lastSyncAt: Date | null;
+}
+
+type Listener = (state: ClientState) => void;
+
+const MS_TO_KNOTS = 1.94384;
+const POSITION_TIMEOUT_MS = 20000;
+const STORM_WAYPOINT_RADIUS_NM = 60;
+
+const toDate = (value: unknown): Date | null => (value ? new Date(value as string) : null);
+
+function parseAlert(raw: any): WeatherAlert {
+  return {
+    id: raw.key,
+    timestamp: toDate(raw.startsAt) ?? new Date(),
+    type: raw.type,
+    severity: raw.severity,
+    location: { latitude: raw.location.latitude, longitude: raw.location.longitude },
+    locationLabel: raw.locationLabel,
+    distance: raw.distanceNm ?? 0,
+    startsAt: toDate(raw.startsAt) ?? undefined,
+    message: raw.message,
+    recommendation: raw.recommendation,
+    stormHandling: raw.stormHandling,
+  };
+}
+
+function parseMonitor(raw: any): MonitorStatus {
+  return {
+    ...raw,
+    position: { ...raw.position, recordedAt: new Date(raw.position.recordedAt) },
+    lastCheckInAt: new Date(raw.lastCheckInAt),
+    nextCheckAt: toDate(raw.nextCheckAt),
+    lastCheckAt: toDate(raw.lastCheckAt),
+    startedAt: new Date(raw.startedAt),
+    endedAt: toDate(raw.endedAt),
+    alerts: (raw.alerts ?? []).map(parseAlert),
+    summary: raw.summary ? { ...raw.summary, etaAt: toDate(raw.summary.etaAt) } : null,
+  };
+}
+
+/** Current GPS position with speed and course, or null if it can't be read. */
+async function readDevicePosition(): Promise<PositionReport | null> {
+  try {
+    const permission = await Location.getForegroundPermissionsAsync();
+    if (!permission.granted) return null;
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), POSITION_TIMEOUT_MS));
+    const location =
+      (await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), timeout])) ??
+      (await Location.getLastKnownPositionAsync());
+    if (!location) return null;
+    const { latitude, longitude, speed, heading } = location.coords;
+    return {
+      latitude,
+      longitude,
+      sogKnots: speed !== null && speed >= 0 ? Math.round(speed * MS_TO_KNOTS * 10) / 10 : undefined,
+      cogDegrees: heading !== null && heading >= 0 ? heading : undefined,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export class WeatherMonitoringService {
-  private config: MonitoringConfig;
-  private monitoringInterval: NodeJS.Timeout | null = null;
-  private weatherHistory: WeatherHistory[] = [];
-  private alerts: WeatherAlert[] = [];
-  private currentRoute: Route | null = null;
-  private currentPosition: GPSCoordinates | null = null;
+  private state: ClientState = { monitor: null, connectionError: null, lastSyncAt: null };
+  private listeners = new Set<Listener>();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private appStateSub: { remove: () => void } | null = null;
+  private simulatedAlerts: WeatherAlert[] = [];
+  private stormAlertsSeen = new Set<string>();
   private onStormDetected: ((alerts: WeatherAlert[], affectedWaypoints: Waypoint[]) => void) | null = null;
 
-  constructor(config: MonitoringConfig) {
-    this.config = config;
+  constructor(private readPosition: () => Promise<PositionReport | null> = readDevicePosition) {}
+
+  // ----- Settings (stored in the user profile on the server) -----
+
+  async getProfile(): Promise<MonitoringProfile> {
+    const data = await backendRequest<any>('GET', '/auth/profile');
+    return {
+      settings: data.user.weatherMonitoringConfig,
+      notificationPreferences: data.user.notificationPreferences,
+      phoneNumber: data.user.phoneNumber ?? '',
+      limits: data.weatherMonitoringLimits ?? {},
+    };
+  }
+
+  async saveProfile(update: {
+    settings?: Partial<MonitoringSettings>;
+    notificationPreferences?: Partial<NotificationPreferences>;
+    phoneNumber?: string;
+  }): Promise<MonitoringProfile> {
+    const data = await backendRequest<any>('PUT', '/auth/profile', {
+      weatherMonitoringConfig: update.settings,
+      notificationPreferences: update.notificationPreferences,
+      phoneNumber: update.phoneNumber,
+    });
+    const profile = await this.getProfile().catch(() => null);
+    return (
+      profile ?? {
+        settings: data.user.weatherMonitoringConfig,
+        notificationPreferences: data.user.notificationPreferences,
+        phoneNumber: data.user.phoneNumber ?? '',
+        limits: {},
+      }
+    );
+  }
+
+  // ----- Passage monitoring -----
+
+  async start(route: Route, position: PositionReport): Promise<{ monitor: MonitorStatus; warnings: string[] }> {
+    const payload = {
+      route: {
+        id: route.id,
+        name: route.name,
+        waypoints: route.waypoints.map((wp, i) => ({
+          id: String(wp.id ?? i),
+          name: wp.name,
+          latitude: wp.latitude ?? wp.coordinates?.latitude,
+          longitude: wp.longitude ?? wp.coordinates?.longitude,
+          order: wp.order ?? i,
+          arrived: !!wp.arrived,
+        })),
+      },
+      position,
+    };
+    const data = await backendRequest<any>('POST', '/monitor/start', payload);
+    this.stormAlertsSeen.clear();
+    const monitor = parseMonitor(data.monitor);
+    this.update({ monitor, connectionError: null, lastSyncAt: new Date() });
+    this.scheduleCheckIns();
+    return { monitor, warnings: data.warnings ?? [] };
   }
 
   /**
-   * Register a callback for when storm conditions are detected.
-   * The UI uses this to trigger re-route dialog and storm alerts.
+   * Switch the running passage to a new route (e.g. after accepting a storm re-route),
+   * keeping the last position the server has.
    */
+  async updateRoute(route: Route): Promise<MonitorStatus | null> {
+    const current = this.state.monitor;
+    if (current?.status !== 'active') return null;
+    const position: PositionReport = (await this.readPosition()) ?? {
+      latitude: current.position.latitude,
+      longitude: current.position.longitude,
+      sogKnots: current.position.sogKnots,
+    };
+    const { monitor } = await this.start(route, position);
+    // Storm alerts that triggered this re-route have been handled.
+    this.markStormAlertsSeen(current);
+    return monitor;
+  }
+
+  async stop(): Promise<void> {
+    this.cancelSchedule();
+    try {
+      const data = await backendRequest<any>('POST', '/monitor/stop');
+      this.update({ monitor: parseMonitor(data.monitor), connectionError: null, lastSyncAt: new Date() });
+    } catch (error) {
+      if (error instanceof BackendError && error.status === 404) {
+        await this.refresh().catch(() => undefined);
+        return;
+      }
+      throw error;
+    }
+  }
+
+  /** Pick up a passage that is already being monitored (e.g. after the app restarts). */
+  async resume(): Promise<MonitorStatus | null> {
+    const data = await backendRequest<any>('GET', '/monitor/current');
+    const monitor = data.monitor ? parseMonitor(data.monitor) : null;
+    // Storms reported before the app restarted were already shown; don't re-trigger re-routing.
+    if (monitor) this.markStormAlertsSeen(monitor);
+    this.update({ monitor, connectionError: null, lastSyncAt: new Date() });
+    if (monitor?.status === 'active') this.scheduleCheckIns();
+    return monitor;
+  }
+
+  /** Stop checking in from this device without ending server-side monitoring (used on sign-out). */
+  detach(): void {
+    this.cancelSchedule();
+    this.simulatedAlerts = [];
+    this.update({ monitor: null, connectionError: null, lastSyncAt: null });
+  }
+
+  async refresh(): Promise<MonitorStatus | null> {
+    try {
+      const data = await backendRequest<any>('GET', '/monitor/current');
+      const monitor = data.monitor ? parseMonitor(data.monitor) : null;
+      this.update({ monitor, connectionError: null, lastSyncAt: new Date() });
+      return monitor;
+    } catch (error) {
+      this.update({ ...this.state, connectionError: error instanceof Error ? error.message : String(error) });
+      throw error;
+    }
+  }
+
+  /** Report the current position to the agent now and get the latest status. */
+  async checkInNow(): Promise<MonitorStatus | null> {
+    if (this.state.monitor?.status !== 'active') return this.state.monitor;
+    const position = await this.readPosition();
+    if (!position) {
+      // Without a GPS fix, still fetch the latest alerts; the server keeps the last known position.
+      const monitor = await this.refresh().catch(() => null);
+      this.update({ ...this.state, connectionError: 'No GPS position available; position not updated' });
+      return monitor;
+    }
+    try {
+      const data = await backendRequest<any>('POST', '/monitor/check-in', { position });
+      const monitor = parseMonitor(data.monitor);
+      this.update({ monitor, connectionError: null, lastSyncAt: new Date() });
+      if (monitor.status !== 'active') this.cancelSchedule();
+      return monitor;
+    } catch (error) {
+      if (error instanceof BackendError && error.status === 404) {
+        // Monitoring was stopped elsewhere (another device, or the passage completed).
+        this.cancelSchedule();
+        return this.refresh().catch(() => null);
+      }
+      this.update({ ...this.state, connectionError: error instanceof Error ? error.message : String(error) });
+      return this.state.monitor;
+    }
+  }
+
+  /** Ask the agent to check the weather now (limited by the server to once every 5 minutes). */
+  async requestWeatherCheck(): Promise<void> {
+    const data = await backendRequest<any>('POST', '/monitor/check-now');
+    if (data.monitor) this.update({ ...this.state, monitor: parseMonitor(data.monitor) });
+  }
+
+  // ----- State for screens -----
+
+  subscribe(listener: Listener): () => void {
+    this.listeners.add(listener);
+    listener(this.state);
+    return () => this.listeners.delete(listener);
+  }
+
+  getState(): ClientState {
+    return this.state;
+  }
+
+  isMonitoring(): boolean {
+    return this.state.monitor?.status === 'active';
+  }
+
+  /** Server alerts for the active passage plus any local simulation alerts. */
+  getAlerts(): WeatherAlert[] {
+    const server = this.state.monitor?.status === 'active' ? this.state.monitor.alerts : [];
+    return [...server, ...this.simulatedAlerts];
+  }
+
+  /** Clears local simulation alerts. Server alerts clear themselves when conditions improve. */
+  clearAlerts(): void {
+    this.simulatedAlerts = [];
+    this.notify();
+  }
+
+  /** Show an alert from the local simulation. Simulated alerts are never sent to the server. */
+  addSimulatedAlert(alert: any): void {
+    const id = alert.id ?? `sim-${Date.now()}`;
+    // The simulation and the Sailing screen can both report the same alert.
+    if (this.simulatedAlerts.some((a) => a.id === id)) return;
+    this.simulatedAlerts.push({
+      id,
+      timestamp: alert.timestamp ? new Date(alert.timestamp) : new Date(),
+      type: alert.type ?? 'info',
+      severity: alert.severity === 'warning' ? 'high' : alert.severity === 'watch' ? 'medium' : 'low',
+      location: alert.location ?? { latitude: 0, longitude: 0 },
+      distance: 0,
+      message: alert.message ?? '',
+      recommendation: alert.type === 'storm' ? 'Route deviation recommended to avoid storm system.' : undefined,
+      simulated: true,
+    });
+    this.notify();
+  }
+
+  /** Called when the agent reports new storm-handling alerts, so the UI can offer a re-route. */
   setOnStormDetected(callback: (alerts: WeatherAlert[], affectedWaypoints: Waypoint[]) => void) {
     this.onStormDetected = callback;
   }
 
-  /**
-   * Update monitoring configuration
-   */
-  updateConfig(config: Partial<MonitoringConfig>) {
-    this.config = { ...this.config, ...config };
+  // ----- Internals -----
+
+  private update(next: ClientState) {
+    const previous = this.state.monitor;
+    this.state = next;
+    this.notify();
+    if (next.monitor && next.monitor !== previous) this.detectNewStorms(next.monitor);
   }
 
-  /**
-   * Start monitoring weather along the route
-   */
-  startMonitoring(route: Route, currentPosition: GPSCoordinates) {
-    this.currentRoute = route;
-    this.currentPosition = currentPosition;
-
-    // Clear existing interval
-    if (this.monitoringInterval) {
-      clearInterval(this.monitoringInterval);
-    }
-
-    // Initial check
-    this.performWeatherCheck();
-
-    // Set up periodic checks
-    const intervalMs = this.config.intervalHours * 60 * 60 * 1000;
-    this.monitoringInterval = setInterval(() => {
-      this.performWeatherCheck();
-    }, intervalMs);
+  private notify() {
+    for (const listener of this.listeners) listener(this.state);
   }
 
-  /**
-   * Stop monitoring
-   */
-  stopMonitoring() {
-    if (this.monitoringInterval) {
-      clearInterval(this.monitoringInterval);
-      this.monitoringInterval = null;
-    }
+  private markStormAlertsSeen(monitor: MonitorStatus) {
+    monitor.alerts.filter((a) => a.type === 'storm_handling').forEach((a) => this.stormAlertsSeen.add(a.id));
   }
 
-  /**
-   * Perform weather check along route
-   */
-  private async performWeatherCheck() {
-    if (!this.currentRoute || !this.currentPosition) {
-      return;
-    }
-
-    const windyService = getWindyService();
-    const newAlerts: WeatherAlert[] = [];
-
-    // Check current position
-    await this.checkLocationWeather(this.currentPosition, 0, newAlerts);
-
-    // Check each waypoint
-    for (const waypoint of this.currentRoute.waypoints) {
-      if (!waypoint.arrived) {
-        const distance = calculateDistance(this.currentPosition, {
-          latitude: waypoint.latitude,
-          longitude: waypoint.longitude,
-        });
-
-        await this.checkLocationWeather(
-          { latitude: waypoint.latitude, longitude: waypoint.longitude },
-          distance,
-          newAlerts
-        );
-      }
-    }
-
-    // Check intermediate points along route (every 50nm)
-    await this.checkIntermediatePoints(newAlerts);
-
-    // Check daytime arrival constraint
-    if (this.config.ensureDaytimeArrival) {
-      this.checkDaytimeArrival(newAlerts);
-    }
-
-    // Update alerts
-    this.alerts = newAlerts;
-
-    // Send notifications if configured
-    if (newAlerts.length > 0) {
-      this.sendNotifications(newAlerts);
-    }
-
-    // Trigger storm callback if storm-handling alerts detected
-    const stormAlerts = newAlerts.filter(a => a.type === 'storm_handling');
-    if (stormAlerts.length > 0 && this.onStormDetected && this.currentRoute) {
-      const affectedWaypoints = this.currentRoute.waypoints.filter(wp =>
-        wp.weatherForecast && wp.weatherForecast.windSpeed >= 25
-      );
-      this.onStormDetected(stormAlerts, affectedWaypoints);
-    }
+  private detectNewStorms(monitor: MonitorStatus) {
+    if (monitor.status !== 'active' || !this.onStormDetected) return;
+    const fresh = monitor.alerts.filter((a) => a.type === 'storm_handling' && !this.stormAlertsSeen.has(a.id));
+    if (fresh.length === 0) return;
+    fresh.forEach((a) => this.stormAlertsSeen.add(a.id));
+    const affected: Waypoint[] = monitor.waypoints
+      .filter((wp) => !wp.arrived)
+      .filter((wp) => fresh.some((a) => calculateDistance(a.location, wp) <= STORM_WAYPOINT_RADIUS_NM))
+      .map((wp) => ({ ...wp, coordinates: { latitude: wp.latitude, longitude: wp.longitude } }));
+    this.onStormDetected(fresh, affected);
   }
 
-  /**
-   * Check weather at a specific location
-   */
-  private async checkLocationWeather(
-    location: GPSCoordinates,
-    distance: number,
-    alerts: WeatherAlert[]
-  ) {
-    const windyService = getWindyService();
+  private scheduleCheckIns() {
+    this.cancelSchedule();
+    const monitor = this.state.monitor;
+    if (monitor?.status !== 'active') return;
+    const delay = Math.max(monitor.checkInIntervalMinutes, 1) * 60000;
+    this.timer = setTimeout(async () => {
+      this.timer = null;
+      await this.checkInNow();
+      this.scheduleCheckIns();
+    }, delay);
 
-    try {
-      const result = await windyService.getWindForecast(location, this.config.forecastDays * 24);
-
-      if (result.error) {
-        console.error('Weather check error:', result.error);
-        return;
-      }
-
-      // Add to history
-      this.weatherHistory.push({
-        id: `hist-${Date.now()}-${Math.random()}`,
-        timestamp: new Date(),
-        location,
-        forecast: result.forecasts[0],
-      });
-
-      // Analyze forecasts for alerts
-      for (const forecast of result.forecasts) {
-        // High wind alert
-        if (forecast.windSpeed > this.config.maxWindSpeed) {
-          alerts.push({
-            id: `alert-${Date.now()}-${Math.random()}`,
-            timestamp: new Date(),
-            type: 'high_wind',
-            severity: this.getSeverity(forecast.windSpeed, this.config.maxWindSpeed),
-            location,
-            distance,
-            message: `High wind forecast: ${forecast.windSpeed} kts at ${formatCoordsDM(location.latitude, location.longitude)}`,
-            recommendation: 'Consider delaying departure or altering course',
-          });
+    // Phones suspend timers in the background: check in as soon as the app is opened again.
+    if (!this.appStateSub) {
+      this.appStateSub = AppState.addEventListener('change', (status: AppStateStatus) => {
+        if (status !== 'active' || !this.isMonitoring()) return;
+        const intervalMs = (this.state.monitor?.checkInIntervalMinutes ?? 30) * 60000;
+        const last = this.state.lastSyncAt?.getTime() ?? 0;
+        if (Date.now() - last >= intervalMs) {
+          this.checkInNow().finally(() => this.scheduleCheckIns());
         }
-
-        // High waves alert
-        if (forecast.waveHeight > this.config.maxWaveHeight) {
-          alerts.push({
-            id: `alert-${Date.now()}-${Math.random()}`,
-            timestamp: new Date(),
-            type: 'high_waves',
-            severity: this.getSeverity(forecast.waveHeight, this.config.maxWaveHeight),
-            location,
-            distance,
-            message: `High waves forecast: ${forecast.waveHeight}m at ${formatCoordsDM(location.latitude, location.longitude)}`,
-            recommendation: 'Seek shelter or wait for conditions to improve',
-          });
-        }
-
-        // Storm detection (wind > 40 kts)
-        if (this.config.avoidStorms && forecast.windSpeed > 40) {
-          alerts.push({
-            id: `alert-${Date.now()}-${Math.random()}`,
-            timestamp: new Date(),
-            type: 'storm',
-            severity: 'critical',
-            location,
-            distance,
-            message: `Storm system detected: ${forecast.windSpeed} kts winds, ${forecast.waveHeight}m waves at ${formatCoordsDM(location.latitude, location.longitude)}`,
-            recommendation: 'AVOID THIS AREA. Seek alternative route or safe harbor.',
-          });
-        }
-
-        // Squall detection (high gust differential)
-        const gustDiff = forecast.gustSpeed - forecast.windSpeed;
-        if (gustDiff > 15) {
-          alerts.push({
-            id: `alert-${Date.now()}-${Math.random()}`,
-            timestamp: new Date(),
-            type: 'squall',
-            severity: 'high',
-            location,
-            distance,
-            message: `Squall activity detected: Gusts up to ${forecast.gustSpeed} kts at ${formatCoordsDM(location.latitude, location.longitude)}`,
-            recommendation: 'Prepare for sudden wind shifts and increased wind speed',
-          });
-        }
-
-        // Storm handling tactic evaluation for Lagoon 440
-        if (forecast.windSpeed >= 25) {
-          let stormEquipment: StormHandlingConfig = DEFAULT_STORM_CONFIG;
-          try {
-            const stored = await AsyncStorage.getItem(STORM_HANDLING_CONFIG_STORAGE);
-            if (stored) stormEquipment = JSON.parse(stored);
-          } catch (_) { /* use defaults */ }
-
-          const handling = evaluateStormTactic(
-            forecast.windSpeed,
-            forecast.waveHeight,
-            0, // wave period unknown
-            stormEquipment.defaultSeaRoomNm,
-            stormEquipment
-          );
-
-          if (handling.severity !== 'normal') {
-            alerts.push({
-              id: `alert-storm-handling-${Date.now()}-${Math.random()}`,
-              timestamp: new Date(),
-              type: 'storm_handling',
-              severity: handling.severity === 'danger' ? 'critical' : 'high',
-              location,
-              distance,
-              message: `⛈️ ${handling.label}: ${handling.reason}`,
-              recommendation: handling.details.join(' • '),
-              stormHandling: handling,
-            });
-          }
-        }
-      }
-    } catch (error) {
-      console.error('Error checking location weather:', error);
-    }
-  }
-
-  /**
-   * Check intermediate points along route
-   */
-  private async checkIntermediatePoints(alerts: WeatherAlert[]) {
-    if (!this.currentRoute || !this.currentPosition) return;
-
-    const unvisitedWaypoints = this.currentRoute.waypoints.filter((wp) => !wp.arrived);
-    if (unvisitedWaypoints.length === 0) return;
-
-    const nextWaypoint = unvisitedWaypoints[0];
-    const totalDistance = calculateDistance(this.currentPosition, {
-      latitude: nextWaypoint.latitude,
-      longitude: nextWaypoint.longitude,
-    });
-
-    // Check every 50nm
-    const checkInterval = 50; // nautical miles
-    const numChecks = Math.floor(totalDistance / checkInterval);
-
-    for (let i = 1; i <= numChecks; i++) {
-      const fraction = (i * checkInterval) / totalDistance;
-      const lat =
-        this.currentPosition.latitude +
-        (nextWaypoint.latitude - this.currentPosition.latitude) * fraction;
-      const lon =
-        this.currentPosition.longitude +
-        (nextWaypoint.longitude - this.currentPosition.longitude) * fraction;
-
-      await this.checkLocationWeather({ latitude: lat, longitude: lon }, i * checkInterval, alerts);
-    }
-  }
-
-  /**
-   * Check if arrival will be in daytime
-   */
-  private checkDaytimeArrival(alerts: WeatherAlert[]) {
-    if (!this.currentRoute || !this.currentPosition) return;
-
-    const unvisitedWaypoints = this.currentRoute.waypoints.filter((wp) => !wp.arrived);
-    if (unvisitedWaypoints.length === 0) return;
-
-    const finalWaypoint = unvisitedWaypoints[unvisitedWaypoints.length - 1];
-
-    // Estimate arrival time (simplified - would need actual speed estimates)
-    const distance = calculateDistance(this.currentPosition, {
-      latitude: finalWaypoint.latitude,
-      longitude: finalWaypoint.longitude,
-    });
-
-    const averageSpeed = 6; // knots (conservative estimate)
-    const hoursToArrival = distance / averageSpeed;
-    const arrivalTime = new Date(Date.now() + hoursToArrival * 60 * 60 * 1000);
-
-    const arrivalHour = arrivalTime.getHours();
-
-    // Check if arrival is between 6 AM and 6 PM
-    if (arrivalHour < 6 || arrivalHour >= 18) {
-      alerts.push({
-        id: `alert-${Date.now()}-${Math.random()}`,
-        timestamp: new Date(),
-        type: 'daytime_arrival',
-        severity: 'medium',
-        location: { latitude: finalWaypoint.latitude, longitude: finalWaypoint.longitude },
-        distance,
-        message: `Estimated arrival at ${arrivalTime.toLocaleString()} is outside daylight hours`,
-        recommendation:
-          'Consider adjusting speed or departure time to arrive between 6 AM and 6 PM',
       });
     }
   }
 
-  /**
-   * Determine alert severity
-   */
-  private getSeverity(value: number, threshold: number): 'low' | 'medium' | 'high' | 'critical' {
-    const ratio = value / threshold;
-    if (ratio >= 2.0) return 'critical';
-    if (ratio >= 1.5) return 'high';
-    if (ratio >= 1.2) return 'medium';
-    return 'low';
-  }
-
-  /**
-   * Send notifications for alerts
-   */
-  private sendNotifications(alerts: WeatherAlert[]) {
-    for (const alert of alerts) {
-      if (this.config.notifyViaPush) {
-        this.sendPushNotification(alert);
-      }
-      if (this.config.notifyViaSMS && this.config.phoneNumber) {
-        this.sendSMSNotification(alert);
-      }
-    }
-  }
-
-  /**
-   * Send push notification via backend API
-   */
-  private async sendPushNotification(alert: WeatherAlert) {
-    try {
-      const result = await sendWeatherAlert(alert);
-      if (!result.success) {
-        console.error('Failed to send push notification:', result.error);
-      }
-    } catch (error) {
-      console.error('Error sending push notification:', error);
-    }
-  }
-
-  /**
-   * Send SMS notification via backend API
-   */
-  private async sendSMSNotification(alert: WeatherAlert) {
-    try {
-      // SMS is sent automatically by backend for critical alerts via sendWeatherAlert
-      const result = await sendWeatherAlert(alert);
-      if (!result.success) {
-        console.error('Failed to send SMS notification:', result.error);
-      }
-    } catch (error) {
-      console.error('Error sending SMS notification:', error);
-    }
-  }
-
-  /**
-   * Get current alerts
-   */
-  getAlerts(): WeatherAlert[] {
-    return this.alerts;
-  }
-
-  /**
-   * Get weather history
-   */
-  getWeatherHistory(limit?: number): WeatherHistory[] {
-    const history = [...this.weatherHistory].sort(
-      (a, b) => b.timestamp.getTime() - a.timestamp.getTime()
-    );
-    return limit ? history.slice(0, limit) : history;
-  }
-
-  /**
-   * Clear weather history
-   */
-  clearHistory() {
-    this.weatherHistory = [];
-  }
-
-  /**
-   * Update current position
-   */
-  updatePosition(position: GPSCoordinates) {
-    this.currentPosition = position;
-  }
-
-  /**
-   * Record actual conditions for comparison with forecast
-   */
-  recordActualConditions(sailingData: SailingData) {
-    if (this.weatherHistory.length > 0) {
-      const recent = this.weatherHistory[this.weatherHistory.length - 1];
-      if (!recent.actualConditions) {
-        recent.actualConditions = sailingData;
-      }
-    }
-  }
-
-  /**
-   * Add a simulated alert (for simulation mode)
-   */
-  addSimulatedAlert(alert: any) {
-    const weatherAlert: WeatherAlert = {
-      id: alert.id,
-      timestamp: alert.timestamp,
-      type: alert.type,
-      severity: alert.severity === 'warning' ? 'high' : alert.severity === 'watch' ? 'medium' : 'low',
-      location: alert.location,
-      distance: 0,
-      message: alert.message,
-      recommendation: alert.type === 'storm' ? 'Route deviation recommended to avoid storm system.' : undefined,
-    };
-    this.alerts.push(weatherAlert);
-
-    // Send notifications
-    if (this.config.notifyViaPush || this.config.notifyViaSMS) {
-      this.sendNotifications([weatherAlert]);
-    }
-  }
-
-  /**
-   * Clear all alerts
-   */
-  clearAlerts() {
-    this.alerts = [];
+  private cancelSchedule() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.appStateSub?.remove();
+    this.appStateSub = null;
   }
 }
 
-// Singleton instance
-let weatherMonitoringServiceInstance: WeatherMonitoringService | null = null;
+// Singleton shared by the screens.
+let instance: WeatherMonitoringService | null = null;
 
-export function getWeatherMonitoringService(config?: MonitoringConfig): WeatherMonitoringService {
-  if (!weatherMonitoringServiceInstance || config) {
-    weatherMonitoringServiceInstance = new WeatherMonitoringService(
-      config || {
-        intervalHours: 6,
-        forecastDays: 3,
-        maxWindSpeed: 25,
-        maxWaveHeight: 3,
-        avoidStorms: true,
-        ensureDaytimeArrival: true,
-        notifyViaPush: true,
-        notifyViaSMS: false,
-      }
-    );
-  }
-  return weatherMonitoringServiceInstance;
+export function getWeatherMonitoringService(): WeatherMonitoringService {
+  if (!instance) instance = new WeatherMonitoringService();
+  return instance;
 }

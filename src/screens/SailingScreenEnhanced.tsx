@@ -945,6 +945,7 @@ const SailingScreenEnhanced: React.FC = () => {
           setPlannedRoute(result.newRoute);
           AsyncStorage.setItem('activeRoute', JSON.stringify(result.newRoute));
           setStatusMessage(`Route updated for storm (${result.deviationHours.toFixed(1)}h change)`);
+          updateMonitoredRoute(result.newRoute);
         }
       } catch (err) {
         console.error('Storm re-route failed:', err);
@@ -952,11 +953,25 @@ const SailingScreenEnhanced: React.FC = () => {
     }
   };
 
+  // Keep the server's weather monitoring on the route the boat is now following.
+  const updateMonitoredRoute = (route: Route) => {
+    const monitoringService = getWeatherMonitoringService();
+    if (!monitoringService.isMonitoring()) return;
+    monitoringService.updateRoute(route).catch((err) => {
+      console.error('Failed to update monitored route:', err);
+      Alert.alert(
+        'Weather Monitoring',
+        'The new route could not be sent to the weather monitoring server. Restart monitoring on the Weather Monitor tab.'
+      );
+    });
+  };
+
   // ===== Accept Storm Reroute =====
   const acceptStormReroute = () => {
     if (pendingReroute) {
       setPlannedRoute(pendingReroute);
       AsyncStorage.setItem('activeRoute', JSON.stringify(pendingReroute));
+      updateMonitoredRoute(pendingReroute);
       setStatusMessage(`Storm reroute accepted (${rerouteDeviationHours.toFixed(1)}h deviation)`);
     }
     setShowRerouteDialog(false);

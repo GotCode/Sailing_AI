@@ -1,7 +1,8 @@
 // Weather Monitor Screen
-// Allows users to configure and monitor weather conditions along their route
+// Starts and stops server-side weather monitoring for the active route and shows its status.
+// The monitoring agent runs on the Sailing AI server, so it keeps working when the app is closed.
 
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -11,170 +12,260 @@ import {
   TextInput,
   TouchableOpacity,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
-import { getWeatherMonitoringService } from '../services/weatherMonitoringService';
-import { Route, GPSCoordinates } from '../types/sailing';
-import { ARRIVAL_TIME_WINDOW_STORAGE } from './SettingsScreen';
+import {
+  ClientState,
+  getWeatherMonitoringService,
+  MonitoringSettings,
+  PositionReport,
+  WeatherAlert,
+} from '../services/weatherMonitoringService';
+import { BackendError } from '../services/backendApi';
+import { useAuth } from '../contexts/AuthContext';
+import { Route } from '../types/sailing';
+import { ARRIVAL_TIME_WINDOW_STORAGE, STORM_HANDLING_CONFIG_STORAGE } from './SettingsScreen';
 
-interface MonitoringConfig {
-  enabled: boolean;
-  intervalHours: number;
-  forecastDays: number;
-  maxWindSpeed: number;
-  maxWaveHeight: number;
+// Editable form values (kept as text so decimals can be typed).
+interface FormState {
+  intervalHours: string;
+  forecastDays: string;
+  maxWindSpeed: string;
+  maxWaveHeight: string;
   avoidStorms: boolean;
   ensureDaytimeArrival: boolean;
-  arrivalStartHour: number; // Earliest arrival hour (e.g., 6 for 6 AM)
-  arrivalEndHour: number; // Latest arrival hour (e.g., 17 for 5 PM)
+  passageUpdates: boolean;
   notifyViaPush: boolean;
   notifyViaSMS: boolean;
-  notifyViaEmail: boolean;
   phoneNumber: string;
-  email: string;
-  playSoundAndConfirm: boolean;
+}
+
+const DEFAULT_FORM: FormState = {
+  intervalHours: '6',
+  forecastDays: '3',
+  maxWindSpeed: '25',
+  maxWaveHeight: '3',
+  avoidStorms: true,
+  ensureDaytimeArrival: true,
+  passageUpdates: true,
+  notifyViaPush: true,
+  notifyViaSMS: false,
+  phoneNumber: '',
+};
+
+const MS_TO_KNOTS = 1.94384;
+
+function formatTime(date: Date | null | undefined): string {
+  return date ? date.toLocaleString() : '—';
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof BackendError && Array.isArray(error.details) && error.details.length > 0) {
+    return `${error.message}:\n• ${error.details.join('\n• ')}`;
+  }
+  return error instanceof Error ? error.message : String(error);
 }
 
 export default function WeatherMonitorScreen() {
-  const [config, setConfig] = useState<MonitoringConfig>({
-    enabled: false,
-    intervalHours: 4,
-    forecastDays: 3,
-    maxWindSpeed: 35,
-    maxWaveHeight: 3,
-    avoidStorms: true,
-    ensureDaytimeArrival: true,
-    arrivalStartHour: 6, // 6 AM
-    arrivalEndHour: 17, // 5 PM
-    notifyViaPush: true,
-    notifyViaSMS: false,
-    notifyViaEmail: false,
-    phoneNumber: '',
-    email: '',
-    playSoundAndConfirm: true,
-  });
+  const { isDemo } = useAuth();
+  const service = getWeatherMonitoringService();
 
-  const [lastCheckTime, setLastCheckTime] = useState<Date | null>(null);
-  const [activeAlerts, setActiveAlerts] = useState<any[]>([]);
-  const [isMonitoring, setIsMonitoring] = useState(false);
+  const [form, setForm] = useState<FormState>(DEFAULT_FORM);
+  const [checkInIntervalMinutes, setCheckInIntervalMinutes] = useState<number | null>(null);
+  const [clientState, setClientState] = useState<ClientState>(service.getState());
+  const [alerts, setAlerts] = useState<WeatherAlert[]>(service.getAlerts());
   const [activeRoute, setActiveRoute] = useState<Route | null>(null);
-  const [currentPosition, setCurrentPosition] = useState<GPSCoordinates | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const weatherService = getWeatherMonitoringService();
+  const monitor = clientState.monitor;
+  const isMonitoring = monitor?.status === 'active';
+
+  useEffect(
+    () =>
+      service.subscribe((state) => {
+        setClientState(state);
+        setAlerts(service.getAlerts());
+      }),
+    [service]
+  );
+
+  const loadProfile = useCallback(async () => {
+    if (isDemo) return;
+    try {
+      const profile = await service.getProfile();
+      const s = profile.settings;
+      setForm({
+        intervalHours: String(s.intervalHours),
+        forecastDays: String(s.forecastDays),
+        maxWindSpeed: String(s.maxWindSpeed),
+        maxWaveHeight: String(s.maxWaveHeight),
+        avoidStorms: s.avoidStorms,
+        ensureDaytimeArrival: s.ensureDaytimeArrival,
+        passageUpdates: s.passageUpdates,
+        notifyViaPush: profile.notificationPreferences.push,
+        notifyViaSMS: profile.notificationPreferences.sms,
+        phoneNumber: profile.phoneNumber,
+      });
+      setCheckInIntervalMinutes(s.checkInIntervalMinutes);
+      setLoadError(null);
+      await service.refresh();
+    } catch (error) {
+      setLoadError(errorMessage(error));
+    }
+  }, [isDemo, service]);
 
   useEffect(() => {
-    // Load active route, current position, and saved settings on mount
+    loadProfile();
     loadActiveRoute();
-    getCurrentPosition();
-    loadEnsureDaylightArrivalSetting();
-  }, []);
+  }, [loadProfile]);
 
-  const loadEnsureDaylightArrivalSetting = async () => {
+  const loadActiveRoute = async (): Promise<Route | null> => {
     try {
-      const value = await AsyncStorage.getItem(ARRIVAL_TIME_WINDOW_STORAGE);
-      // Default to true if not set
-      const enabled = value === null ? true : value === 'true';
-      setConfig((prev) => ({ ...prev, ensureDaytimeArrival: enabled }));
+      const stored = await AsyncStorage.getItem('activeRoute');
+      const route = stored ? (JSON.parse(stored) as Route) : null;
+      setActiveRoute(route);
+      return route;
     } catch (err) {
-      console.error('Failed to load ensure daylight arrival setting:', err);
+      console.error('Failed to load active route:', err);
+      return null;
     }
   };
 
-  const saveEnsureDaylightArrivalSetting = async (enabled: boolean) => {
+  const readPosition = async (): Promise<PositionReport | null> => {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== 'granted') return null;
+    const location = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    const { latitude, longitude, speed, heading } = location.coords;
+    return {
+      latitude,
+      longitude,
+      sogKnots: speed !== null && speed >= 0 ? Math.round(speed * MS_TO_KNOTS * 10) / 10 : undefined,
+      cogDegrees: heading !== null && heading >= 0 ? heading : undefined,
+    };
+  };
+
+  const settingsFromForm = async (): Promise<Partial<MonitoringSettings>> => {
+    const settings: Partial<MonitoringSettings> = {
+      intervalHours: Number(form.intervalHours),
+      forecastDays: Number(form.forecastDays),
+      maxWindSpeed: Number(form.maxWindSpeed),
+      maxWaveHeight: Number(form.maxWaveHeight),
+      avoidStorms: form.avoidStorms,
+      ensureDaytimeArrival: form.ensureDaytimeArrival,
+      passageUpdates: form.passageUpdates,
+    };
+    // Storm equipment is set on the Settings screen; send it so the agent's advice matches the boat.
     try {
+      const stored = await AsyncStorage.getItem(STORM_HANDLING_CONFIG_STORAGE);
+      if (stored) settings.stormHandling = JSON.parse(stored);
+    } catch {
+      // Server keeps its current equipment settings.
+    }
+    return settings;
+  };
+
+  const startMonitoring = async () => {
+    if (isDemo) {
+      Alert.alert(
+        'Account Required',
+        'Weather monitoring runs on the Sailing AI server and needs a registered account. Sign out and register to use it.'
+      );
+      return;
+    }
+    const route = await loadActiveRoute();
+    if (!route || !route.waypoints?.length) {
+      Alert.alert(
+        'No Active Route',
+        'Please export a route from the Sailing tab first.\n\n1. Go to Sailing tab\n2. Plan a route\n3. Click "Export to Route Tab"'
+      );
+      return;
+    }
+    if (form.notifyViaSMS && !form.phoneNumber.trim()) {
+      Alert.alert('Phone Number Needed', 'Enter a phone number for SMS alerts, or turn SMS off.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const position = await readPosition();
+      if (!position) {
+        Alert.alert('No GPS Position', 'Unable to determine your position. Please enable location services.');
+        return;
+      }
+      const profile = await service.saveProfile({
+        settings: await settingsFromForm(),
+        notificationPreferences: { push: form.notifyViaPush, sms: form.notifyViaSMS },
+        phoneNumber: form.phoneNumber.trim(),
+      });
+      setCheckInIntervalMinutes(profile.settings.checkInIntervalMinutes);
+
+      const { monitor: started, warnings } = await service.start(route, position);
+      Alert.alert(
+        'Monitoring Started',
+        `The Sailing AI server is now monitoring "${started.routeName}" ` +
+          `(${started.waypoints.filter((w) => !w.arrived).length} waypoints to go).\n\n` +
+          `Weather is checked every ${started.weatherCheckIntervalHours} h. ` +
+          `This app reports your position every ${started.checkInIntervalMinutes} min while it is open.` +
+          (warnings.length ? `\n\n⚠️ ${warnings.join('\n⚠️ ')}` : '')
+      );
+    } catch (error) {
+      Alert.alert('Could Not Start Monitoring', errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const stopMonitoring = () => {
+    Alert.alert('Stop Monitoring?', 'You will no longer receive weather alerts for this passage.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Stop',
+        style: 'destructive',
+        onPress: async () => {
+          setBusy(true);
+          try {
+            await service.stop();
+          } catch (error) {
+            Alert.alert('Could Not Stop Monitoring', errorMessage(error));
+          } finally {
+            setBusy(false);
+          }
+        },
+      },
+    ]);
+  };
+
+  const checkInNow = async () => {
+    setBusy(true);
+    try {
+      await service.checkInNow();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const checkWeatherNow = async () => {
+    setBusy(true);
+    try {
+      await service.requestWeatherCheck();
+      Alert.alert('Weather Check Requested', 'The server will check the weather along your route within a minute.');
+    } catch (error) {
+      Alert.alert('Weather Check', errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveDaylightSetting = async (enabled: boolean) => {
+    setForm((prev) => ({ ...prev, ensureDaytimeArrival: enabled }));
+    try {
+      // Also used by route planning on the Sailing screen.
       await AsyncStorage.setItem(ARRIVAL_TIME_WINDOW_STORAGE, enabled.toString());
     } catch (err) {
       console.error('Failed to save ensure daylight arrival setting:', err);
-    }
-  };
-
-  useEffect(() => {
-    // Load alerts when monitoring is active
-    if (isMonitoring) {
-      const alerts = weatherService.getAlerts();
-      setActiveAlerts(alerts);
-    }
-  }, [isMonitoring]);
-
-  const loadActiveRoute = async () => {
-    try {
-      const stored = await AsyncStorage.getItem('activeRoute');
-      if (stored) {
-        setActiveRoute(JSON.parse(stored));
-      }
-    } catch (err) {
-      console.error('Failed to load active route:', err);
-    }
-  };
-
-  const getCurrentPosition = async () => {
-    try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status === 'granted') {
-        const location = await Location.getCurrentPositionAsync({});
-        setCurrentPosition({
-          latitude: location.coords.latitude,
-          longitude: location.coords.longitude,
-        });
-      }
-    } catch (err) {
-      console.error('Failed to get current position:', err);
-    }
-  };
-
-  const handleToggleMonitoring = async () => {
-    if (!config.enabled) {
-      // Start monitoring
-      // Reload active route in case it was updated
-      await loadActiveRoute();
-
-      if (!activeRoute) {
-        Alert.alert(
-          'No Active Route',
-          'Please export a route from the Sailing tab first.\n\n' +
-          '1. Go to Sailing tab\n' +
-          '2. Plan a route\n' +
-          '3. Click "Export to Route Tab"'
-        );
-        return;
-      }
-
-      if (!currentPosition) {
-        // Try to get position again
-        await getCurrentPosition();
-        if (!currentPosition) {
-          Alert.alert('No GPS Position', 'Unable to determine current position. Please enable location services.');
-          return;
-        }
-      }
-
-      // Update weather service config
-      weatherService.updateConfig({
-        intervalHours: config.intervalHours,
-        forecastDays: config.forecastDays,
-        maxWindSpeed: config.maxWindSpeed,
-        maxWaveHeight: config.maxWaveHeight,
-        avoidStorms: config.avoidStorms,
-        ensureDaytimeArrival: config.ensureDaytimeArrival,
-        notifyViaPush: config.notifyViaPush,
-        notifyViaSMS: config.notifyViaSMS,
-      });
-
-      weatherService.startMonitoring(activeRoute, currentPosition);
-      setConfig({ ...config, enabled: true });
-      setIsMonitoring(true);
-      setLastCheckTime(new Date());
-      Alert.alert(
-        'Monitoring Started',
-        `Weather monitoring is now active for route:\n"${activeRoute.name}"\n\n${activeRoute.waypoints.length} waypoints being monitored.`
-      );
-    } else {
-      // Stop monitoring
-      weatherService.stopMonitoring();
-      setConfig({ ...config, enabled: false });
-      setIsMonitoring(false);
-      Alert.alert('Monitoring Stopped', 'Weather monitoring has been disabled.');
     }
   };
 
@@ -212,6 +303,21 @@ export default function WeatherMonitorScreen() {
     }
   };
 
+  const numberInput = (key: 'intervalHours' | 'forecastDays' | 'maxWindSpeed' | 'maxWaveHeight', label: string) => (
+    <View style={styles.configRow}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        style={[styles.input, isMonitoring && styles.inputDisabled]}
+        value={form[key]}
+        onChangeText={(text) => setForm((prev) => ({ ...prev, [key]: text.replace(/[^0-9.]/g, '') }))}
+        keyboardType="decimal-pad"
+        editable={!isMonitoring && !busy}
+      />
+    </View>
+  );
+
+  const summary = monitor?.summary;
+
   return (
     <ScrollView style={styles.container}>
       {/* Header */}
@@ -222,17 +328,35 @@ export default function WeatherMonitorScreen() {
         </Text>
       </View>
 
-      {/* Info Box - About AI Weather Monitoring (moved to top) */}
       <View style={styles.infoBox}>
         <Text style={styles.infoTitle}>ℹ️ About AI Weather Monitoring</Text>
         <Text style={styles.infoText}>
-          • AI agent monitors weather conditions at waypoints and along your route{'\n'}
-          • Checks every {config.intervalHours} hours for {config.forecastDays}-day forecasts{'\n'}
-          • Sends alerts for high winds, waves, storms, and arrival time issues{'\n'}
-          • Notifications sent via your preferred method(s){'\n'}
-          • Disable before changing route to avoid false alerts
+          • Runs on the Sailing AI server: keeps monitoring when the app is closed{'\n'}
+          • Checks wind, waves, squalls and storms at your position, every waypoint and every 50 nm along the
+          remaining route, every {form.intervalHours || '?'} hours for {form.forecastDays || '?'}-day forecasts{'\n'}
+          • The app reports your position every {checkInIntervalMinutes ?? '?'} minutes while open (set in
+          Profile); you are warned if position reports stop{'\n'}
+          • Alerts are sent once, and again only if they get worse
         </Text>
       </View>
+
+      {isDemo && (
+        <View style={styles.warningBox}>
+          <Text style={styles.warningText}>
+            You are signed in with a demo account. Weather monitoring runs on the Sailing AI server and needs a
+            registered account: sign out and register to use it.
+          </Text>
+        </View>
+      )}
+
+      {loadError && !isDemo && (
+        <View style={styles.warningBox}>
+          <Text style={styles.warningText}>{loadError}</Text>
+          <TouchableOpacity onPress={loadProfile} accessibilityLabel="Retry loading monitoring settings">
+            <Text style={styles.linkText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Monitoring Status */}
       <View style={styles.section}>
@@ -240,167 +364,120 @@ export default function WeatherMonitorScreen() {
           <View style={styles.statusInfo}>
             <Text style={styles.sectionTitle}>Enable Monitoring</Text>
             <Text style={styles.statusText}>
-              {config.enabled ? '✓ Active' : '✕ Inactive'}
+              {isMonitoring
+                ? '✓ Active on server'
+                : monitor?.endReason
+                  ? `✕ Inactive (${monitor.endReason})`
+                  : '✕ Inactive'}
             </Text>
           </View>
-          <Switch
-            value={config.enabled}
-            onValueChange={handleToggleMonitoring}
-            trackColor={{ false: '#DDD', true: '#0066CC' }}
-            thumbColor={config.enabled ? '#0044AA' : '#999'}
-          />
+          {busy ? (
+            <ActivityIndicator color="#0066CC" />
+          ) : (
+            <Switch
+              value={isMonitoring}
+              onValueChange={(on) => (on ? startMonitoring() : stopMonitoring())}
+              disabled={isDemo}
+              trackColor={{ false: '#DDD', true: '#0066CC' }}
+              thumbColor={isMonitoring ? '#0044AA' : '#999'}
+            />
+          )}
         </View>
 
-        {activeRoute && (
-          <Text style={styles.routeInfo}>
-            Route: {activeRoute.name}
-          </Text>
-        )}
-
-        {!activeRoute && (
-          <Text style={styles.noRouteWarning}>
-            No route loaded. Export a route from the Sailing tab first.
-          </Text>
-        )}
-
-        {lastCheckTime && (
-          <Text style={styles.lastCheck}>
-            Last check: {lastCheckTime.toLocaleString()}
-          </Text>
+        {isMonitoring && monitor ? (
+          <>
+            <Text style={styles.routeInfo}>Route: {monitor.routeName}</Text>
+            {summary && (
+              <Text style={styles.statusDetail}>
+                {summary.distanceRemainingNm} nm to {summary.destinationName ?? 'destination'}
+                {summary.etaAt ? ` · ETA ${formatTime(summary.etaAt)}` : ''} · {summary.speedKnots} kts (
+                {summary.speedSource})
+              </Text>
+            )}
+            <Text style={styles.lastCheck}>Last weather check: {formatTime(monitor.lastCheckAt)}</Text>
+            <Text style={styles.lastCheck}>Next weather check: {formatTime(monitor.nextCheckAt)}</Text>
+            <Text style={styles.lastCheck}>Last position report: {formatTime(monitor.lastCheckInAt)}</Text>
+            {monitor.contactLost && (
+              <Text style={styles.errorText}>📡 The server lost contact with this app; check in to resume.</Text>
+            )}
+            {monitor.lastCheckStatus === 'failed' && (
+              <Text style={styles.errorText}>⚠️ Last weather check failed: {monitor.lastCheckError}</Text>
+            )}
+            {monitor.lastCheckStatus === 'partial' && (
+              <Text style={styles.errorText}>⚠️ {monitor.lastCheckError}</Text>
+            )}
+            {clientState.connectionError && (
+              <Text style={styles.errorText}>⚠️ {clientState.connectionError}</Text>
+            )}
+            <View style={styles.buttonRow}>
+              <TouchableOpacity
+                style={styles.secondaryButton}
+                onPress={checkInNow}
+                disabled={busy}
+                accessibilityLabel="Send position to the server now"
+              >
+                <Text style={styles.secondaryButtonText}>Report Position</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.secondaryButton}
+                onPress={checkWeatherNow}
+                disabled={busy}
+                accessibilityLabel="Ask the server to check the weather now"
+              >
+                <Text style={styles.secondaryButtonText}>Check Weather Now</Text>
+              </TouchableOpacity>
+            </View>
+          </>
+        ) : activeRoute ? (
+          <Text style={styles.routeInfo}>Route: {activeRoute.name}</Text>
+        ) : (
+          <Text style={styles.noRouteWarning}>No route loaded. Export a route from the Sailing tab first.</Text>
         )}
       </View>
 
       {/* Configuration Panel */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Configuration</Text>
+        {isMonitoring && <Text style={styles.hintText}>Stop monitoring to change these settings.</Text>}
 
-        {/* Check Interval */}
+        {numberInput('intervalHours', 'Weather Check Interval (hours)')}
+        {numberInput('forecastDays', 'Forecast Duration (days)')}
+        {numberInput('maxWindSpeed', 'Max Wind Speed (knots)')}
+        {numberInput('maxWaveHeight', 'Max Wave Height (meters)')}
+
         <View style={styles.configRow}>
-          <Text style={styles.label}>Check Interval (hours)</Text>
-          <TextInput
-            style={styles.input}
-            value={config.intervalHours.toString()}
-            onChangeText={(text) =>
-              setConfig({ ...config, intervalHours: parseInt(text) || 6 })
-            }
-            keyboardType="numeric"
-            editable={!config.enabled}
-          />
+          <Text style={styles.label}>Position Report Interval</Text>
+          <Text style={styles.valueText}>{checkInIntervalMinutes ?? '—'} min (set in Profile)</Text>
         </View>
 
-        {/* Forecast Duration */}
-        <View style={styles.configRow}>
-          <Text style={styles.label}>Forecast Duration (days)</Text>
-          <TextInput
-            style={styles.input}
-            value={config.forecastDays.toString()}
-            onChangeText={(text) =>
-              setConfig({ ...config, forecastDays: parseInt(text) || 3 })
-            }
-            keyboardType="numeric"
-            editable={!config.enabled}
-          />
-        </View>
-
-        {/* Wind Speed Threshold */}
-        <View style={styles.configRow}>
-          <Text style={styles.label}>Max Wind Speed (knots)</Text>
-          <TextInput
-            style={styles.input}
-            value={config.maxWindSpeed.toString()}
-            onChangeText={(text) =>
-              setConfig({ ...config, maxWindSpeed: parseInt(text) || 25 })
-            }
-            keyboardType="numeric"
-            editable={!config.enabled}
-          />
-        </View>
-
-        {/* Wave Height Threshold */}
-        <View style={styles.configRow}>
-          <Text style={styles.label}>Max Wave Height (meters)</Text>
-          <TextInput
-            style={styles.input}
-            value={config.maxWaveHeight.toString()}
-            onChangeText={(text) =>
-              setConfig({ ...config, maxWaveHeight: parseFloat(text) || 3 })
-            }
-            keyboardType="numeric"
-            editable={!config.enabled}
-          />
-        </View>
-
-        {/* Toggles */}
         <View style={styles.toggleRow}>
           <Text style={styles.label}>Avoid Storms</Text>
           <Switch
-            value={config.avoidStorms}
-            onValueChange={(value) =>
-              setConfig({ ...config, avoidStorms: value })
-            }
-            disabled={config.enabled}
+            value={form.avoidStorms}
+            onValueChange={(value) => setForm((prev) => ({ ...prev, avoidStorms: value }))}
+            disabled={isMonitoring || busy}
           />
         </View>
 
         <View style={styles.toggleRow}>
           <Text style={styles.label}>Ensure Daylight Arrival</Text>
+          <Switch value={form.ensureDaytimeArrival} onValueChange={saveDaylightSetting} disabled={isMonitoring || busy} />
+        </View>
+        {form.ensureDaytimeArrival && (
+          <Text style={styles.hintText}>
+            Alerts if your estimated arrival at the final waypoint is not between sunrise + 30 min and sunset − 30
+            min there, using your actual speed.
+          </Text>
+        )}
+
+        <View style={styles.toggleRow}>
+          <Text style={styles.label}>Passage Update After Each Check</Text>
           <Switch
-            value={config.ensureDaytimeArrival}
-            onValueChange={(value) => {
-              setConfig({ ...config, ensureDaytimeArrival: value });
-              saveEnsureDaylightArrivalSetting(value);
-            }}
-            disabled={config.enabled}
+            value={form.passageUpdates}
+            onValueChange={(value) => setForm((prev) => ({ ...prev, passageUpdates: value }))}
+            disabled={isMonitoring || busy}
           />
         </View>
-
-        {/* Arrival Time Range - shown when daylight arrival is enabled */}
-        {config.ensureDaytimeArrival && (
-          <View style={styles.arrivalTimeContainer}>
-            <Text style={styles.arrivalTimeLabel}>Arrival Time Window</Text>
-            <View style={styles.arrivalTimeRow}>
-              <View style={styles.arrivalTimeInput}>
-                <Text style={styles.arrivalTimeInputLabel}>From</Text>
-                <TextInput
-                  style={styles.input}
-                  value={config.arrivalStartHour.toString()}
-                  onChangeText={(text) => {
-                    const hour = parseInt(text) || 6;
-                    setConfig({ ...config, arrivalStartHour: Math.min(Math.max(hour, 0), 23) });
-                  }}
-                  keyboardType="numeric"
-                  editable={!config.enabled}
-                />
-                <Text style={styles.arrivalTimeHint}>
-                  {config.arrivalStartHour === 0 ? '12 AM' :
-                   config.arrivalStartHour < 12 ? `${config.arrivalStartHour} AM` :
-                   config.arrivalStartHour === 12 ? '12 PM' :
-                   `${config.arrivalStartHour - 12} PM`}
-                </Text>
-              </View>
-              <Text style={styles.arrivalTimeTo}>to</Text>
-              <View style={styles.arrivalTimeInput}>
-                <Text style={styles.arrivalTimeInputLabel}>To</Text>
-                <TextInput
-                  style={styles.input}
-                  value={config.arrivalEndHour.toString()}
-                  onChangeText={(text) => {
-                    const hour = parseInt(text) || 17;
-                    setConfig({ ...config, arrivalEndHour: Math.min(Math.max(hour, 0), 23) });
-                  }}
-                  keyboardType="numeric"
-                  editable={!config.enabled}
-                />
-                <Text style={styles.arrivalTimeHint}>
-                  {config.arrivalEndHour === 0 ? '12 AM' :
-                   config.arrivalEndHour < 12 ? `${config.arrivalEndHour} AM` :
-                   config.arrivalEndHour === 12 ? '12 PM' :
-                   `${config.arrivalEndHour - 12} PM`}
-                </Text>
-              </View>
-            </View>
-          </View>
-        )}
       </View>
 
       {/* Notification Settings */}
@@ -410,117 +487,71 @@ export default function WeatherMonitorScreen() {
         <View style={styles.toggleRow}>
           <Text style={styles.label}>Push Notifications</Text>
           <Switch
-            value={config.notifyViaPush}
-            onValueChange={(value) =>
-              setConfig({ ...config, notifyViaPush: value })
-            }
-            disabled={config.enabled}
+            value={form.notifyViaPush}
+            onValueChange={(value) => setForm((prev) => ({ ...prev, notifyViaPush: value }))}
+            disabled={isMonitoring || busy}
           />
         </View>
 
         <View style={styles.toggleRow}>
-          <Text style={styles.label}>SMS Notifications</Text>
+          <Text style={styles.label}>SMS for Critical Alerts</Text>
           <Switch
-            value={config.notifyViaSMS}
-            onValueChange={(value) =>
-              setConfig({ ...config, notifyViaSMS: value })
-            }
-            disabled={config.enabled}
+            value={form.notifyViaSMS}
+            onValueChange={(value) => setForm((prev) => ({ ...prev, notifyViaSMS: value }))}
+            disabled={isMonitoring || busy}
           />
         </View>
 
-        {config.notifyViaSMS && (
+        {form.notifyViaSMS && (
           <View style={styles.configRow}>
             <Text style={styles.label}>Phone Number</Text>
             <TextInput
               style={[styles.input, styles.flexInput]}
-              value={config.phoneNumber}
-              onChangeText={(text) => setConfig({ ...config, phoneNumber: text })}
+              value={form.phoneNumber}
+              onChangeText={(text) => setForm((prev) => ({ ...prev, phoneNumber: text }))}
               placeholder="+1234567890"
               keyboardType="phone-pad"
-              editable={!config.enabled}
+              editable={!isMonitoring && !busy}
             />
           </View>
         )}
-
-        <View style={styles.toggleRow}>
-          <Text style={styles.label}>Email Notifications</Text>
-          <Switch
-            value={config.notifyViaEmail}
-            onValueChange={(value) =>
-              setConfig({ ...config, notifyViaEmail: value })
-            }
-            disabled={config.enabled}
-          />
-        </View>
-
-        {config.notifyViaEmail && (
-          <View style={styles.configRow}>
-            <Text style={styles.label}>Email Address</Text>
-            <TextInput
-              style={[styles.input, styles.flexInput]}
-              value={config.email}
-              onChangeText={(text) => setConfig({ ...config, email: text })}
-              placeholder="your@email.com"
-              keyboardType="email-address"
-              editable={!config.enabled}
-            />
-          </View>
-        )}
-
-        <View style={styles.toggleRow}>
-          <Text style={styles.label}>Play Sound and Confirm Alert</Text>
-          <Switch
-            value={config.playSoundAndConfirm}
-            onValueChange={(value) =>
-              setConfig({ ...config, playSoundAndConfirm: value })
-            }
-            disabled={config.enabled}
-          />
-        </View>
       </View>
 
       {/* Active Alerts */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Active Alerts ({activeAlerts.length})</Text>
+        <Text style={styles.sectionTitle}>Active Alerts ({alerts.length})</Text>
 
-        {activeAlerts.length === 0 ? (
+        {alerts.length === 0 ? (
           <View style={styles.noAlertsBox}>
             <Text style={styles.noAlertsText}>
-              {config.enabled ? 'No alerts at this time ✓' : 'Enable monitoring to see alerts'}
+              {isMonitoring ? 'No alerts at this time ✓' : 'Enable monitoring to see alerts'}
             </Text>
           </View>
         ) : (
-          activeAlerts.map((alert, index) => (
-            <View
-              key={index}
-              style={[
-                styles.alertBox,
-                { borderLeftColor: getSeverityColor(alert.severity) },
-              ]}
-            >
+          alerts.map((alert) => (
+            <View key={alert.id} style={[styles.alertBox, { borderLeftColor: getSeverityColor(alert.severity) }]}>
               <View style={styles.alertHeader}>
                 <Text style={styles.alertIcon}>{getAlertIcon(alert.type)}</Text>
-                <Text style={styles.alertTitle}>{alert.type.replace('_', ' ').toUpperCase()}</Text>
-                <View
-                  style={[
-                    styles.severityBadge,
-                    { backgroundColor: getSeverityColor(alert.severity) },
-                  ]}
-                >
+                <Text style={styles.alertTitle}>
+                  {alert.type.replace(/_/g, ' ').toUpperCase()}
+                  {alert.simulated ? ' (SIMULATION)' : ''}
+                </Text>
+                <View style={[styles.severityBadge, { backgroundColor: getSeverityColor(alert.severity) }]}>
                   <Text style={styles.severityText}>{alert.severity}</Text>
                 </View>
               </View>
               <Text style={styles.alertMessage}>{alert.message}</Text>
+              {alert.recommendation ? <Text style={styles.alertRecommendation}>{alert.recommendation}</Text> : null}
               <Text style={styles.alertTime}>
-                {new Date(alert.timestamp).toLocaleString()}
+                {alert.distance > 0 ? `${Math.round(alert.distance)} nm along route · ` : ''}
+                {alert.startsAt ? `from ${formatTime(alert.startsAt)}` : formatTime(alert.timestamp)}
               </Text>
             </View>
           ))
         )}
       </View>
 
-      {/* Sailing AI Agent Parameters (moved to bottom) */}
+      {/* Sailing AI Agent Parameters */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Sailing AI Agent Parameters</Text>
 
@@ -797,5 +828,73 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     marginTop: 8,
     lineHeight: 16,
+  },
+  inputDisabled: {
+    backgroundColor: '#F0F0F0',
+    color: '#888',
+  },
+  statusDetail: {
+    fontSize: 13,
+    color: '#333',
+    marginTop: 6,
+  },
+  errorText: {
+    fontSize: 12,
+    color: '#C62828',
+    marginTop: 6,
+  },
+  hintText: {
+    fontSize: 12,
+    color: '#666',
+    marginBottom: 12,
+    fontStyle: 'italic',
+  },
+  valueText: {
+    fontSize: 14,
+    color: '#0066CC',
+    fontWeight: '500',
+  },
+  warningBox: {
+    backgroundColor: '#FFF3E0',
+    marginHorizontal: 16,
+    marginTop: 16,
+    padding: 12,
+    borderRadius: 8,
+    borderLeftWidth: 4,
+    borderLeftColor: '#F57C00',
+  },
+  warningText: {
+    fontSize: 13,
+    color: '#5D4037',
+  },
+  linkText: {
+    fontSize: 13,
+    color: '#0066CC',
+    fontWeight: '600',
+    marginTop: 8,
+  },
+  buttonRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+  },
+  secondaryButton: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: '#0066CC',
+    borderRadius: 6,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  secondaryButtonText: {
+    color: '#0066CC',
+    fontWeight: '600',
+    fontSize: 13,
+  },
+  alertRecommendation: {
+    fontSize: 13,
+    color: '#333',
+    marginTop: 6,
+    fontStyle: 'italic',
   },
 });

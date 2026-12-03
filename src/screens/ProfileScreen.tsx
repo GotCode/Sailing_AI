@@ -1,7 +1,7 @@
 // Profile Screen for Sailing AI
 // User account management and settings
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -9,13 +9,58 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  TextInput,
 } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 import SavedRoutesModal from '../components/SavedRoutesModal';
+import { getWeatherMonitoringService } from '../services/weatherMonitoringService';
+import { BackendError } from '../services/backendApi';
 
 export default function ProfileScreen() {
-  const { user, logout } = useAuth();
+  const { user, logout, isDemo } = useAuth();
   const [showRoutesModal, setShowRoutesModal] = useState(false);
+  // How often the app reports its position to the server's weather monitoring agent.
+  const [checkInInterval, setCheckInInterval] = useState('');
+  const [savedCheckInInterval, setSavedCheckInInterval] = useState<number | null>(null);
+  const [intervalLimits, setIntervalLimits] = useState({ min: 5, max: 360 });
+  const [savingInterval, setSavingInterval] = useState(false);
+
+  useEffect(() => {
+    if (isDemo || !user) return;
+    getWeatherMonitoringService()
+      .getProfile()
+      .then((profile) => {
+        setSavedCheckInInterval(profile.settings.checkInIntervalMinutes);
+        setCheckInInterval(String(profile.settings.checkInIntervalMinutes));
+        const limits = profile.limits.checkInIntervalMinutes;
+        if (limits) setIntervalLimits({ min: limits.min, max: limits.max });
+      })
+      .catch((error) => console.warn('Failed to load monitoring settings:', error?.message));
+  }, [isDemo, user]);
+
+  const saveCheckInInterval = async () => {
+    const minutes = Number(checkInInterval);
+    if (!Number.isInteger(minutes) || minutes < intervalLimits.min || minutes > intervalLimits.max) {
+      Alert.alert(
+        'Invalid Interval',
+        `Enter a whole number of minutes from ${intervalLimits.min} to ${intervalLimits.max}.`
+      );
+      return;
+    }
+    setSavingInterval(true);
+    try {
+      const service = getWeatherMonitoringService();
+      const profile = await service.saveProfile({ settings: { checkInIntervalMinutes: minutes } });
+      setSavedCheckInInterval(profile.settings.checkInIntervalMinutes);
+      // Apply the new interval to a running passage from the next check-in.
+      if (service.isMonitoring()) await service.checkInNow();
+      Alert.alert('Saved', `The app will report its position every ${minutes} minutes during monitoring.`);
+    } catch (error) {
+      Alert.alert('Could Not Save', error instanceof BackendError ? error.message : String(error));
+    } finally {
+      setSavingInterval(false);
+    }
+  };
 
   const handleLogout = () => {
     Alert.alert(
@@ -72,6 +117,46 @@ export default function ProfileScreen() {
           <Text style={styles.infoLabel}>Name</Text>
           <Text style={styles.infoValue}>{user?.name || 'N/A'}</Text>
         </View>
+      </View>
+
+      {/* Weather Monitoring */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Weather Monitoring</Text>
+        {isDemo ? (
+          <Text style={styles.hintText}>
+            Weather monitoring needs a registered account. Sign out and register to use it.
+          </Text>
+        ) : (
+          <>
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Position report interval (min)</Text>
+              <TextInput
+                style={styles.intervalInput}
+                value={checkInInterval}
+                onChangeText={(text) => setCheckInInterval(text.replace(/[^0-9]/g, ''))}
+                keyboardType="number-pad"
+                editable={!savingInterval}
+                accessibilityLabel="Position report interval in minutes"
+              />
+            </View>
+            <Text style={styles.hintText}>
+              While monitoring, the app sends your position to the Sailing AI agent this often and gets the
+              latest alerts. If reports stop for 3 intervals, the agent warns you. ({intervalLimits.min}–
+              {intervalLimits.max} min)
+            </Text>
+            <TouchableOpacity
+              style={[
+                styles.saveButton,
+                (savingInterval || String(savedCheckInInterval) === checkInInterval) && styles.saveButtonDisabled,
+              ]}
+              onPress={saveCheckInInterval}
+              disabled={savingInterval || String(savedCheckInInterval) === checkInInterval}
+              accessibilityLabel="Save position report interval"
+            >
+              <Text style={styles.saveButtonText}>{savingInterval ? 'Saving…' : 'Save Interval'}</Text>
+            </TouchableOpacity>
+          </>
+        )}
       </View>
 
       {/* Saved Routes Button */}
@@ -385,5 +470,36 @@ const styles = StyleSheet.create({
   footerSubtext: {
     fontSize: 12,
     color: '#999',
+  },
+  intervalInput: {
+    borderWidth: 1,
+    borderColor: '#DDD',
+    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    minWidth: 70,
+    textAlign: 'right',
+    fontSize: 14,
+    backgroundColor: '#FFF',
+  },
+  hintText: {
+    fontSize: 12,
+    color: '#666',
+    marginTop: 8,
+    lineHeight: 16,
+  },
+  saveButton: {
+    backgroundColor: '#0066CC',
+    borderRadius: 6,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  saveButtonDisabled: {
+    backgroundColor: '#9DB9D9',
+  },
+  saveButtonText: {
+    color: '#FFF',
+    fontWeight: '600',
   },
 });

@@ -3,6 +3,9 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { API_BASE_URL, setAuthToken } from '../services/backendApi';
+import { registerForPushNotifications, unregisterPushNotifications } from '../services/pushRegistration';
+import { getWeatherMonitoringService } from '../services/weatherMonitoringService';
 
 interface User {
   id: string;
@@ -15,6 +18,8 @@ interface AuthContextType {
   token: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  /** Signed in with a local demo account: features that need the server (weather monitoring) are off. */
+  isDemo: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -23,10 +28,12 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000/api';
+const API_URL = API_BASE_URL;
 
-// Demo mode - allows login without backend for testing
-const DEMO_MODE = true;
+// Demo mode - allows login without the backend. Off unless EXPO_PUBLIC_DEMO_MODE=true,
+// because demo accounts cannot use server features such as weather monitoring.
+export const DEMO_MODE = process.env.EXPO_PUBLIC_DEMO_MODE === 'true';
+const DEMO_TOKEN_PREFIX = 'demo-token-';
 const DEMO_USER = {
   id: 'demo-user-001',
   email: 'demo@sailing.ai',
@@ -37,6 +44,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const isDemo = !!token && token.startsWith(DEMO_TOKEN_PREFIX);
+
+  // Share the token with backend services and register this device for alerts.
+  useEffect(() => {
+    if (!token || token.startsWith(DEMO_TOKEN_PREFIX)) {
+      setAuthToken(null);
+      return;
+    }
+    setAuthToken(token);
+    registerForPushNotifications().then((result) => {
+      if (!result.registered) console.log('Push notifications not registered:', result.reason);
+    });
+    // Resume app check-ins for a passage that was being monitored before the app restarted.
+    getWeatherMonitoringService().resume().catch(() => undefined);
+  }, [token]);
 
   // Load stored auth data on mount
   useEffect(() => {
@@ -71,7 +93,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       // Demo mode - accept any credentials for testing
       if (DEMO_MODE) {
-        const demoToken = 'demo-token-' + Date.now();
+        const demoToken = DEMO_TOKEN_PREFIX + Date.now();
         const demoUser = {
           ...DEMO_USER,
           email: email || DEMO_USER.email,
@@ -116,7 +138,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       // Demo mode - accept any credentials for testing
       if (DEMO_MODE) {
-        const demoToken = 'demo-token-' + Date.now();
+        const demoToken = DEMO_TOKEN_PREFIX + Date.now();
         const demoUser = {
           id: 'demo-user-' + Date.now(),
           email: email,
@@ -159,6 +181,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const logout = async () => {
     try {
+      // The server keeps monitoring an active passage after sign-out (it does not need the app);
+      // this device just stops checking in and stops receiving this account's push alerts.
+      getWeatherMonitoringService().detach();
+      await unregisterPushNotifications();
       await AsyncStorage.removeItem('authToken');
       await AsyncStorage.removeItem('user');
       setToken(null);
@@ -181,6 +207,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         token,
         isLoading,
         isAuthenticated: !!token && !!user,
+        isDemo,
         login,
         register,
         logout,

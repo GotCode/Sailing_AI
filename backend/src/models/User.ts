@@ -17,6 +17,14 @@ export interface IUser extends Document {
     maxWaveHeight: number;
     avoidStorms: boolean;
     ensureDaytimeArrival: boolean;
+    checkInIntervalMinutes: number; // how often the app reports to the monitoring agent
+    passageUpdates: boolean; // send a passage summary after each weather check
+    stormHandling: {
+      hasParachuteSeaAnchor: boolean;
+      hasJordanSeriesDrogue: boolean;
+      autopilotReliable: boolean;
+      defaultSeaRoomNm: number;
+    };
   };
   pushTokens: string[];
   createdAt: Date;
@@ -55,6 +63,14 @@ const UserSchema = new Schema<IUser>(
       maxWaveHeight: { type: Number, default: 3 },
       avoidStorms: { type: Boolean, default: true },
       ensureDaytimeArrival: { type: Boolean, default: true },
+      checkInIntervalMinutes: { type: Number, default: 30 },
+      passageUpdates: { type: Boolean, default: true },
+      stormHandling: {
+        hasParachuteSeaAnchor: { type: Boolean, default: false },
+        hasJordanSeriesDrogue: { type: Boolean, default: false },
+        autopilotReliable: { type: Boolean, default: true },
+        defaultSeaRoomNm: { type: Number, default: 50 },
+      },
     },
     pushTokens: [{ type: String }],
   },

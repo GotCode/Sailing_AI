@@ -95,6 +95,13 @@ az webapp create \
   --name lagoon440-api \
   --runtime "NODE:20-lts"
 
+# Keep the app running: the weather monitoring agent runs inside the API process
+# and stops checking passages if App Service unloads an idle app (needs Basic tier or above)
+az webapp config set \
+  --resource-group lagoon440-rg \
+  --name lagoon440-api \
+  --always-on true
+
 # Configure environment variables
 az webapp config appsettings set \
   --resource-group lagoon440-rg \
@@ -170,7 +177,13 @@ export const API_ENDPOINTS = {
   NOTIFICATIONS: {
     PUSH: '/api/notifications/push',
     SMS: '/api/notifications/sms',
-    ALERT: '/api/notifications/weather-alert',
+  },
+  MONITOR: {
+    START: '/api/monitor/start',
+    CHECK_IN: '/api/monitor/check-in',
+    CURRENT: '/api/monitor/current',
+    STOP: '/api/monitor/stop',
+    CHECK_NOW: '/api/monitor/check-now',
   },
 };
 ```
@@ -208,73 +221,55 @@ eas submit --platform android
 
 ## Part 3: Weather Monitoring Setup
 
-### Configure Weather Monitoring
+Weather monitoring runs on the backend, not in the app, so it keeps working when the app is
+closed or the phone is off. See [backend/WEATHER_MONITORING.md](backend/WEATHER_MONITORING.md)
+for how it works and the API.
 
-In the mobile app, users can configure:
+### Server requirements
 
-```typescript
-const monitoringConfig = {
-  intervalHours: 6,        // Check every 6 hours
-  forecastDays: 3,         // Look ahead 3 days
-  maxWindSpeed: 25,        // Alert if wind > 25 kts
-  maxWaveHeight: 3,        // Alert if waves > 3m
-  avoidStorms: true,       // Detect and avoid storms
-  ensureDaytimeArrival: true, // Plan for daylight arrival
-  notifyViaPush: true,     // Enable push notifications
-  notifyViaSMS: false,     // Enable SMS (costs apply)
-};
-```
+- `WINDY_API_KEY`: a Windy.com **Point Forecast API** key (https://api.windy.com/keys). Without it
+  the server refuses to start monitoring (HTTP 503) rather than monitor nothing. Each weather check
+  makes 2 Windy requests per check point (wind and waves), up to 20 points per passage.
+- **Always On** enabled on the App Service (see Part 1). The agent checks for due passages every minute.
+- Optional `MONITOR_AGENT_ENABLED=false` runs the API without the agent (for example on a second,
+  API-only instance). Running the agent on several instances is safe: each passage is leased to
+  one instance at a time.
 
-### Start Monitoring
+### User settings
 
-```typescript
-import { getWeatherMonitoringService } from './src/services/weatherMonitoringService';
+Monitoring settings are stored in the user's profile on the server (`PUT /api/auth/profile`,
+field `weatherMonitoringConfig`) and validated there:
 
-const monitoringService = getWeatherMonitoringService(monitoringConfig);
-monitoringService.startMonitoring(currentRoute, currentGPSPosition);
-```
+| Setting | Default | Range | Meaning |
+|---|---|---|---|
+| `intervalHours` | 6 | 1–24 | How often the agent checks the weather |
+| `forecastDays` | 3 | 1–7 | How far ahead to look |
+| `maxWindSpeed` | 25 | 5–80 kts | High-wind alert threshold |
+| `maxWaveHeight` | 3 | 0.5–15 m | High-wave alert threshold |
+| `avoidStorms` | true | | Storm alerts above 40 kts |
+| `ensureDaytimeArrival` | true | | Alert if arrival at the destination falls outside daylight |
+| `checkInIntervalMinutes` | 30 | 5–360 min | How often the app reports its position to the agent (set on the Profile screen) |
+| `passageUpdates` | true | | Short passage summary push after each quiet check |
+| `stormHandling` | | | Storm equipment, used for heavy-weather tactic advice |
+
+Push and SMS are controlled by the profile's `notificationPreferences`. SMS is only sent for
+critical alerts and lost-contact warnings.
 
 ## Part 4: Push Notifications Setup
 
-### Configure Expo Notifications
+The app registers for push notifications automatically after sign-in
+(`src/services/pushRegistration.ts`) and removes the device's token on sign-out.
 
-1. Get Expo push token in your app:
-
-```typescript
-import * as Notifications from 'expo-notifications';
-
-async function registerForPushNotifications() {
-  const { status } = await Notifications.requestPermissionsAsync();
-  if (status !== 'granted') {
-    alert('Push notifications permission denied');
-    return;
-  }
-
-  const token = (await Notifications.getExpoPushTokenAsync()).data;
-
-  // Send token to backend
-  await fetch(`${API_BASE_URL}/api/auth/push-token`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${userToken}`,
-    },
-    body: JSON.stringify({ token }),
-  });
-}
-```
-
-2. Handle incoming notifications:
-
-```typescript
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
-```
+- Push notifications need a **development or production build** (EAS Build); Expo Go does not
+  support remote push notifications on Android.
+- The build needs an EAS project ID (`eas init` adds it to the app config). To override it, set
+  `EXPO_PUBLIC_EAS_PROJECT_ID`.
+- Android builds also need Firebase Cloud Messaging credentials uploaded to EAS
+  (`eas credentials`), and iOS builds need an APNs key; see the Expo push notification setup guide.
+- The app must be built with `EXPO_PUBLIC_API_URL` set to the deployed API
+  (for example `https://lagoon440-api.azurewebsites.net/api`).
+- Demo sign-in (no server account) is off unless `EXPO_PUBLIC_DEMO_MODE=true`. Demo accounts cannot
+  use weather monitoring.
 
 ## Part 5: SMS Notifications Setup
 

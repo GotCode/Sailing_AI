@@ -324,43 +324,26 @@ function getSimulationState(): SimulationState
 ### Service: weatherMonitoringService
 **File:** `services/weatherMonitoringService.ts`
 
-**Purpose:** Continuous weather monitoring and alerts
+**Purpose:** Client for the backend weather monitoring agent. Monitoring runs on the server
+(see `backend/WEATHER_MONITORING.md`); this service starts and stops it, reports the boat's
+position every `checkInIntervalMinutes` (from the user profile) while the app is open, and
+exposes the latest status and alerts.
 
-#### **getWeatherMonitoringService()**
 ```typescript
-function getWeatherMonitoringService(): WeatherMonitoringService
-// Returns: Singleton monitoring service
-```
+const service = getWeatherMonitoringService();          // singleton
 
-#### **startMonitoring(route, config)**
-```typescript
-async startMonitoring(
-  route: Route,
-  config: MonitoringConfig
-): Promise<void>
-// Starts monitoring active route
-// Checks weather on configured interval
-```
+await service.getProfile();                              // settings + notification prefs from the server
+await service.saveProfile({ settings, notificationPreferences, phoneNumber });
+await service.start(route, position);                    // → { monitor, warnings }
+await service.checkInNow();                              // report position now
+await service.requestWeatherCheck();                     // ask the agent to check now (max every 5 min)
+await service.stop();
+await service.resume();                                  // after app restart (AuthContext calls this)
 
-#### **stopMonitoring()**
-```typescript
-function stopMonitoring(): void
-// Stops monitoring
-```
-
-#### **getAlerts()**
-```typescript
-function getAlerts(): WeatherAlert[]
-// Returns: Array of active alerts
-// Each alert includes:
-// {
-//   id: string,
-//   type: 'storm' | 'wind' | 'waves',
-//   severity: 'low' | 'medium' | 'high',
-//   location: Waypoint,
-//   message: string,
-//   timestamp: Date
-// }
+service.subscribe((state) => ...);                       // { monitor, connectionError, lastSyncAt }
+service.isMonitoring();
+service.getAlerts();                                     // server alerts + local simulation alerts
+service.setOnStormDetected((alerts, affectedWaypoints) => ...);
 ```
 
 ---

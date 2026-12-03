@@ -4,6 +4,11 @@ import { body, validationResult } from 'express-validator';
 import rateLimit from 'express-rate-limit';
 import User from '../models/User';
 import { generateToken, authMiddleware, AuthRequest } from '../middleware/auth';
+import { Expo } from 'expo-server-sdk';
+import WeatherMonitor from '../models/WeatherMonitor';
+import { mergeSettings, NUMERIC_BOUNDS, resolveSettings } from '../services/weather/config';
+
+const MAX_PUSH_TOKENS = 10;
 
 const router = express.Router();
 
@@ -128,7 +133,11 @@ router.get('/profile', authMiddleware, async (req: AuthRequest, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    res.json({ user });
+    const profile = user.toObject();
+    res.json({
+      user: { ...profile, weatherMonitoringConfig: resolveSettings(user.weatherMonitoringConfig) },
+      weatherMonitoringLimits: NUMERIC_BOUNDS,
+    });
   } catch (error) {
     console.error('Profile fetch error:', error);
     res.status(500).json({ error: 'Failed to fetch profile' });
@@ -145,12 +154,40 @@ router.put('/profile', authMiddleware, async (req: AuthRequest, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
+    let monitoringSettings = resolveSettings(user.weatherMonitoringConfig);
+    if (weatherMonitoringConfig !== undefined) {
+      const merged = mergeSettings(monitoringSettings, weatherMonitoringConfig);
+      if (merged.errors.length > 0) {
+        return res.status(400).json({ error: 'Invalid weather monitoring settings', details: merged.errors });
+      }
+      monitoringSettings = merged.settings;
+    }
+
+    if (notificationPreferences !== undefined) {
+      const prefs = notificationPreferences as Record<string, unknown>;
+      const keys = ['push', 'sms', 'email'] as const;
+      if (!prefs || typeof prefs !== 'object' || keys.some((k) => prefs[k] !== undefined && typeof prefs[k] !== 'boolean')) {
+        return res.status(400).json({ error: 'notificationPreferences values must be true or false' });
+      }
+      for (const key of keys) {
+        if (typeof prefs[key] === 'boolean') user.notificationPreferences[key] = prefs[key] as boolean;
+      }
+    }
+
     if (name) user.name = name;
     if (phoneNumber !== undefined) user.phoneNumber = phoneNumber;
-    if (notificationPreferences) user.notificationPreferences = notificationPreferences;
-    if (weatherMonitoringConfig) user.weatherMonitoringConfig = weatherMonitoringConfig;
+    user.weatherMonitoringConfig = monitoringSettings;
 
     await user.save();
+
+    // A shorter weather check interval takes effect on the running passage straight away.
+    if (weatherMonitoringConfig !== undefined) {
+      const soonest = new Date(Date.now() + monitoringSettings.intervalHours * 3600000);
+      await WeatherMonitor.updateMany(
+        { userId: user._id, status: 'active', nextCheckAt: { $gt: soonest } },
+        { $set: { nextCheckAt: soonest } }
+      );
+    }
 
     res.json({
       user: {
@@ -159,7 +196,7 @@ router.put('/profile', authMiddleware, async (req: AuthRequest, res) => {
         name: user.name,
         phoneNumber: user.phoneNumber,
         notificationPreferences: user.notificationPreferences,
-        weatherMonitoringConfig: user.weatherMonitoringConfig,
+        weatherMonitoringConfig: monitoringSettings,
       },
     });
   } catch (error) {
@@ -173,8 +210,8 @@ router.post('/push-token', authMiddleware, async (req: AuthRequest, res) => {
   try {
     const { token } = req.body;
 
-    if (!token) {
-      return res.status(400).json({ error: 'Push token is required' });
+    if (typeof token !== 'string' || !Expo.isExpoPushToken(token)) {
+      return res.status(400).json({ error: 'A valid Expo push token is required' });
     }
 
     const user = await User.findById(req.userId);
@@ -183,7 +220,8 @@ router.post('/push-token', authMiddleware, async (req: AuthRequest, res) => {
     }
 
     if (!user.pushTokens.includes(token)) {
-      user.pushTokens.push(token);
+      // Keep the most recent devices only.
+      user.pushTokens = [...user.pushTokens, token].slice(-MAX_PUSH_TOKENS);
       await user.save();
     }
 
@@ -191,6 +229,21 @@ router.post('/push-token', authMiddleware, async (req: AuthRequest, res) => {
   } catch (error) {
     console.error('Push token registration error:', error);
     res.status(500).json({ error: 'Failed to register push token' });
+  }
+});
+
+// Unregister a push token (e.g. on logout)
+router.delete('/push-token', authMiddleware, async (req: AuthRequest, res) => {
+  try {
+    const { token } = req.body ?? {};
+    if (typeof token !== 'string' || !token) {
+      return res.status(400).json({ error: 'Push token is required' });
+    }
+    await User.updateOne({ _id: req.userId }, { $pull: { pushTokens: token } });
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Push token removal error:', error);
+    res.status(500).json({ error: 'Failed to remove push token' });
   }
 });
 

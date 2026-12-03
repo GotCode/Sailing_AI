@@ -61,6 +61,18 @@ az webapp create \
 
 ## Step 6: Configure Environment Variables
 
+The weather monitoring agent runs inside the API process, so turn on **Always On** (Basic tier or
+above) or App Service will unload the app when idle and passages stop being checked:
+
+```bash
+az webapp config set \
+  --resource-group lagoon440-rg \
+  --name lagoon440-api \
+  --always-on true
+```
+
+`WINDY_API_KEY` is required for weather monitoring. See `WEATHER_MONITORING.md`.
+
 ```bash
 az webapp config appsettings set \
   --resource-group lagoon440-rg \
