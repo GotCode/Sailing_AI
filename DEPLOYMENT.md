@@ -757,6 +757,18 @@ az provider show --namespace Microsoft.DocumentDB --query registrationState -o t
 ```
 See the provider list in Part 1, Step 3 for the namespaces this guide uses.
 
+### Cosmos DB create fails: "DatabaseAccount ... is in a failed provisioning state"
+An earlier `az cosmosdb create` failed (for example with `MissingSubscriptionRegistration`) and
+left an empty account behind in the `Failed` state. Azure won't create the account again until
+the failed one is deleted. Check that it really is the failed, empty account, delete it, then re-run
+the create command:
+```bash
+az cosmosdb show --name lagoon440-cosmos --resource-group lagoon440-rg --query provisioningState -o tsv   # Failed
+az cosmosdb delete --name lagoon440-cosmos --resource-group lagoon440-rg --yes   # can take 5-15 minutes
+az cosmosdb check-name-exists --name lagoon440-cosmos   # wait until this prints false
+```
+Only delete an account whose state is `Failed`; deleting a working account deletes its data.
+
 ### Database connection fails
 - Check connection string in app settings
 - Verify IP whitelist in Cosmos DB/Atlas
