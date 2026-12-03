@@ -43,6 +43,11 @@ az group create --name lagoon440-rg --location eastus
 ## Step 3: Create MongoDB (Azure Cosmos DB)
 
 ```bash
+# Cosmos DB region. East US is often out of Cosmos DB capacity for new accounts
+# ("ServiceUnavailable ... high demand"), so use a nearby region; it doesn't have to match the
+# resource group's region. Alternatives: centralus, westus2, westus3.
+COSMOS_REGION=eastus2
+
 # Create Cosmos DB account with MongoDB API
 az cosmosdb create \
   --name lagoon440-cosmos \
@@ -50,7 +55,7 @@ az cosmosdb create \
   --kind MongoDB \
   --server-version 4.2 \
   --default-consistency-level Session \
-  --locations regionName=eastus
+  --locations regionName="$COSMOS_REGION" failoverPriority=0 isZoneRedundant=False
 
 # Get connection string
 az cosmosdb keys list \
@@ -275,6 +280,12 @@ az cosmosdb delete --name lagoon440-cosmos --resource-group lagoon440-rg --yes  
 az cosmosdb check-name-exists --name lagoon440-cosmos   # wait until this prints false
 ```
 Only delete an account whose state is `Failed`; deleting a working account deletes its data.
+
+### Cosmos DB create fails: "ServiceUnavailable ... experiencing high demand in <region>"
+That region has no Cosmos DB capacity for new accounts right now. The failed attempt usually
+leaves a `Failed` account behind, so first delete it (see the entry above), then re-run
+`az cosmosdb create` with another region, e.g. `COSMOS_REGION=centralus`. Alternatively, request
+region access for your subscription via https://aka.ms/cosmosdbquota and retry later.
 
 ### Database connection issues
 - Check connection string in app settings
