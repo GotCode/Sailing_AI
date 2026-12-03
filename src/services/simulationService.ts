@@ -2,7 +2,6 @@
 // Simulates 12-hour intervals every 5 seconds for testing
 
 import { Route, Waypoint, GPSCoordinates, WindForecast } from '../types/sailing';
-import { getWeatherMonitoringService } from './weatherMonitoringService';
 import { getReefingRecommendation } from '../data/lagoon440Polar';
 import { assessPreventer } from '../utils/sailingCalculations';
 
@@ -533,12 +532,10 @@ function simulationTick() {
   const alerts = checkForAlerts(weather, state.route);
   if (alerts.length > 0 && state.onStormAlert) {
     // Process each alert
+    // The onStormAlert handler (SailingScreenEnhanced) also passes the alert to the
+    // weather monitoring service, so it isn't added here a second time.
     for (const alert of alerts) {
       state.onStormAlert(alert);
-
-      // Also notify the weather monitoring service
-      const monitoringService = getWeatherMonitoringService();
-      monitoringService.addSimulatedAlert(alert);
     }
   }
 

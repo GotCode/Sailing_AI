@@ -3,9 +3,28 @@ import { authMiddleware, AuthRequest } from '../middleware/auth';
 import User from '../models/User';
 import { Expo, ExpoPushMessage } from 'expo-server-sdk';
 import twilio from 'twilio';
+import rateLimit from 'express-rate-limit';
+import { tryConsumeSms } from '../utils/smsBudget';
 
 const router = express.Router();
 const expo = new Expo();
+
+// All notification routes need a signed-in user, and are rate-limited per user
+// (not per IP) so one account can't flood push/SMS. SMS additionally has a
+// per-user hourly budget (utils/smsBudget) because Twilio charges per message.
+export const NOTIFICATION_LIMIT = 30; // requests per user per window
+const notificationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: NOTIFICATION_LIMIT,
+  keyGenerator: (req) => `user:${(req as AuthRequest).userId}`,
+  message: { error: 'Too many notifications. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+router.use(authMiddleware, notificationLimiter);
+
+const ALERT_SEVERITIES = ['low', 'medium', 'high', 'critical'];
 
 // Twilio configuration
 const twilioClient = process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN
@@ -15,7 +34,7 @@ const twilioClient = process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_T
 const TWILIO_PHONE_NUMBER = process.env.TWILIO_PHONE_NUMBER;
 
 // Send push notification
-router.post('/push', authMiddleware, async (req: AuthRequest, res) => {
+router.post('/push', async (req: AuthRequest, res) => {
   try {
     const { title, body, data } = req.body;
 
@@ -58,7 +77,7 @@ router.post('/push', authMiddleware, async (req: AuthRequest, res) => {
 });
 
 // Send SMS notification
-router.post('/sms', authMiddleware, async (req: AuthRequest, res) => {
+router.post('/sms', async (req: AuthRequest, res) => {
   try {
     const { message } = req.body;
 
@@ -75,6 +94,10 @@ router.post('/sms', authMiddleware, async (req: AuthRequest, res) => {
       return res.status(400).json({ error: 'SMS notifications disabled for user' });
     }
 
+    if (!tryConsumeSms(req.userId as string)) {
+      return res.status(429).json({ error: 'SMS limit reached. Please try again later.' });
+    }
+
     const result = await twilioClient.messages.create({
       body: message,
       from: TWILIO_PHONE_NUMBER,
@@ -89,9 +112,24 @@ router.post('/sms', authMiddleware, async (req: AuthRequest, res) => {
 });
 
 // Send weather alert (push + SMS if enabled)
-router.post('/weather-alert', authMiddleware, async (req: AuthRequest, res) => {
+router.post('/weather-alert', async (req: AuthRequest, res) => {
   try {
-    const { alert } = req.body;
+    const { alert, channels } = req.body ?? {};
+
+    if (
+      !alert ||
+      typeof alert !== 'object' ||
+      typeof alert.type !== 'string' ||
+      typeof alert.message !== 'string' ||
+      !ALERT_SEVERITIES.includes(alert.severity)
+    ) {
+      return res.status(400).json({ error: 'Invalid alert: type, message and severity are required' });
+    }
+
+    // The app may restrict channels; the user's saved preferences still apply.
+    const allowPush = channels?.push !== false;
+    const allowSms = channels?.sms !== false;
+    const alertType = alert.type.slice(0, 40);
 
     const user = await User.findById(req.userId);
     if (!user) {
@@ -101,13 +139,13 @@ router.post('/weather-alert', authMiddleware, async (req: AuthRequest, res) => {
     const results: any = { push: null, sms: null };
 
     // Send push notification
-    if (user.notificationPreferences.push && user.pushTokens.length > 0) {
+    if (allowPush && user.notificationPreferences.push && user.pushTokens.length > 0) {
       const messages: ExpoPushMessage[] = user.pushTokens
         .filter((token) => Expo.isExpoPushToken(token))
         .map((token) => ({
           to: token,
           sound: 'default',
-          title: `Weather Alert: ${alert.type}`,
+          title: `Weather Alert: ${alertType}`,
           body: alert.message,
           data: { alert },
           priority: 'high',
@@ -127,21 +165,27 @@ router.post('/weather-alert', authMiddleware, async (req: AuthRequest, res) => {
 
     // Send SMS for critical alerts
     if (
+      allowSms &&
       alert.severity === 'critical' &&
       user.notificationPreferences.sms &&
       user.phoneNumber &&
       twilioClient
     ) {
-      try {
-        const result = await twilioClient.messages.create({
-          body: `CRITICAL WEATHER ALERT: ${alert.message}. ${alert.recommendation || ''}`,
-          from: TWILIO_PHONE_NUMBER,
-          to: user.phoneNumber,
-        });
-        results.sms = { success: true, messageId: result.sid };
-      } catch (error) {
-        console.error('SMS error:', error);
-        results.sms = { success: false, error: String(error) };
+      if (!tryConsumeSms(req.userId as string)) {
+        // Over budget: the push (above) still goes out
+        results.sms = { success: false, error: 'SMS limit reached' };
+      } else {
+        try {
+          const result = await twilioClient.messages.create({
+            body: `CRITICAL WEATHER ALERT: ${alert.message}. ${alert.recommendation || ''}`,
+            from: TWILIO_PHONE_NUMBER,
+            to: user.phoneNumber,
+          });
+          results.sms = { success: true, messageId: result.sid };
+        } catch (error) {
+          console.error('SMS error:', error);
+          results.sms = { success: false, error: String(error) };
+        }
       }
     }
 

@@ -100,8 +100,8 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 
 - **Node 20 is end-of-life (April 2026).** Upgrade the runtime (CI, App Service and `engines`) to
   a supported LTS, Node 22 or 24, as one cross-cutting change.
-- **Rate-limit counters are in memory.** They reset whenever the app restarts, including every
-  F1 cold start, and each instance keeps its own count if you scale out. A shared store (e.g.
+- **Rate-limit counters are in memory** (login/register limits, notification limits and the SMS
+  budget). They reset whenever the app restarts, including every F1 cold start, and each instance keeps its own count if you scale out. A shared store (e.g.
   Redis) is needed for strict limits.
 - **Health check always returns HTTP 200,** even when the database is down (`status: "degraded"`),
   so an App Service health check wouldn't take an unhealthy instance out of rotation.
@@ -112,7 +112,8 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
   (e.g. `helmet`). See [Step 6: CORS](#step-6-cors-allow-the-web-apps-origin).
 - **Single region, single instance:** no failover; Cosmos DB has one region.
 - **Weather monitoring is client-side:** alerts stop when the app or browser tab is closed or
-  suspended; server-side monitoring would be needed for alerts while the app isn't open.
+  suspended; server-side monitoring would be needed for alerts while the app isn't open. See
+  [How weather monitoring works: app vs backend](#how-weather-monitoring-works-app-vs-backend).
 
 ## Quick Start (Web — default)
 
@@ -653,6 +654,53 @@ import { getWeatherMonitoringService } from './src/services/weatherMonitoringSer
 const monitoringService = getWeatherMonitoringService(monitoringConfig);
 monitoringService.startMonitoring(currentRoute, currentGPSPosition);
 ```
+
+### How weather monitoring works: app vs backend
+
+Weather monitoring runs **in the app**. The backend only relays the alerts it receives to push
+and SMS.
+
+| Part | App (`src/services/weatherMonitoringService.ts`) | Backend |
+|------|---|---|
+| Schedule | `setInterval` every *N* hours while the app is open | None |
+| Forecast data | Windy.com, called from the device with the user's API key (Settings) | Not involved (`WINDY_API_KEY` in `.env.example` is unused) |
+| Points checked | Current position, each unvisited waypoint, every 50 NM toward the next waypoint | None |
+| Alert rules | Wind/waves over limits, storm (> 40 kt), squall (gusts > wind + 15 kt), Lagoon 440 storm tactic (≥ 25 kt), daylight arrival | None |
+| Alert history | In memory; lost on restart | `/api/weather/history` and `/accuracy` exist but the app doesn't call them yet |
+| Notifications | `POST /api/notifications/weather-alert`, one request per alert | Expo push; Twilio SMS for critical alerts only |
+
+**Fixed in this version**
+
+| Problem | Effect before | Fix |
+|---------|---------------|-----|
+| The login token was never given to the notification API (`setAuthToken` had no callers) | No weather alert ever reached the backend, so no push or SMS | `AuthContext` shares the token on login, register, restore and logout (demo tokens excluded) |
+| `isMonitoring()` didn't exist but was called when starting a simulation | Starting a simulation threw a `TypeError` | Added to the monitoring service |
+| One alert per forecast time step, Windy's whole range used (`forecastDays` ignored) | A stormy stretch produced dozens of alerts (e.g. 10 stormy steps → 40 alerts) per check | One alert per type per location, describing the worst step and when; forecasts limited to `forecastDays` |
+| Same alerts re-sent every check; push and SMS each sent the same request; simulated alerts added twice | Repeated and duplicated notifications | Notified only when new, more severe, or still active after 12 hours; one request per alert, with the enabled channels; simulated alerts added once |
+| `/api/notifications/*` had no rate limit and no input checks | Any signed-in user could send unlimited push/SMS (Twilio charges per SMS) | Per-user limit (30 requests / 15 min) on all notification routes; per-user SMS budget (5 / hour) shared by `/sms` and weather alerts (push still goes out when the SMS budget is used up); alert payload validated |
+
+**Still open**
+
+- **Demo mode is on:** `DEMO_MODE = true` in `src/contexts/AuthContext.tsx` logs users in with
+  a local demo token that the backend doesn't accept, so in demo mode alerts are still shown in
+  the app but **not sent** as push or SMS. Turn demo mode off (real backend login) to send them.
+- **Monitoring needs the app open and in the foreground.** iOS/Android suspend timers in the
+  background, and closing the browser tab stops them.
+- **Wave height is always 0.** The Windy request asks for wind and gusts only, so high-wave
+  alerts never fire and storm tactics assume flat seas. Adding Windy's wave model fixes this.
+- **Position is frozen at the start** (`updatePosition()` isn't called), so distances and the
+  50 NM check points don't follow the boat.
+- **Start button can use stale data:** `handleToggleMonitoring` reloads the route and GPS
+  position but then reads the old React state.
+- **Daylight check** uses the phone's time zone, not the destination's, and a fixed 6 kt.
+
+**Recommended next step: monitor on the backend.** Store active monitoring sessions (route,
+settings, last position) in Cosmos DB and run the checks on a schedule on the server with a
+server-side Windy key (including waves). Apply the same rules and de-duplication, and save results
+with the existing `WeatherHistory` model. The app then posts position updates and shows alerts.
+This keeps alerts working when the app is closed. An in-process scheduler won't run reliably on
+App Service **F1** (it sleeps when idle): use `B1` with Always On, or an Azure Functions timer
+trigger.
 
 ## Part 4: Push Notifications Setup (iOS & Android)
 

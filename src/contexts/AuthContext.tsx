@@ -3,6 +3,7 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { setAuthToken, clearAuthToken } from '../services/notificationApi';
 
 interface User {
   id: string;
@@ -37,6 +38,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  // Share the backend token with the notification API (weather alerts, push, SMS).
+  // Runs on login, register, restore from storage and logout. Demo tokens are not
+  // valid on the backend, so they are not shared.
+  useEffect(() => {
+    if (token && !token.startsWith('demo-token-')) {
+      setAuthToken(token);
+    } else {
+      clearAuthToken();
+    }
+  }, [token]);
 
   // Load stored auth data on mount
   useEffect(() => {

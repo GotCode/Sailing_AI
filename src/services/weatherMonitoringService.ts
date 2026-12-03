@@ -17,6 +17,55 @@ import { formatCoordsDM } from '../utils/coordinateParser';
 
 const STORM_HANDLING_CONFIG_STORAGE = 'storm_handling_config';
 
+// An alert that is still active is re-sent only after this long (unless it gets more severe).
+const RENOTIFY_AFTER_MS = 12 * 60 * 60 * 1000;
+
+const SEVERITY_RANK: Record<WeatherAlert['severity'], number> = {
+  low: 0,
+  medium: 1,
+  high: 2,
+  critical: 3,
+};
+
+/**
+ * Identifies "the same" alert across checks: same type at (roughly) the same place.
+ * Rounded to 0.1 degree (about 6 NM) so small position changes don't create a new alert.
+ */
+export function alertKey(alert: Pick<WeatherAlert, 'type' | 'location'>): string {
+  return `${alert.type}:${alert.location.latitude.toFixed(1)}:${alert.location.longitude.toFixed(1)}`;
+}
+
+/**
+ * Decides which alerts need a notification: new ones, ones that got more severe, and
+ * ones still active after RENOTIFY_AFTER_MS. Updates `sent` in place and forgets
+ * alerts that are no longer active, so a condition that clears and returns is notified again.
+ */
+export function selectAlertsToNotify(
+  alerts: WeatherAlert[],
+  sent: Map<string, { severity: number; at: number }>,
+  now: number = Date.now()
+): WeatherAlert[] {
+  const toNotify: WeatherAlert[] = [];
+  const activeKeys = new Set<string>();
+
+  for (const alert of alerts) {
+    const key = alertKey(alert);
+    activeKeys.add(key);
+    const rank = SEVERITY_RANK[alert.severity];
+    const previous = sent.get(key);
+    if (!previous || rank > previous.severity || now - previous.at >= RENOTIFY_AFTER_MS) {
+      toNotify.push(alert);
+      sent.set(key, { severity: rank, at: now });
+    }
+  }
+
+  for (const key of Array.from(sent.keys())) {
+    if (!activeKeys.has(key)) sent.delete(key);
+  }
+
+  return toNotify;
+}
+
 const DEFAULT_STORM_CONFIG: StormHandlingConfig = {
   hasParachuteSeaAnchor: false,
   hasJordanSeriesDrogue: false,
@@ -65,6 +114,8 @@ export class WeatherMonitoringService {
   private currentRoute: Route | null = null;
   private currentPosition: GPSCoordinates | null = null;
   private onStormDetected: ((alerts: WeatherAlert[], affectedWaypoints: Waypoint[]) => void) | null = null;
+  // Alerts already notified in this monitoring session, for de-duplication between checks
+  private notifiedAlerts = new Map<string, { severity: number; at: number }>();
 
   constructor(config: MonitoringConfig) {
     this.config = config;
@@ -91,6 +142,7 @@ export class WeatherMonitoringService {
   startMonitoring(route: Route, currentPosition: GPSCoordinates) {
     this.currentRoute = route;
     this.currentPosition = currentPosition;
+    this.notifiedAlerts.clear();
 
     // Clear existing interval
     if (this.monitoringInterval) {
@@ -115,6 +167,14 @@ export class WeatherMonitoringService {
       clearInterval(this.monitoringInterval);
       this.monitoringInterval = null;
     }
+    this.notifiedAlerts.clear();
+  }
+
+  /**
+   * Whether periodic monitoring is currently running
+   */
+  isMonitoring(): boolean {
+    return this.monitoringInterval !== null;
   }
 
   /**
@@ -125,11 +185,11 @@ export class WeatherMonitoringService {
       return;
     }
 
-    const windyService = getWindyService();
     const newAlerts: WeatherAlert[] = [];
+    const stormEquipment = await this.loadStormEquipment();
 
     // Check current position
-    await this.checkLocationWeather(this.currentPosition, 0, newAlerts);
+    await this.checkLocationWeather(this.currentPosition, 0, newAlerts, stormEquipment);
 
     // Check each waypoint
     for (const waypoint of this.currentRoute.waypoints) {
@@ -142,13 +202,14 @@ export class WeatherMonitoringService {
         await this.checkLocationWeather(
           { latitude: waypoint.latitude, longitude: waypoint.longitude },
           distance,
-          newAlerts
+          newAlerts,
+          stormEquipment
         );
       }
     }
 
     // Check intermediate points along route (every 50nm)
-    await this.checkIntermediatePoints(newAlerts);
+    await this.checkIntermediatePoints(newAlerts, stormEquipment);
 
     // Check daytime arrival constraint
     if (this.config.ensureDaytimeArrival) {
@@ -158,9 +219,10 @@ export class WeatherMonitoringService {
     // Update alerts
     this.alerts = newAlerts;
 
-    // Send notifications if configured
-    if (newAlerts.length > 0) {
-      this.sendNotifications(newAlerts);
+    // Notify only new, escalated or long-running alerts (not the same ones every check)
+    const toNotify = selectAlertsToNotify(newAlerts, this.notifiedAlerts);
+    if (toNotify.length > 0) {
+      this.sendNotifications(toNotify);
     }
 
     // Trigger storm callback if storm-handling alerts detected
@@ -174,12 +236,28 @@ export class WeatherMonitoringService {
   }
 
   /**
-   * Check weather at a specific location
+   * Storm-handling equipment settings, read once per check
+   */
+  private async loadStormEquipment(): Promise<StormHandlingConfig> {
+    try {
+      const stored = await AsyncStorage.getItem(STORM_HANDLING_CONFIG_STORAGE);
+      if (stored) return JSON.parse(stored);
+    } catch (_) {
+      /* use defaults */
+    }
+    return DEFAULT_STORM_CONFIG;
+  }
+
+  /**
+   * Check weather at a specific location.
+   * Produces at most one alert per type for the location, describing the worst
+   * forecast step within the configured look-ahead window.
    */
   private async checkLocationWeather(
     location: GPSCoordinates,
     distance: number,
-    alerts: WeatherAlert[]
+    alerts: WeatherAlert[],
+    stormEquipment: StormHandlingConfig = DEFAULT_STORM_CONFIG
   ) {
     const windyService = getWindyService();
 
@@ -191,104 +269,22 @@ export class WeatherMonitoringService {
         return;
       }
 
+      // Windy returns its whole forecast range; keep only the configured look-ahead window
+      const horizon = Date.now() + this.config.forecastDays * 24 * 60 * 60 * 1000;
+      const forecasts = result.forecasts.filter(
+        (f) => new Date(f.timestamp).getTime() <= horizon
+      );
+      if (forecasts.length === 0) return;
+
       // Add to history
       this.weatherHistory.push({
         id: `hist-${Date.now()}-${Math.random()}`,
         timestamp: new Date(),
         location,
-        forecast: result.forecasts[0],
+        forecast: forecasts[0],
       });
 
-      // Analyze forecasts for alerts
-      for (const forecast of result.forecasts) {
-        // High wind alert
-        if (forecast.windSpeed > this.config.maxWindSpeed) {
-          alerts.push({
-            id: `alert-${Date.now()}-${Math.random()}`,
-            timestamp: new Date(),
-            type: 'high_wind',
-            severity: this.getSeverity(forecast.windSpeed, this.config.maxWindSpeed),
-            location,
-            distance,
-            message: `High wind forecast: ${forecast.windSpeed} kts at ${formatCoordsDM(location.latitude, location.longitude)}`,
-            recommendation: 'Consider delaying departure or altering course',
-          });
-        }
-
-        // High waves alert
-        if (forecast.waveHeight > this.config.maxWaveHeight) {
-          alerts.push({
-            id: `alert-${Date.now()}-${Math.random()}`,
-            timestamp: new Date(),
-            type: 'high_waves',
-            severity: this.getSeverity(forecast.waveHeight, this.config.maxWaveHeight),
-            location,
-            distance,
-            message: `High waves forecast: ${forecast.waveHeight}m at ${formatCoordsDM(location.latitude, location.longitude)}`,
-            recommendation: 'Seek shelter or wait for conditions to improve',
-          });
-        }
-
-        // Storm detection (wind > 40 kts)
-        if (this.config.avoidStorms && forecast.windSpeed > 40) {
-          alerts.push({
-            id: `alert-${Date.now()}-${Math.random()}`,
-            timestamp: new Date(),
-            type: 'storm',
-            severity: 'critical',
-            location,
-            distance,
-            message: `Storm system detected: ${forecast.windSpeed} kts winds, ${forecast.waveHeight}m waves at ${formatCoordsDM(location.latitude, location.longitude)}`,
-            recommendation: 'AVOID THIS AREA. Seek alternative route or safe harbor.',
-          });
-        }
-
-        // Squall detection (high gust differential)
-        const gustDiff = forecast.gustSpeed - forecast.windSpeed;
-        if (gustDiff > 15) {
-          alerts.push({
-            id: `alert-${Date.now()}-${Math.random()}`,
-            timestamp: new Date(),
-            type: 'squall',
-            severity: 'high',
-            location,
-            distance,
-            message: `Squall activity detected: Gusts up to ${forecast.gustSpeed} kts at ${formatCoordsDM(location.latitude, location.longitude)}`,
-            recommendation: 'Prepare for sudden wind shifts and increased wind speed',
-          });
-        }
-
-        // Storm handling tactic evaluation for Lagoon 440
-        if (forecast.windSpeed >= 25) {
-          let stormEquipment: StormHandlingConfig = DEFAULT_STORM_CONFIG;
-          try {
-            const stored = await AsyncStorage.getItem(STORM_HANDLING_CONFIG_STORAGE);
-            if (stored) stormEquipment = JSON.parse(stored);
-          } catch (_) { /* use defaults */ }
-
-          const handling = evaluateStormTactic(
-            forecast.windSpeed,
-            forecast.waveHeight,
-            0, // wave period unknown
-            stormEquipment.defaultSeaRoomNm,
-            stormEquipment
-          );
-
-          if (handling.severity !== 'normal') {
-            alerts.push({
-              id: `alert-storm-handling-${Date.now()}-${Math.random()}`,
-              timestamp: new Date(),
-              type: 'storm_handling',
-              severity: handling.severity === 'danger' ? 'critical' : 'high',
-              location,
-              distance,
-              message: `⛈️ ${handling.label}: ${handling.reason}`,
-              recommendation: handling.details.join(' • '),
-              stormHandling: handling,
-            });
-          }
-        }
-      }
+      alerts.push(...buildLocationAlerts(forecasts, location, distance, this.config, stormEquipment));
     } catch (error) {
       console.error('Error checking location weather:', error);
     }
@@ -297,7 +293,10 @@ export class WeatherMonitoringService {
   /**
    * Check intermediate points along route
    */
-  private async checkIntermediatePoints(alerts: WeatherAlert[]) {
+  private async checkIntermediatePoints(
+    alerts: WeatherAlert[],
+    stormEquipment: StormHandlingConfig = DEFAULT_STORM_CONFIG
+  ) {
     if (!this.currentRoute || !this.currentPosition) return;
 
     const unvisitedWaypoints = this.currentRoute.waypoints.filter((wp) => !wp.arrived);
@@ -322,7 +321,12 @@ export class WeatherMonitoringService {
         this.currentPosition.longitude +
         (nextWaypoint.longitude - this.currentPosition.longitude) * fraction;
 
-      await this.checkLocationWeather({ latitude: lat, longitude: lon }, i * checkInterval, alerts);
+      await this.checkLocationWeather(
+        { latitude: lat, longitude: lon },
+        i * checkInterval,
+        alerts,
+        stormEquipment
+      );
     }
   }
 
@@ -366,56 +370,27 @@ export class WeatherMonitoringService {
   }
 
   /**
-   * Determine alert severity
-   */
-  private getSeverity(value: number, threshold: number): 'low' | 'medium' | 'high' | 'critical' {
-    const ratio = value / threshold;
-    if (ratio >= 2.0) return 'critical';
-    if (ratio >= 1.5) return 'high';
-    if (ratio >= 1.2) return 'medium';
-    return 'low';
-  }
-
-  /**
-   * Send notifications for alerts
+   * Send notifications for alerts.
+   * One backend request per alert: the backend sends push and/or SMS (SMS for critical
+   * alerts only), limited to the channels enabled here and in the user's preferences.
    */
   private sendNotifications(alerts: WeatherAlert[]) {
+    const channels = { push: this.config.notifyViaPush, sms: this.config.notifyViaSMS };
+    if (!channels.push && !channels.sms) return;
+
     for (const alert of alerts) {
-      if (this.config.notifyViaPush) {
-        this.sendPushNotification(alert);
-      }
-      if (this.config.notifyViaSMS && this.config.phoneNumber) {
-        this.sendSMSNotification(alert);
-      }
+      this.sendAlert(alert, channels);
     }
   }
 
-  /**
-   * Send push notification via backend API
-   */
-  private async sendPushNotification(alert: WeatherAlert) {
+  private async sendAlert(alert: WeatherAlert, channels: { push: boolean; sms: boolean }) {
     try {
-      const result = await sendWeatherAlert(alert);
+      const result = await sendWeatherAlert(alert, channels);
       if (!result.success) {
-        console.error('Failed to send push notification:', result.error);
+        console.error('Failed to send weather alert:', result.error);
       }
     } catch (error) {
-      console.error('Error sending push notification:', error);
-    }
-  }
-
-  /**
-   * Send SMS notification via backend API
-   */
-  private async sendSMSNotification(alert: WeatherAlert) {
-    try {
-      // SMS is sent automatically by backend for critical alerts via sendWeatherAlert
-      const result = await sendWeatherAlert(alert);
-      if (!result.success) {
-        console.error('Failed to send SMS notification:', result.error);
-      }
-    } catch (error) {
-      console.error('Error sending SMS notification:', error);
+      console.error('Error sending weather alert:', error);
     }
   }
 
@@ -466,6 +441,9 @@ export class WeatherMonitoringService {
    * Add a simulated alert (for simulation mode)
    */
   addSimulatedAlert(alert: any) {
+    if (alert?.id && this.alerts.some((a) => a.id === alert.id)) {
+      return; // already added
+    }
     const weatherAlert: WeatherAlert = {
       id: alert.id,
       timestamp: alert.timestamp,
@@ -490,6 +468,137 @@ export class WeatherMonitoringService {
   clearAlerts() {
     this.alerts = [];
   }
+}
+
+/**
+ * Alert severity from how far a value exceeds its threshold
+ */
+function getSeverity(value: number, threshold: number): WeatherAlert['severity'] {
+  const ratio = value / threshold;
+  if (ratio >= 2.0) return 'critical';
+  if (ratio >= 1.5) return 'high';
+  if (ratio >= 1.2) return 'medium';
+  return 'low';
+}
+
+const STORM_SEVERITY_RANK = { normal: 0, caution: 1, danger: 2 } as const;
+
+/**
+ * Turn the forecast steps for one location into at most one alert per type,
+ * each describing the worst step (and when it is expected).
+ */
+export function buildLocationAlerts(
+  forecasts: WindForecast[],
+  location: GPSCoordinates,
+  distance: number,
+  config: Pick<MonitoringConfig, 'maxWindSpeed' | 'maxWaveHeight' | 'avoidStorms'>,
+  stormEquipment: StormHandlingConfig = DEFAULT_STORM_CONFIG
+): WeatherAlert[] {
+  const alerts: WeatherAlert[] = [];
+  if (forecasts.length === 0) return alerts;
+
+  const where = formatCoordsDM(location.latitude, location.longitude);
+  const when = (f: WindForecast) => new Date(f.timestamp).toLocaleString();
+  const maxBy = (pick: (f: WindForecast) => number) =>
+    forecasts.reduce((best, f) => (pick(f) > pick(best) ? f : best), forecasts[0]);
+  const make = (
+    type: WeatherAlert['type'],
+    severity: WeatherAlert['severity'],
+    message: string,
+    recommendation?: string,
+    stormHandling?: StormHandlingRecommendation
+  ): WeatherAlert => ({
+    id: `alert-${type}-${Date.now()}-${Math.random()}`,
+    timestamp: new Date(),
+    type,
+    severity,
+    location,
+    distance,
+    message,
+    recommendation,
+    stormHandling,
+  });
+
+  const peakWind = maxBy((f) => f.windSpeed);
+  if (peakWind.windSpeed > config.maxWindSpeed) {
+    alerts.push(
+      make(
+        'high_wind',
+        getSeverity(peakWind.windSpeed, config.maxWindSpeed),
+        `High wind forecast: up to ${peakWind.windSpeed} kts at ${where} (${when(peakWind)})`,
+        'Consider delaying departure or altering course'
+      )
+    );
+  }
+
+  const peakWaves = maxBy((f) => f.waveHeight);
+  if (peakWaves.waveHeight > config.maxWaveHeight) {
+    alerts.push(
+      make(
+        'high_waves',
+        getSeverity(peakWaves.waveHeight, config.maxWaveHeight),
+        `High waves forecast: up to ${peakWaves.waveHeight}m at ${where} (${when(peakWaves)})`,
+        'Seek shelter or wait for conditions to improve'
+      )
+    );
+  }
+
+  if (config.avoidStorms && peakWind.windSpeed > 40) {
+    alerts.push(
+      make(
+        'storm',
+        'critical',
+        `Storm system detected: ${peakWind.windSpeed} kts winds, ${peakWind.waveHeight}m waves at ${where} (${when(peakWind)})`,
+        'AVOID THIS AREA. Seek alternative route or safe harbor.'
+      )
+    );
+  }
+
+  const peakGustDiff = maxBy((f) => f.gustSpeed - f.windSpeed);
+  if (peakGustDiff.gustSpeed - peakGustDiff.windSpeed > 15) {
+    alerts.push(
+      make(
+        'squall',
+        'high',
+        `Squall activity detected: Gusts up to ${peakGustDiff.gustSpeed} kts at ${where} (${when(peakGustDiff)})`,
+        'Prepare for sudden wind shifts and increased wind speed'
+      )
+    );
+  }
+
+  // Lagoon 440 storm tactic: evaluate each heavy-weather step, keep the most severe
+  let worst: { handling: StormHandlingRecommendation; forecast: WindForecast } | null = null;
+  for (const f of forecasts) {
+    if (f.windSpeed < 25) continue;
+    const handling = evaluateStormTactic(
+      f.windSpeed,
+      f.waveHeight,
+      0, // wave period unknown
+      stormEquipment.defaultSeaRoomNm,
+      stormEquipment
+    );
+    if (handling.severity === 'normal') continue;
+    if (
+      !worst ||
+      STORM_SEVERITY_RANK[handling.severity] > STORM_SEVERITY_RANK[worst.handling.severity] ||
+      (handling.severity === worst.handling.severity && f.windSpeed > worst.forecast.windSpeed)
+    ) {
+      worst = { handling, forecast: f };
+    }
+  }
+  if (worst) {
+    alerts.push(
+      make(
+        'storm_handling',
+        worst.handling.severity === 'danger' ? 'critical' : 'high',
+        `⛈️ ${worst.handling.label}: ${worst.handling.reason} (${when(worst.forecast)})`,
+        worst.handling.details.join(' • '),
+        worst.handling
+      )
+    );
+  }
+
+  return alerts;
 }
 
 // Singleton instance

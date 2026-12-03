@@ -395,11 +395,15 @@ az group delete --name lagoon440-rg --yes --no-wait
 
 Once deployed, your API will be available at:
 - **Base URL**: `https://lagoon440-api.azurewebsites.net`
-- **Health Check**: `/health`
-- **Auth**: `/api/auth/*`
+- **Health Check**: `/api/health`
+- **Auth**: `/api/auth/*` (login 5 / 15 min, register 3 / hour, per client IP; needs `TRUST_PROXY=1`)
 - **Routes**: `/api/routes/*`
 - **Weather**: `/api/weather/*`
-- **Notifications**: `/api/notifications/*`
+- **Notifications**: `/api/notifications/*` (signed in; 30 requests / 15 min per user; SMS budget
+  5 / hour per user, shared by `/sms` and critical weather alerts)
+
+Weather monitoring itself runs in the app, which sends alerts to `/api/notifications/weather-alert`;
+see "How weather monitoring works: app vs backend" in `DEPLOYMENT.md` (Part 3).
 
 ## Next Steps
 

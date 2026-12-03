@@ -83,10 +83,13 @@ export async function sendSMSNotification(
 }
 
 /**
- * Send weather alert notification (push + SMS for critical)
+ * Send weather alert notification (push + SMS for critical).
+ * `channels` limits which channels the backend may use; the user's saved
+ * notification preferences still apply on the backend.
  */
 export async function sendWeatherAlert(
-  alert: WeatherAlert
+  alert: WeatherAlert,
+  channels: { push: boolean; sms: boolean } = { push: true, sms: true }
 ): Promise<{ success: boolean; error?: string }> {
   if (!authToken) {
     console.warn('No auth token set for weather alerts');
@@ -96,7 +99,7 @@ export async function sendWeatherAlert(
   try {
     const response = await axios.post(
       `${API_BASE_URL}/notifications/weather-alert`,
-      { alert },
+      { alert, channels },
       {
         headers: {
           Authorization: `Bearer ${authToken}`,
