@@ -1,6 +1,6 @@
 # Lagoon 440 Sailing App - Complete Deployment Guide
 
-**Version:** 2.1.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-03 · [Change history](#change-history)
+**Version:** 2.2.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-03 · [Change history](#change-history)
 
 ## Contents
 
@@ -48,11 +48,12 @@ The Lagoon 440 Sailing App consists of two main components:
 
 The frontend also calls the Windy.com forecast API directly from the client.
 
-### Version comparison: 1.0.0 vs latest (2.1.0)
+### Version comparison: 1.0.0 vs latest (2.2.0)
 
 Compares **1.0.0** (commit `049b7d5`, the beta-tested release) with the **latest** version,
-**2.1.0**. Screens, routes, data models and sailing calculations are unchanged. 2.0.0 changed the
-runtime, the deployment and how the backend behaves behind Azure. 2.1.0 fixes how weather alerts are
+**2.2.0**. Screens, routes, data models and sailing calculations are unchanged. 2.0.0 changed the
+runtime, the deployment and how the backend behaves behind Azure. 2.2.0 moves to Node 22 LTS and
+turns demo mode off by default. 2.1.0 fixes how weather alerts are
 built and delivered (see [How weather monitoring works: app vs backend](#how-weather-monitoring-works-app-vs-backend)).
 
 **Where the computing happens (same in both versions)**
@@ -468,7 +469,7 @@ echo "EXPO_PUBLIC_API_URL=https://lagoon440-api.azurewebsites.net/api" > .env
 > `EXPO_PUBLIC_*` values are embedded in the shipped app and visible to anyone.
 > Never put secrets (JWT secret, Twilio credentials, DB strings) in them — those belong on the backend only.
 
-**Demo mode** (`EXPO_PUBLIC_DEMO_MODE`) — **off by default** (since 2.1.0, 2026-12-03). Users sign in
+**Demo mode** (`EXPO_PUBLIC_DEMO_MODE`) — **off by default** (since 2.2.0, 2026-12-03). Users sign in
 and register through the backend, so the backend must be deployed and `EXPO_PUBLIC_API_URL` set.
 
 | `EXPO_PUBLIC_DEMO_MODE` | Behaviour |
@@ -702,7 +703,7 @@ and SMS.
 
 **Still open**
 
-- **Demo mode** (only if a build sets `EXPO_PUBLIC_DEMO_MODE=true`; off by default since 2.1.0):
+- **Demo mode** (only if a build sets `EXPO_PUBLIC_DEMO_MODE=true`; off by default since 2.2.0):
   users get a local demo token that the backend doesn't accept, so alerts are shown in the app but
   **not sent** as push or SMS. See [2.1 Shared configuration](#21-shared-configuration-all-platforms).
 - **Monitoring needs the app open and in the foreground.** iOS/Android suspend timers in the
@@ -1066,6 +1067,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
-| 2.1.0 | 2026-12-03 | **Node.js 22 LTS** for backend, CI, App Service and frontend (`engines: >=22`; Node 20 reached end-of-life April 2026). **Demo mode off by default** (`EXPO_PUBLIC_DEMO_MODE`, see 2.1); real backend login required. Weather alerts fixed: the login token now reaches the notification API, one alert per type per location, de-duplicated between checks, simulation crash fixed. Notification routes rate-limited per user, SMS budget 5/hour per user. Login/register rate limits now per client behind Azure (`TRUST_PROXY=1`). Deployment guide: resource-provider registration, failed Cosmos DB recovery, all resources in `westus2`, free tiers by default (App Service F1, Cosmos DB free tier) with upgrade path, GitHub Actions publish-profile setup, 1.0.0 vs latest comparison, weather monitoring app-vs-backend analysis. |
+| 2.2.0 | 2026-12-03 | **Node.js 22 LTS** for backend, CI, App Service and frontend (`engines: >=22`; Node 20 reached end-of-life April 2026). **Demo mode off by default** (`EXPO_PUBLIC_DEMO_MODE`, see 2.1); real backend login required, and sessions from demo builds are signed out. Deployment docs dated (Last updated, change history). |
+| 2.1.0 | 2026-12-03 | Weather alerts fixed: the login token now reaches the notification API, one alert per type per location, de-duplicated between checks, simulation crash fixed. Notification routes rate-limited per user, SMS budget 5/hour per user. Login/register rate limits now per client behind Azure (`TRUST_PROXY=1`). Deployment guide: resource-provider registration, failed Cosmos DB recovery, all resources in `westus2`, free tiers by default (App Service F1, Cosmos DB free tier) with upgrade path, GitHub Actions publish-profile setup, 1.0.0 vs latest comparison, weather monitoring app-vs-backend analysis. |
 | 2.0.0 | 2026-12-02 | Node.js 20 LTS for backend, CI and frontend (`engines: >=20`); CI actions v4. Deployment guide restructured (Backend Server; Frontend App with Web as default, iOS, Android). README setup steps updated. `CLAUDE.md` project rules added. Test coverage reports no longer committed. |
 | 1.0.0 | 2025-11-10 – 2026-04-03 | Initial app and backend (2025-11-10); route planning, simulation, weather monitoring, polars and storm handling; beta tested 2026-03-30, last 1.0.0 update 2026-04-03 (`049b7d5`). |
