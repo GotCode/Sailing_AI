@@ -14,6 +14,7 @@ Guidance for Claude Code when working in this repository.
    - `package.json` and `package-lock.json` (root `version` and `packages[""].version`)
    - `app.json` → `expo.version`
    - `backend/package.json` and `backend/package-lock.json`
+   - The `**Version:**` line at the top of `DEPLOYMENT.md` and `backend/azure-deploy.md`
 3. **Web is the default platform.** Frontend instructions, docs and testing default to Web (`npm run web`); iOS and Android are secondary.
 4. **Deployment docs.** `DEPLOYMENT.md` has a Backend Server section and a Frontend App section with Web (default), iOS and Android subsections. Keep that structure when updating it.
 

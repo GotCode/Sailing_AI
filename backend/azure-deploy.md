@@ -1,5 +1,7 @@
 # Azure Deployment Guide for Lagoon 440 Backend API
 
+**Version:** 2.0.0 (matches `package.json`, `app.json` and `backend/package.json`)
+
 ## Prerequisites
 
 1. **Azure CLI**: Install from https://docs.microsoft.com/en-us/cli/azure/install-azure-cli
@@ -170,7 +172,23 @@ az webapp restart --resource-group lagoon440-rg --name lagoon440-api
 
 ### Option B: Using GitHub Actions
 
-1. Get publish profile:
+`.github/workflows/azure-deploy.yml` builds and deploys the backend on every push to `main`
+(docs-only changes included). One-time setup, after the Web App exists (Step 5):
+
+1. Allow publish-profile authentication. New Web Apps have publish-profile (basic) authentication turned off, and the workflow can't
+deploy without it: the run fails at *Deploy to Azure Web App* with `No credentials found` or a
+401. Turn it on for the deployment (SCM) endpoint only:
+```bash
+az resource update \
+  --resource-group lagoon440-rg \
+  --name scm \
+  --namespace Microsoft.Web \
+  --resource-type basicPublishingCredentialsPolicies \
+  --parent sites/lagoon440-api \
+  --set properties.allow=true
+```
+
+2. Get the publish profile:
 ```bash
 az webapp deployment list-publishing-profiles \
   --name lagoon440-api \
@@ -178,9 +196,14 @@ az webapp deployment list-publishing-profiles \
   --xml
 ```
 
-2. Add the output as a secret named `AZURE_WEBAPP_PUBLISH_PROFILE` in your GitHub repository
+3. In GitHub: **Settings → Secrets and variables → Actions → New repository secret**, name
+   `AZURE_WEBAPP_PUBLISH_PROFILE`, value: the whole XML output from step 2.
 
-3. The included `.github/workflows/azure-deploy.yml` will automatically deploy on push to main
+4. Re-run the failed *Deploy to Azure* workflow from the Actions tab, or push to `main`.
+
+The publish profile contains deployment credentials: store it only as a GitHub secret, never
+commit it or share it. If it leaks, reset it in the Azure portal (Web App → *Overview → Reset
+publish profile*), then save the new profile as the secret again.
 
 ## Step 8: Enable CORS
 
@@ -346,6 +369,11 @@ That region has no Cosmos DB capacity for new accounts right now. The failed att
 leaves a `Failed` account behind, so first delete it (see the entry above), then re-run
 `az cosmosdb create` with another region in `--locations regionName=...`, e.g. `westus3` or `centralus`. Alternatively, request
 region access for your subscription via https://aka.ms/cosmosdbquota and retry later.
+
+### GitHub Actions deploy fails: "No credentials found" or 401
+The `AZURE_WEBAPP_PUBLISH_PROFILE` secret is missing, or publish-profile authentication is off on
+the Web App. Follow **Step 7, Option B** (enable basic auth for SCM, then save the publish
+profile as the secret), and re-run the workflow.
 
 ### Database connection issues
 - Check connection string in app settings
