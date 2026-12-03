@@ -53,3 +53,6 @@ yarn-error.*
 # Test coverage reports (backend and frontend)
 backend/coverage/
 coverage/
+
+# Local run logs/screenshots (run-sailing-ai skill)
+.run-logs/
