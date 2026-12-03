@@ -23,7 +23,16 @@ page.on('pageerror', e => errors.push(String(e)));
 await page.goto(WEB, { waitUntil: 'networkidle', timeout: 180000 }); // first load bundles: slow
 await page.locator('input[placeholder*="mail" i]').first().fill(USER.email);
 await page.locator('input[type=password]').first().fill(USER.password);
+// The backend allows 5 logins per 15 min per IP (in memory). Fail fast with the fix instead of timing out.
+const loginResp = page.waitForResponse(r => r.url().endsWith('/auth/login'), { timeout: 30000 });
 await page.getByText(/^sign in$/i).last().click();
+const status = (await loginResp).status();
+if (status === 429) {
+  console.log('LOGIN RATE-LIMITED (429). Restart the backend to reset it:\n' +
+    "  pkill -f 'ts-node-dev.*src/index.ts'; .claude/skills/run-sailing-ai/start.sh");
+  await browser.close(); process.exit(2);
+}
+if (status !== 200) { console.log(`login failed: HTTP ${status}`); await browser.close(); process.exit(2); }
 await page.getByText('Sailing Mode').first().waitFor({ timeout: 20000 });
 await page.screenshot({ path: `${OUT}/00-signed-in.png` });
 

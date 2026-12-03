@@ -29,8 +29,10 @@ curl -sf localhost:3000/api/health || { echo "backend failed; see $LOG_DIR/backe
 echo
 
 # 4. Expo web. Not `npm run web`: that script calls xdg-open, which fails headless.
+# Don't set CI=1: it turns off Metro's file watcher, so source edits never reach the bundle.
+# </dev/null keeps Expo non-interactive without CI mode.
 if ! curl -sf -o /dev/null localhost:8081; then
-  CI=1 BROWSER=none nohup npx expo start --web --port 8081 >"$LOG_DIR/web.log" 2>&1 &
+  BROWSER=none nohup npx expo start --web --port 8081 </dev/null >"$LOG_DIR/web.log" 2>&1 &
 fi
 for i in $(seq 1 90); do curl -sf -o /dev/null localhost:8081 && break; sleep 2; done
 curl -sf -o /dev/null localhost:8081 || { echo "web failed; see $LOG_DIR/web.log"; exit 1; }

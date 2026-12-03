@@ -31,7 +31,7 @@ The first run pulls `mongo:7` (about 1 min). After that it takes ~5 s:
 Drive the UI. It registers `review@example.com` / `Review123!` (OK if it already
 exists), signs in, clicks each tab and saves full-page screenshots in
 `.run-logs/shots/` (gitignored). It prints `ok` or `ERROR: <page error>` per tab
-and exits 1 if any uncaught page error happened:
+and exits 1 if any uncaught page error happened, or 2 if sign-in failed:
 
 ```bash
 node .claude/skills/run-sailing-ai/driver.mjs
@@ -58,7 +58,8 @@ curl -s localhost:3000/api/routes -H "Authorization: Bearer $TOKEN"
 
 Logs: `.run-logs/backend.log`, `.run-logs/web.log`, `.run-logs/dockerd.log`.
 The backend runs under `ts-node-dev --respawn` and Expo hot-reloads, so source
-edits apply without restarting. Re-run the driver after editing.
+edits apply without restarting (wait ~3 s for Metro to rebuild). Re-run the
+driver after editing.
 
 Stop everything (this also deletes the Mongo container, so data is lost):
 
@@ -91,6 +92,14 @@ and the backend needs a MongoDB plus a `backend/.env` that isn't committed.
   `mongodb://localhost:27017/lagoon440`. `JWT_SECRET` must be set for
   login/register to sign tokens. `start.sh` passes local-only values inline,
   so don't create a `.env` with secrets.
+- **Login is rate-limited: 5 attempts per 15 min per IP** (registration: 3 per hour).
+  Each driver run signs in once, and curl logins count too, so a burst of runs
+  hits HTTP 429. The driver then exits 2 and prints the fix. The counters live in
+  backend memory, so restarting the backend clears them:
+  `pkill -f 'ts-node-dev.*src/index.ts'; .claude/skills/run-sailing-ai/start.sh`
+- **Don't run Expo with `CI=1`.** It turns off Metro's file watcher, so edits
+  silently never reach the browser and you end up testing stale code. `start.sh`
+  uses `</dev/null` instead to keep Expo non-interactive.
 - **Expo runs offline.** The web log prints "Networking has been disabled /
   Dependency validation is unreliable in offline-mode". That's harmless.
 - **The first page load is slow** (Metro bundles on demand), so the driver waits
@@ -109,7 +118,9 @@ and the backend needs a MongoDB plus a `backend/.env` that isn't committed.
 
 | Symptom | Fix |
 |---|---|
-| Settings tab is a white page, driver prints `ReferenceError: Switch is not defined` | Known bug at time of writing: `src/screens/SettingsScreen.tsx` uses `<Switch>` without importing it from `react-native`. |
+| A tab is a white page and the driver prints `ReferenceError: X is not defined` | A component is used without being imported (Settings once had this with `Switch`). Add it to the file's `react-native` import. |
+| Driver prints `LOGIN RATE-LIMITED (429)` | Restart the backend (command above). |
+| Edit made but the browser still shows old behaviour | Expo was started with `CI=1` (watcher off): `pkill -f 'expo start --web'` and re-run `start.sh`. |
 | `curl: (6)`/403 from `fastdl.mongodb.org` | Expected. Use the Docker Mongo in `start.sh`. |
 | `npm install` leaves `backend/package-lock.json` modified (`"peer": true` lines removed) | npm-version churn, not a real change: `git checkout -- backend/package-lock.json`. |
 | `start.sh` says `backend failed` | Read `.run-logs/backend.log`. `Failed to start server` means Mongo isn't up: `docker ps` should list `sailing-mongo`. |
