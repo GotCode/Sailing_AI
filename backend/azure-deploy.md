@@ -1,6 +1,6 @@
 # Azure Deployment Guide for Lagoon 440 Backend API
 
-**Version:** 2.0.0 (matches `package.json`, `app.json` and `backend/package.json`)
+**Version:** 2.1.0 (matches `package.json`, `app.json` and `backend/package.json`)
 
 ## Prerequisites
 

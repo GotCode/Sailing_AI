@@ -1,6 +1,6 @@
 # Lagoon 440 Sailing App - Complete Deployment Guide
 
-**Version:** 2.0.0 (matches `package.json`, `app.json` and `backend/package.json`)
+**Version:** 2.1.0 (matches `package.json`, `app.json` and `backend/package.json`)
 
 ## Contents
 
@@ -47,12 +47,12 @@ The Lagoon 440 Sailing App consists of two main components:
 
 The frontend also calls the Windy.com forecast API directly from the client.
 
-### Version comparison: 1.0.0 vs latest (2.0.0)
+### Version comparison: 1.0.0 vs latest (2.1.0)
 
-Compares **1.0.0** (commit `049b7d5`, the beta-tested release) with the **latest** version on
-`main` (2.0.0 plus the post-release fixes). The application logic is the same in both: no
-screens, routes, models or algorithms changed. The differences are in the runtime, the deployment
-and how the backend behaves behind Azure.
+Compares **1.0.0** (commit `049b7d5`, the beta-tested release) with the **latest** version,
+**2.1.0**. Screens, routes, data models and sailing calculations are unchanged. 2.0.0 changed the
+runtime, the deployment and how the backend behaves behind Azure. 2.1.0 fixes how weather alerts are
+built and delivered (see [How weather monitoring works: app vs backend](#how-weather-monitoring-works-app-vs-backend)).
 
 **Where the computing happens (same in both versions)**
 
@@ -81,6 +81,7 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 | Login/register rate limits behind Azure | Keyed on the App Service front end's address, so **all users shared one bucket**: 5 failed logins in 15 minutes could lock everyone out | Keyed per client (`TRUST_PROXY=1`), so one user's failures don't affect others |
 | Runtime support | Node 18, end-of-life April 2025 (no security fixes) | Node 20 LTS, **also end-of-life since April 2026**; see "Open risks" |
 | Deployment repeatability | Steps failed on new subscriptions (unregistered providers, East US capacity, failed-state Cosmos accounts) with no guidance | Provider registration, region choice, failed-account recovery and CI publish-profile setup documented, each with a troubleshooting entry |
+| Weather alert delivery | No alert ever reached push/SMS (token never passed); a storm produced dozens of duplicate alerts per check; starting a simulation crashed | Alerts reach the backend (outside demo mode); one alert per type per location, de-duplicated between checks; simulation fixed (2.1.0) |
 | CI pipeline | `actions/checkout@v3`, `setup-node@v3` (deprecated Node 16 action runtime) | `@v4` actions on Node 20 |
 | Automated tests (backend) | 1 test (health endpoint) | 21 tests: health, per-client rate limiting, proxy-setting parsing, port stripping |
 | Repository hygiene | Coverage reports committed | Coverage reports ignored |
@@ -94,6 +95,7 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 | Unsafe proxy setting | n/a | `TRUST_PROXY=true` refused at startup, so it can't be enabled by mistake |
 | Source port in forwarded address | n/a | `IP:port` is normalized, so a changing port can't create a fresh rate-limit bucket per request |
 | IPv6 clients | Grouped per /56 subnet (library default) | Same; the custom key keeps the /56 grouping |
+| Push/SMS abuse | Any signed-in user could send unlimited push and SMS (Twilio cost) | 30 notification requests / 15 min per user; 5 SMS / hour per user; alert payload validated (2.1.0) |
 | Config validation | None for proxy settings | Invalid hop counts (>10) rejected at startup |
 
 #### Open risks (both versions, not yet addressed)
