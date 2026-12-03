@@ -47,6 +47,73 @@ The Lagoon 440 Sailing App consists of two main components:
 
 The frontend also calls the Windy.com forecast API directly from the client.
 
+### Version comparison: 1.0.0 vs latest (2.0.0)
+
+Compares **1.0.0** (commit `049b7d5`, the beta-tested release) with the **latest** version on
+`main` (2.0.0 plus the post-release fixes). The application logic is the same in both: no
+screens, routes, models or algorithms changed. The differences are in the runtime, the deployment
+and how the backend behaves behind Azure.
+
+**Where the computing happens (same in both versions)**
+
+| Work | Runs on | Notes |
+|------|---------|-------|
+| Polar/VMG calculations, route planning, simulation | Client (Web/iOS/Android) | `src/utils`, `src/services`; no server cost, works offline once loaded |
+| Weather forecasts | Client → Windy.com | Direct from the app; the backend isn't involved |
+| Weather monitoring loop | Client (`setInterval` in `weatherMonitoringService`) | Runs only while the app or browser tab is open |
+| Auth, saved routes, weather history, polars, push/SMS | Backend (Express) → MongoDB/Cosmos DB | Stateless request/response; no background jobs |
+
+The backend is a thin, stateless API, so a small App Service plan is enough for testing.
+
+#### Computing
+
+| Aspect | 1.0.0 | Latest | Effect |
+|--------|-------|--------|--------|
+| Node.js runtime | 18 LTS (CI and App Service) | 20 LTS (CI, App Service, `engines: >=20`) | Main gain is security support (Node 18 was end-of-life); no app-level speed change measured |
+| App Service plan (docs default) | `B1`: dedicated 1 core, 1.75 GB, Always On (~$13/month) | `F1`: shared, 1 GB, 60 CPU-min/day, sleeps after ~20 min idle ($0) | **Less capacity** for testing, in exchange for no cost. One command back to `B1` (see [Upgrading from the free tiers](#upgrading-from-the-free-tiers)) |
+| Cosmos DB throughput (docs default) | 400 RU/s, billed (~$24/month) | 1000 RU/s shared database on the free tier ($0) | **More headroom** at lower cost; all 4 collections share it |
+| Region | East US | West US 2 for all resources | API and database in the same region (fewer cross-region round trips); avoids East US Cosmos DB capacity shortages |
+
+#### Reliability
+
+| Aspect | 1.0.0 | Latest |
+|--------|-------|--------|
+| Login/register rate limits behind Azure | Keyed on the App Service front end's address, so **all users shared one bucket**: 5 failed logins in 15 minutes could lock everyone out | Keyed per client (`TRUST_PROXY=1`), so one user's failures don't affect others |
+| Runtime support | Node 18, end-of-life April 2025 (no security fixes) | Node 20 LTS, **also end-of-life since April 2026**; see "Open risks" |
+| Deployment repeatability | Steps failed on new subscriptions (unregistered providers, East US capacity, failed-state Cosmos accounts) with no guidance | Provider registration, region choice, failed-account recovery and CI publish-profile setup documented, each with a troubleshooting entry |
+| CI pipeline | `actions/checkout@v3`, `setup-node@v3` (deprecated Node 16 action runtime) | `@v4` actions on Node 20 |
+| Automated tests (backend) | 1 test (health endpoint) | 21 tests: health, per-client rate limiting, proxy-setting parsing, port stripping |
+| Repository hygiene | Coverage reports committed | Coverage reports ignored |
+| Availability on free tier | n/a (B1, Always On) | F1 adds cold starts and a daily CPU cap; App Service stops the app when the cap is reached |
+
+#### Robustness (resistance to misuse and misconfiguration)
+
+| Aspect | 1.0.0 | Latest |
+|--------|-------|--------|
+| Client IP spoofing | Not applicable (proxy not trusted, so IP was always the proxy's) | Only the right-most `X-Forwarded-For` hop is trusted; addresses a client adds itself are ignored |
+| Unsafe proxy setting | n/a | `TRUST_PROXY=true` refused at startup, so it can't be enabled by mistake |
+| Source port in forwarded address | n/a | `IP:port` is normalized, so a changing port can't create a fresh rate-limit bucket per request |
+| IPv6 clients | Grouped per /56 subnet (library default) | Same; the custom key keeps the /56 grouping |
+| Config validation | None for proxy settings | Invalid hop counts (>10) rejected at startup |
+
+#### Open risks (both versions, not yet addressed)
+
+- **Node 20 is end-of-life (April 2026).** Upgrade the runtime (CI, App Service and `engines`) to
+  a supported LTS, Node 22 or 24, as one cross-cutting change.
+- **Rate-limit counters are in memory.** They reset whenever the app restarts, including every
+  F1 cold start, and each instance keeps its own count if you scale out. A shared store (e.g.
+  Redis) is needed for strict limits.
+- **Health check always returns HTTP 200,** even when the database is down (`status: "degraded"`),
+  so an App Service health check wouldn't take an unhealthy instance out of rotation.
+- **No database reconnect at startup:** if MongoDB is unreachable when the app starts, the
+  process exits and relies on App Service to restart it; there is no graceful shutdown on
+  `SIGTERM`.
+- **CORS allows any origin** (`cors()` with no options), and there are no security headers
+  (e.g. `helmet`). See [Step 6: CORS](#step-6-cors-allow-the-web-apps-origin).
+- **Single region, single instance:** no failover; Cosmos DB has one region.
+- **Weather monitoring is client-side:** alerts stop when the app or browser tab is closed or
+  suspended; server-side monitoring would be needed for alerts while the app isn't open.
+
 ## Quick Start (Web — default)
 
 The Web app is the default installation. To run the full stack locally:
