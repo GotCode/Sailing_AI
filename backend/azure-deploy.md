@@ -67,6 +67,7 @@ az webapp config appsettings set \
   --name lagoon440-api \
   --settings \
     NODE_ENV=production \
+    TRUST_PROXY=1 \
     MONGODB_URI="<your-cosmos-db-connection-string>" \
     JWT_SECRET="<generate-strong-secret>" \
     WINDY_API_KEY="<your-windy-api-key>" \
@@ -74,6 +75,14 @@ az webapp config appsettings set \
     TWILIO_AUTH_TOKEN="<your-twilio-token>" \
     TWILIO_PHONE_NUMBER="<your-twilio-number>"
 ```
+
+**`TRUST_PROXY=1` is required on App Service.** Requests reach the app through the App Service
+front end, which appends the client's address to `X-Forwarded-For`. Without this setting Express
+reports the front end's address as `req.ip`, so every user shares one login rate-limit bucket
+(5 attempts per 15 minutes) and a few failed logins lock everyone out. Use a hop count, not
+`true` (which the server refuses): `1` for App Service alone, plus one for each extra proxy you
+put in front, such as Azure Front Door or Application Gateway. Leave it unset for local
+development. The limiter also strips any `:port` the front end includes with the address.
 
 ## Step 7: Deploy Application
 

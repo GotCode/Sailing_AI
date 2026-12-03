@@ -90,6 +90,7 @@ in Azure from App Settings). A template is in `backend/.env.example`.
 |----------|----------|---------|
 | `PORT` | No (default `3000`) | HTTP port. Azure sets this automatically. |
 | `NODE_ENV` | Yes in production | Set to `production` in Azure. |
+| `TRUST_PROXY` | **Yes on Azure** (`1`) | Express `trust proxy` hop count, so login/register rate limits apply per client IP rather than to the App Service front end. Unset (`false`) locally. `true` is refused because it lets clients spoof their IP. Add 1 per extra proxy (Front Door, Application Gateway). |
 | `MONGODB_URI` | Yes | MongoDB / Cosmos DB connection string (default `mongodb://localhost:27017/lagoon440`). |
 | `JWT_SECRET` | **Yes** | Secret used to sign login tokens. Use a long random value; never the example value. |
 | `TWILIO_ACCOUNT_SID` | Only for SMS | Twilio account SID. |
@@ -196,6 +197,7 @@ az webapp config appsettings set \
   --name lagoon440-api \
   --settings \
     NODE_ENV=production \
+    TRUST_PROXY=1 \
     MONGODB_URI="<your-mongodb-connection-string>" \
     JWT_SECRET="<generate-random-secret-key>" \
     TWILIO_ACCOUNT_SID="<your-twilio-sid>" \

@@ -12,9 +12,16 @@ import routeRoutes from './routes/routes';
 import weatherRoutes from './routes/weather';
 import notificationRoutes from './routes/notifications';
 import polarRoutes from './routes/polars';
+import { parseTrustProxy } from './config/trustProxy';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+// Trust proxy: tells Express how many reverse proxies sit in front of the app, so
+// req.ip (used by the auth rate limiters) is the real client address rather than
+// the proxy's. Default false for local development; set TRUST_PROXY=1 on Azure
+// App Service. `true` is rejected because it lets clients spoof their IP.
+app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
 
 // Middleware
 app.use(cors());

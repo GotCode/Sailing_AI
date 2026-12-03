@@ -4,10 +4,13 @@ import { body, validationResult } from 'express-validator';
 import rateLimit from 'express-rate-limit';
 import User from '../models/User';
 import { generateToken, authMiddleware, AuthRequest } from '../middleware/auth';
+import { clientIpKey } from '../config/trustProxy';
 
 const router = express.Router();
 
-// Rate limiters to prevent brute force attacks
+// Rate limiters to prevent brute force attacks.
+// Keyed per client IP; behind a proxy this relies on the `trust proxy` setting
+// in server.ts (TRUST_PROXY env var) so req.ip is the client, not the proxy.
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 5, // Limit each IP to 5 requests per windowMs
@@ -16,6 +19,7 @@ const authLimiter = rateLimit({
   },
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: clientIpKey,
 });
 
 const registerLimiter = rateLimit({
@@ -26,6 +30,7 @@ const registerLimiter = rateLimit({
   },
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: clientIpKey,
 });
 
 // Register
