@@ -115,7 +115,7 @@ az webapp create \
   --resource-group lagoon440-rg \
   --plan lagoon440-plan \
   --name lagoon440-api \
-  --runtime "NODE:20-lts"
+  --runtime "NODE:22-lts"
 ```
 
 ## Step 6: Configure Environment Variables
@@ -153,17 +153,23 @@ npm run build
 az webapp up \
   --name lagoon440-api \
   --resource-group lagoon440-rg \
-  --runtime "NODE:20-lts"
+  --runtime "NODE:22-lts"
 ```
 
-**Upgrading an existing Web App from Node 18:** the runtime is a setting on the Web App itself,
-so redeploying code does not change it. Switch it once, then restart:
+**Upgrading an existing Web App to Node 22** (from Node 18 or 20): the runtime is a setting on
+the Web App itself, so redeploying code does not change it. Switch it once, then restart:
 
 ```bash
 az webapp config set \
   --resource-group lagoon440-rg \
   --name lagoon440-api \
-  --linux-fx-version "NODE|20-lts"
+  --linux-fx-version "NODE|22-lts"
+```
+
+Check it took effect (should print `NODE|22-lts`):
+
+```bash
+az webapp config show --resource-group lagoon440-rg --name lagoon440-api --query linuxFxVersion -o tsv
 ```
 
 ```bash
@@ -419,6 +425,6 @@ Dates are when the change reached `main`. Full history (backend and frontend): `
 
 | Version | Date | Backend changes |
 |---------|------|-----------------|
-| 2.1.0 | 2026-12-03 | `TRUST_PROXY` setting, so login/register rate limits are per client behind Azure. Notification routes rate-limited per user; SMS budget 5/hour per user; weather-alert payload validated. Guide: resource-provider registration, failed Cosmos DB recovery, `westus2`, free tiers (F1, Cosmos DB free tier) with upgrade path, GitHub Actions publish-profile setup. The app now logs in through the backend by default (demo mode off). |
+| 2.1.0 | 2026-12-03 | Node.js 22 LTS (App Service `NODE:22-lts`, CI, `engines: >=22`, `@types/node` 22). `TRUST_PROXY` setting, so login/register rate limits are per client behind Azure. Notification routes rate-limited per user; SMS budget 5/hour per user; weather-alert payload validated. Guide: resource-provider registration, failed Cosmos DB recovery, `westus2`, free tiers (F1, Cosmos DB free tier) with upgrade path, GitHub Actions publish-profile setup. The app now logs in through the backend by default (demo mode off). |
 | 2.0.0 | 2026-12-02 | Node.js 20 LTS (App Service, CI, `engines: >=20`); CI actions v4. |
 | 1.0.0 | 2025-11-10 – 2026-04-03 | Initial backend: auth, routes, weather history, polars, push/SMS notifications. |

@@ -90,7 +90,7 @@ A comprehensive cloud-based mobile application designed for Lagoon 440 catamaran
 ## Installation
 
 ### Prerequisites
-- Node.js 20 LTS or newer (required by Expo SDK 54) and npm
+- Node.js 22 LTS or newer and npm (Expo SDK 54 needs 20.19.4+; the project standardizes on 22)
 - MongoDB — only needed to run the backend against a real database (local `mongod`, MongoDB Atlas or Azure Cosmos DB)
 - A modern browser for the **Web app (default)**
 - Optional, native only: Expo Go on a phone, Xcode + iOS Simulator (Mac), or Android Studio + Android Emulator

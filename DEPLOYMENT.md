@@ -70,7 +70,7 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 
 | Aspect | 1.0.0 | Latest | Effect |
 |--------|-------|--------|--------|
-| Node.js runtime | 18 LTS (CI and App Service) | 20 LTS (CI, App Service, `engines: >=20`) | Main gain is security support (Node 18 was end-of-life); no app-level speed change measured |
+| Node.js runtime | 18 LTS (CI and App Service) | 22 LTS (CI, App Service, `engines: >=22`); 2.0.0 had moved to 20 | Main gain is security support (Node 18 and 20 are end-of-life); newer V8 engine; no app-level speed change measured |
 | App Service plan (docs default) | `B1`: dedicated 1 core, 1.75 GB, Always On (~$13/month) | `F1`: shared, 1 GB, 60 CPU-min/day, sleeps after ~20 min idle ($0) | **Less capacity** for testing, in exchange for no cost. One command back to `B1` (see [Upgrading from the free tiers](#upgrading-from-the-free-tiers)) |
 | Cosmos DB throughput (docs default) | 400 RU/s, billed (~$24/month) | 1000 RU/s shared database on the free tier ($0) | **More headroom** at lower cost; all 4 collections share it |
 | Region | East US | West US 2 for all resources | API and database in the same region (fewer cross-region round trips); avoids East US Cosmos DB capacity shortages |
@@ -80,10 +80,10 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 | Aspect | 1.0.0 | Latest |
 |--------|-------|--------|
 | Login/register rate limits behind Azure | Keyed on the App Service front end's address, so **all users shared one bucket**: 5 failed logins in 15 minutes could lock everyone out | Keyed per client (`TRUST_PROXY=1`), so one user's failures don't affect others |
-| Runtime support | Node 18, end-of-life April 2025 (no security fixes) | Node 20 LTS, **also end-of-life since April 2026**; see "Open risks" |
+| Runtime support | Node 18, end-of-life April 2025 (no security fixes) | Node 22 LTS, supported until April 2027 (2.0.0's Node 20 reached end-of-life April 2026) |
 | Deployment repeatability | Steps failed on new subscriptions (unregistered providers, East US capacity, failed-state Cosmos accounts) with no guidance | Provider registration, region choice, failed-account recovery and CI publish-profile setup documented, each with a troubleshooting entry |
 | Weather alert delivery | No alert ever reached push/SMS (token never passed); a storm produced dozens of duplicate alerts per check; starting a simulation crashed | Alerts reach the backend (outside demo mode); one alert per type per location, de-duplicated between checks; simulation fixed (2.1.0) |
-| CI pipeline | `actions/checkout@v3`, `setup-node@v3` (deprecated Node 16 action runtime) | `@v4` actions on Node 20 |
+| CI pipeline | `actions/checkout@v3`, `setup-node@v3` (deprecated Node 16 action runtime) | `@v4` actions; builds on Node 22 |
 | Automated tests (backend) | 1 test (health endpoint) | 21 tests: health, per-client rate limiting, proxy-setting parsing, port stripping |
 | Repository hygiene | Coverage reports committed | Coverage reports ignored |
 | Availability on free tier | n/a (B1, Always On) | F1 adds cold starts and a daily CPU cap; App Service stops the app when the cap is reached |
@@ -101,8 +101,8 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 
 #### Open risks (both versions, not yet addressed)
 
-- **Node 20 is end-of-life (April 2026).** Upgrade the runtime (CI, App Service and `engines`) to
-  a supported LTS, Node 22 or 24, as one cross-cutting change.
+- **Node 22 support ends April 2027.** Plan the move to the next LTS (Node 24) before then,
+  as one cross-cutting change (CI, App Service, `engines`).
 - **Rate-limit counters are in memory** (login/register limits, notification limits and the SMS
   budget). They reset whenever the app restarts, including every F1 cold start, and each instance keeps its own count if you scale out. A shared store (e.g.
   Redis) is needed for strict limits.
@@ -152,7 +152,7 @@ Only follow 2.3 / 2.4 if you also need native iOS or Android builds.
 
 - Azure account (https://azure.microsoft.com/)
 - Azure CLI installed
-- Node.js 20 LTS (Node 18 is end-of-life and no longer offered by Azure App Service)
+- Node.js 22 LTS (Node 18 and 20 are end-of-life; Node 22 is supported until April 2027)
 - MongoDB Atlas account OR Azure Cosmos DB
 
 ### Step 1: Backend configuration (environment variables)
@@ -321,7 +321,7 @@ az webapp create \
   --resource-group lagoon440-rg \
   --plan lagoon440-plan \
   --name lagoon440-api \
-  --runtime "NODE:20-lts"
+  --runtime "NODE:22-lts"
 
 # Configure environment variables (see Step 1 for the full list)
 az webapp config appsettings set \
@@ -360,14 +360,20 @@ curl https://lagoon440-api.azurewebsites.net/api/health
 
 Your backend API should now be live at: `https://lagoon440-api.azurewebsites.net`
 
-**Upgrading an existing Web App from Node 18:** the runtime is a setting on the Web App itself,
-so redeploying code does not change it. Switch it once, then restart:
+**Upgrading an existing Web App to Node 22** (from Node 18 or 20): the runtime is a setting on
+the Web App itself, so redeploying code does not change it. Switch it once, then restart:
 
 ```bash
 az webapp config set \
   --resource-group lagoon440-rg \
   --name lagoon440-api \
-  --linux-fx-version "NODE|20-lts"
+  --linux-fx-version "NODE|22-lts"
+```
+
+Check it took effect (should print `NODE|22-lts`):
+
+```bash
+az webapp config show --resource-group lagoon440-rg --name lagoon440-api --query linuxFxVersion -o tsv
 ```
 
 ```bash
@@ -1060,6 +1066,6 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
-| 2.1.0 | 2026-12-03 | **Demo mode off by default** (`EXPO_PUBLIC_DEMO_MODE`, see 2.1); real backend login required. Weather alerts fixed: the login token now reaches the notification API, one alert per type per location, de-duplicated between checks, simulation crash fixed. Notification routes rate-limited per user, SMS budget 5/hour per user. Login/register rate limits now per client behind Azure (`TRUST_PROXY=1`). Deployment guide: resource-provider registration, failed Cosmos DB recovery, all resources in `westus2`, free tiers by default (App Service F1, Cosmos DB free tier) with upgrade path, GitHub Actions publish-profile setup, 1.0.0 vs latest comparison, weather monitoring app-vs-backend analysis. |
+| 2.1.0 | 2026-12-03 | **Node.js 22 LTS** for backend, CI, App Service and frontend (`engines: >=22`; Node 20 reached end-of-life April 2026). **Demo mode off by default** (`EXPO_PUBLIC_DEMO_MODE`, see 2.1); real backend login required. Weather alerts fixed: the login token now reaches the notification API, one alert per type per location, de-duplicated between checks, simulation crash fixed. Notification routes rate-limited per user, SMS budget 5/hour per user. Login/register rate limits now per client behind Azure (`TRUST_PROXY=1`). Deployment guide: resource-provider registration, failed Cosmos DB recovery, all resources in `westus2`, free tiers by default (App Service F1, Cosmos DB free tier) with upgrade path, GitHub Actions publish-profile setup, 1.0.0 vs latest comparison, weather monitoring app-vs-backend analysis. |
 | 2.0.0 | 2026-12-02 | Node.js 20 LTS for backend, CI and frontend (`engines: >=20`); CI actions v4. Deployment guide restructured (Backend Server; Frontend App with Web as default, iOS, Android). README setup steps updated. `CLAUDE.md` project rules added. Test coverage reports no longer committed. |
 | 1.0.0 | 2025-11-10 – 2026-04-03 | Initial app and backend (2025-11-10); route planning, simulation, weather monitoring, polars and storm handling; beta tested 2026-03-30, last 1.0.0 update 2026-04-03 (`049b7d5`). |
