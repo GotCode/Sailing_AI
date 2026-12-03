@@ -26,8 +26,12 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000/api';
 
-// Demo mode - allows login without backend for testing
-const DEMO_MODE = true;
+// Demo mode: accepts any credentials and logs in locally, without the backend.
+// Off by default. Turn it on only for UI testing without a backend, by building with
+// EXPO_PUBLIC_DEMO_MODE=true. In demo mode nothing is saved to the backend and no
+// push/SMS weather alerts are sent (the backend doesn't accept demo tokens).
+const DEMO_MODE = process.env.EXPO_PUBLIC_DEMO_MODE === 'true';
+const DEMO_TOKEN_PREFIX = 'demo-token-';
 const DEMO_USER = {
   id: 'demo-user-001',
   email: 'demo@sailing.ai',
@@ -43,7 +47,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   // Runs on login, register, restore from storage and logout. Demo tokens are not
   // valid on the backend, so they are not shared.
   useEffect(() => {
-    if (token && !token.startsWith('demo-token-')) {
+    if (token && !token.startsWith(DEMO_TOKEN_PREFIX)) {
       setAuthToken(token);
     } else {
       clearAuthToken();
@@ -68,7 +72,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const storedToken = await AsyncStorage.getItem('authToken');
       const storedUser = await AsyncStorage.getItem('user');
 
-      if (storedToken && storedUser) {
+      if (storedToken && storedUser && storedToken.startsWith(DEMO_TOKEN_PREFIX) && !DEMO_MODE) {
+        // Session from an earlier demo-mode build: not valid on the backend, so sign out
+        await AsyncStorage.multiRemove(['authToken', 'user']);
+      } else if (storedToken && storedUser) {
         setToken(storedToken);
         setUser(JSON.parse(storedUser));
       }
@@ -83,7 +90,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       // Demo mode - accept any credentials for testing
       if (DEMO_MODE) {
-        const demoToken = 'demo-token-' + Date.now();
+        const demoToken = DEMO_TOKEN_PREFIX + Date.now();
         const demoUser = {
           ...DEMO_USER,
           email: email || DEMO_USER.email,
@@ -128,7 +135,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       // Demo mode - accept any credentials for testing
       if (DEMO_MODE) {
-        const demoToken = 'demo-token-' + Date.now();
+        const demoToken = DEMO_TOKEN_PREFIX + Date.now();
         const demoUser = {
           id: 'demo-user-' + Date.now(),
           email: email,

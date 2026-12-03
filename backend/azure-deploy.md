@@ -1,6 +1,6 @@
 # Azure Deployment Guide for Lagoon 440 Backend API
 
-**Version:** 2.1.0 (matches `package.json`, `app.json` and `backend/package.json`)
+**Version:** 2.1.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-03 · [Change history](#change-history)
 
 ## Prerequisites
 
@@ -412,3 +412,13 @@ see "How weather monitoring works: app vs backend" in `DEPLOYMENT.md` (Part 3).
 3. Set up Twilio for SMS
 4. Test all features
 5. Monitor usage and costs
+
+## Change history
+
+Dates are when the change reached `main`. Full history (backend and frontend): `DEPLOYMENT.md`.
+
+| Version | Date | Backend changes |
+|---------|------|-----------------|
+| 2.1.0 | 2026-12-03 | `TRUST_PROXY` setting, so login/register rate limits are per client behind Azure. Notification routes rate-limited per user; SMS budget 5/hour per user; weather-alert payload validated. Guide: resource-provider registration, failed Cosmos DB recovery, `westus2`, free tiers (F1, Cosmos DB free tier) with upgrade path, GitHub Actions publish-profile setup. The app now logs in through the backend by default (demo mode off). |
+| 2.0.0 | 2026-12-02 | Node.js 20 LTS (App Service, CI, `engines: >=20`); CI actions v4. |
+| 1.0.0 | 2025-11-10 – 2026-04-03 | Initial backend: auth, routes, weather history, polars, push/SMS notifications. |
