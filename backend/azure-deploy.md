@@ -48,14 +48,24 @@ az group create --name lagoon440-rg --location westus2
 ## Step 3: Create MongoDB (Azure Cosmos DB)
 
 ```bash
-# Create Cosmos DB account with MongoDB API
+# Create Cosmos DB account with MongoDB API (free tier)
 az cosmosdb create \
   --name lagoon440-cosmos \
   --resource-group lagoon440-rg \
   --kind MongoDB \
   --server-version 4.2 \
   --default-consistency-level Session \
+  --enable-free-tier true \
   --locations regionName=westus2 failoverPriority=0 isZoneRedundant=False
+
+# Create the app's database with shared throughput. All collections then share the free
+# 1000 RU/s; collections created without it would each get their own throughput, billed
+# separately (the app has 4 collections).
+az cosmosdb mongodb database create \
+  --account-name lagoon440-cosmos \
+  --resource-group lagoon440-rg \
+  --name lagoon440 \
+  --throughput 1000
 
 # Get connection string
 az cosmosdb keys list \
@@ -66,16 +76,35 @@ az cosmosdb keys list \
   --output tsv
 ```
 
-## Step 4: Create App Service Plan
+> **Free tier (testing).** `--enable-free-tier true` makes the first 1000 RU/s and 25 GB free for
+> the life of the account. It can only be set when the account is created, and only one account
+> per subscription can have it (creation fails if another already does). An account created
+> without it can't be switched: if it is still empty, delete it (`az cosmosdb delete --name
+> lagoon440-cosmos --resource-group lagoon440-rg --yes`) and run the commands above again.
+>
+> **Add the database name to the connection string.** The string from `keys list` has no database,
+> so the app would write to a database called `test` instead of the shared-throughput one. Insert
+> `lagoon440` after the port when you set `MONGODB_URI`:
+> `mongodb://lagoon440-cosmos:<key>@lagoon440-cosmos.mongo.cosmos.azure.com:10255/lagoon440?ssl=true&replicaSet=globaldb&...`
+>
+> To move off the free tier later, see **Upgrading from the free tiers**.
+
+## Step 4: Create App Service Plan (free tier)
 
 ```bash
 az appservice plan create \
   --name lagoon440-plan \
   --resource-group lagoon440-rg \
   --location westus2 \
-  --sku B1 \
+  --sku F1 \
   --is-linux
 ```
+
+> **Free tier (testing).** `F1` costs nothing but: the app unloads after about 20 idle minutes,
+> so the next request takes several seconds (no Always On); it has 60 CPU minutes per day, after
+> which the app is stopped until the next day; it runs on shared hardware with 1 GB memory; and a
+> subscription can have only one free Linux plan per region. Fine for a handful of testers; move
+> to `B1` when these get in the way (see **Upgrading from the free tiers**).
 
 ## Step 5: Create Web App
 
@@ -240,11 +269,41 @@ az webapp scale \
   --instance-count 3
 ```
 
+## Upgrading from the free tiers
+
+The deployment starts on free tiers for testing. Upgrade when you see these signs:
+
+| Sign | Cause | Upgrade |
+|------|-------|---------|
+| First request after a quiet spell takes several seconds | F1 unloads idle apps | App Service → `B1` + Always On |
+| App returns 403 "site stopped" / "quota exceeded" | F1 daily 60 CPU-minute quota used up | App Service → `B1` |
+| API errors with Cosmos DB `16500` / "Request rate is large" (HTTP 429) | Database needs more than 1000 RU/s | Raise Cosmos DB throughput |
+
+**App Service: F1 → B1** (about $13/month; no redeploy, same URL and settings):
+```bash
+az appservice plan update --name lagoon440-plan --resource-group lagoon440-rg --sku B1
+az webapp config set --name lagoon440-api --resource-group lagoon440-rg --always-on true
+```
+For production, use `P1V2` instead (see the scaling section). To go back to free:
+`az webapp config set --name lagoon440-api --resource-group lagoon440-rg --always-on false`, then `az appservice plan update ... --sku F1`.
+
+**Cosmos DB: above 1000 RU/s.** The free-tier discount stays on the account, so you only pay for
+throughput above the first 1000 RU/s (roughly $6/month per extra 100 RU/s):
+```bash
+az cosmosdb mongodb database throughput update \
+  --account-name lagoon440-cosmos \
+  --resource-group lagoon440-rg \
+  --name lagoon440 \
+  --throughput 2000
+```
+Check current pricing with the [Azure pricing calculator](https://azure.microsoft.com/pricing/calculator/)
+before upgrading.
+
 ## Cost Optimization
 
-- **Development**: Use B1 tier (~$13/month)
-- **Production**: Use P1V2 tier with autoscaling (~$75/month)
-- **Cosmos DB**: Start with 400 RU/s (~$24/month)
+- **Testing**: App Service `F1` + Cosmos DB free tier (1000 RU/s shared database): ~$0/month
+- **Development**: App Service `B1` (~$13/month); Cosmos DB stays free up to 1000 RU/s
+- **Production**: App Service `P1V2` with autoscaling (~$75/month); Cosmos DB throughput above 1000 RU/s is billed
 
 ## Security Best Practices
 
