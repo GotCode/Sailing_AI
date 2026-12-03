@@ -167,12 +167,7 @@ Then create the resource group and Cosmos DB account:
 
 ```bash
 # Create resource group
-az group create --name lagoon440-rg --location eastus
-
-# Cosmos DB region. East US is often out of Cosmos DB capacity for new accounts
-# ("ServiceUnavailable ... high demand"), so use a nearby region; it doesn't have to match the
-# resource group's region. Alternatives: centralus, westus2, westus3.
-COSMOS_REGION=eastus2
+az group create --name lagoon440-rg --location westus2
 
 # Create Cosmos DB with MongoDB API
 az cosmosdb create \
@@ -181,7 +176,7 @@ az cosmosdb create \
   --kind MongoDB \
   --server-version 4.2 \
   --default-consistency-level Session \
-  --locations regionName="$COSMOS_REGION" failoverPriority=0 isZoneRedundant=False
+  --locations regionName=westus2 failoverPriority=0 isZoneRedundant=False
 
 # Get connection string
 az cosmosdb keys list \
@@ -190,6 +185,11 @@ az cosmosdb keys list \
   --type connection-strings \
   --query "connectionStrings[0].connectionString"
 ```
+
+> **Region:** this guide uses **West US 2 (`westus2`)** for every resource, so the API runs in the
+> same region as its database. Cosmos DB is often out of capacity for new accounts in East US.
+> If you already created `lagoon440-rg` in another region, keep it and don't recreate it: a resource
+> group's region only says where its metadata is stored, and each command below sets its own location.
 
 **Option B: MongoDB Atlas (Alternative)**
 
@@ -215,6 +215,7 @@ npm install
 az appservice plan create \
   --name lagoon440-plan \
   --resource-group lagoon440-rg \
+  --location westus2 \
   --sku B1 \
   --is-linux
 
@@ -374,7 +375,7 @@ EXPO_PUBLIC_API_URL=https://lagoon440-api.azurewebsites.net/api npx expo export 
 az staticwebapp create \
   --name lagoon440-web \
   --resource-group lagoon440-rg \
-  --location eastus2 \
+  --location westus2 \
   --sku Free
 ```
 
@@ -694,7 +695,7 @@ curl -X POST https://lagoon440-api.azurewebsites.net/api/routes \
 # Enable Application Insights
 az monitor app-insights component create \
   --app lagoon440-insights \
-  --location eastus \
+  --location westus2 \
   --resource-group lagoon440-rg
 ```
 
@@ -779,7 +780,7 @@ Only delete an account whose state is `Failed`; deleting a working account delet
 ### Cosmos DB create fails: "ServiceUnavailable ... experiencing high demand in <region>"
 That region has no Cosmos DB capacity for new accounts right now. The failed attempt usually
 leaves a `Failed` account behind, so first delete it (see the entry above), then re-run
-`az cosmosdb create` with another region, e.g. `COSMOS_REGION=centralus`. Alternatively, request
+`az cosmosdb create` with another region in `--locations regionName=...`, e.g. `westus3` or `centralus`. Alternatively, request
 region access for your subscription via https://aka.ms/cosmosdbquota and retry later.
 
 ### Database connection fails
