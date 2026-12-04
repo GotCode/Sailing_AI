@@ -364,6 +364,7 @@ export function getWindyService(apiKey?: string): WindyService {
 - [docs/PASSKEYS.md](docs/PASSKEYS.md) — passkey sign-in setup
 - [docs/ACCEPTANCE_TESTS.md](docs/ACCEPTANCE_TESTS.md) — acceptance test catalogue
 - [docs/FEATURE_GAP_REVIEW.md](docs/FEATURE_GAP_REVIEW.md) — README feature review and gap status
+- [docs/TRACK.md](docs/TRACK.md) — implementation progress: releases, pull requests, branches, open work
 - [DEPLOYMENT.md](DEPLOYMENT.md) — full deployment guide (backend, Web, iOS, Android)
 
 ## Future Enhancements
