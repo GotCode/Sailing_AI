@@ -32,12 +32,13 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | 2.6.0 | 2026-12-04 | #12 | `claude/inspiring-goodall-lvfwa1` (work restored from `Claude-did-silly-work-and-forgot-real-stuff`) | All feature gaps (route sync, push tokens, profile sync, cloud polars, weather history, polar curves, compass, email alerts, arrival estimate), Mixed mode speed vs comfort, passkeys, Google Maps, installers (Docker, Linux/Windows services, web/mobile builds), CI workflow, `docs/` |
 | 2.6.0 | 2026-12-04 | #13 | `claude/inspiring-goodall-lvfwa1` | Deploy workflow startup failure fixed (`runner` context moved to the test step) |
 | 2.6.0 | 2026-12-04 | #14 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker, session history, architecture diagram, deployment options |
-| 2.6.1 | not merged | — | `claude/inspiring-goodall-lvfwa1` | Weather monitoring, ported from `claude/modest-fermat-boi86k`: wave heights (Windy GFS Wave), `gust-surface` gusts, position follows the boat (waypoints reached within 0.1 NM), daylight arrival from sunrise/sunset at the destination, Start button stale-state fix; route planner daylight check on the same sun module |
+| 2.6.1 | not merged | #15 (open) | `claude/inspiring-goodall-lvfwa1` | Weather monitoring, ported from `claude/modest-fermat-boi86k`: wave heights (Windy GFS Wave), `gust-surface` gusts, position follows the boat (waypoints reached within 0.1 NM), daylight arrival from sunrise/sunset at the destination, Start button stale-state fix; route planner daylight check on the same sun module |
 
 ## Pull requests
 
 | PR | Merged (UTC) | Branch | Title |
 |---|---|---|---|
+| #15 | open | `claude/inspiring-goodall-lvfwa1` | Release 2.6.1: wave heights, position tracking, destination daylight checks, Azure deploy switch |
 | #14 | 2026-12-04 07:57 | `claude/inspiring-goodall-lvfwa1` | Docs: implementation tracker, session log, architecture diagram and deployment options |
 | #13 | 2026-12-04 07:28 | `claude/inspiring-goodall-lvfwa1` | Fix deploy workflow startup failure (runner context in job env) |
 | #12 | 2026-12-04 07:22 | `claude/inspiring-goodall-lvfwa1` | Release 2.6.0: feature gaps, passkeys, installers, CI (with release fixes) |
@@ -58,7 +59,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | Branch | State (2026-12-04) | Notes |
 |---|---|---|
 | `main` | 2.6.0 | Default branch; every push deploys the backend to Azure |
-| `claude/inspiring-goodall-lvfwa1` | 2.6.1, not merged | Used for 2.3.0 – 2.6.1, the deploy fix and the docs update (PRs #8 – #10, #12 – #14); recreated from `main` after #14 for 2.6.1 |
+| `claude/inspiring-goodall-lvfwa1` | 2.6.1, open PR #15 | Used for 2.3.0 – 2.6.1, the deploy fix and the docs update (PRs #8 – #10, #12 – #14); recreated from `main` after #14 for 2.6.1 |
 | `claude/wonderful-wozniak-utarwe` | Merged | 2.5.0 (PR #11) |
 | `Claude-did-silly-work-and-forgot-real-stuff` | Merged (through #12) | The 2.6.0 feature-gap work; can be deleted |
 | `claude/compassionate-brahmagupta-8t9dny` | Merged | 2.2.1 docs |
@@ -72,7 +73,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | Set `AZURE_WEBAPP_PUBLISH_PROFILE` secret and App Settings | You | Then set the repository variable `AZURE_DEPLOY` to `true` and re-run the *Deploy to Azure* workflow; seed the default polar once |
 | Messaging provider setup | You | Meta WhatsApp template and token, Zernio key (rotate the key shared in chat), SMTP |
 | EAS project and device testing | You / next | `eas init`, push credentials (APNs/FCM), test push delivery and the compass on devices |
-| Merge 2.6.1 | You | Wave heights, position tracking, destination daylight check, route planner daylight fix (branch `claude/inspiring-goodall-lvfwa1`) |
+| Merge 2.6.1 (PR #15) | You | Wave heights, position tracking, destination daylight check, route planner daylight fix (branch `claude/inspiring-goodall-lvfwa1`) |
 | Backend weather-monitoring agent | Decide | `claude/modest-fermat-boi86k` reviewed: its app-side fixes are in 2.6.1. A backend agent would keep alerts working when the app is closed; it needs App Service `B1` with Always On (or an Azure Functions timer) and a server-side `WINDY_API_KEY`. Build it as a new project on current `main`, not by merging that branch |
 | Security follow-ups | Decide | From `docs/FEATURE_GAP_REVIEW.md` §5: breached-password check, change-password endpoint, `expo-secure-store` for tokens, shorter JWTs with refresh, set `CORS_ORIGINS` in production |
 | React Navigation 7 | Next | Fixes known `query-string` / `decode-uri-component` vulnerabilities; major upgrade |
