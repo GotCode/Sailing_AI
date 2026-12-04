@@ -3,11 +3,14 @@ const http = require('http');
 
 // Start Expo with full stdio inheritance so it stays interactive.
 // On Windows, Node >= 18.20.2 / 20.12.2 (CVE-2024-27980) refuses to spawn
-// .cmd files without a shell (spawn EINVAL), so run npx through the shell there.
-// The arguments are fixed literals, so using the shell is safe.
+// npx.cmd without a shell (spawn EINVAL), so run it through the shell there.
+// The shell gets one fixed command string: passing an args array together with
+// `shell: true` is deprecated (DEP0190) because the args are not escaped.
+// Elsewhere npx is spawned directly, without a shell.
 const isWindows = process.platform === 'win32';
-const child = spawn('npx', ['expo', 'start', '--web'],
-  { stdio: 'inherit', shell: isWindows });
+const child = isWindows
+  ? spawn('npx expo start --web', { stdio: 'inherit', shell: true })
+  : spawn('npx', ['expo', 'start', '--web'], { stdio: 'inherit' });
 
 child.on('error', (err) => {
   console.error(`Failed to start Expo: ${err.message}`);
