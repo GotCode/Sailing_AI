@@ -1,0 +1,259 @@
+# Implementation Tracker
+
+Progress of the Sailing AI (Lagoon 440) project: releases, pull requests, branches and open
+work. Dates are UTC, from GitHub (when a pull request was merged, or when a commit reached `main`).
+
+**Current release:** 2.6.0 on `main` (merge commit `a6d9646`) · **Last updated:** 2026-12-04 · [Session history](#session-history-chronological)
+
+## Current status
+
+| Area | Status |
+|---|---|
+| `main` | 2.6.0, CI green (front-end 142 tests, backend 155 tests, Docker image builds) |
+| Azure deploy | Workflow runs (install, build, tests, packaging all pass) but stops at the last step, *Deploy to Azure Web App*: the `AZURE_WEBAPP_PUBLISH_PROFILE` repository secret is not set (see `DEPLOYMENT.md`, Option A, step 4) |
+| Docker stack | Images build in CI; not yet run on a server |
+| Phone apps | Not yet built with EAS; push delivery and the compass not yet tested on a device |
+| Messaging | Code complete (Meta WhatsApp primary, Zernio SMS and backup WhatsApp, SMTP email); needs real provider keys in App Settings or `deploy/.env` |
+
+## Releases
+
+| Version | Date | Pull request | Branch | Summary |
+|---|---|---|---|---|
+| 1.0.0 | 2025-11-10 – 2026-04-03 | — (direct to `main`) | — | Initial app and backend; beta tested 2026-03-30 (`049b7d5`) |
+| 2.0.0 | 2026-12-02 | #1 – #5 | `claude/wonderful-carson-awlen7` | Deployment guide restructured (Backend; Web default, iOS, Android); version 2.0.0; `CLAUDE.md`; Node 20 LTS; coverage reports untracked |
+| 2.1.0 | 2026-12-03 | — (direct to `main`) | — | Weather alert delivery fixed; notification rate limits; `TRUST_PROXY`; Azure guide (providers, `westus2`, free tiers, publish profile) |
+| 2.2.0 | 2026-12-03 | — (direct to `main`) | — | Node.js 22 LTS; demo mode off by default; docs dated |
+| 2.2.1 | 2026-12-04 | #6, #7, then direct merge | `claude/magical-galileo-bfhlfp`, `claude/nifty-galileo-89bxdi`, `claude/compassionate-brahmagupta-8t9dny` | Real app version shown; Settings crash fixed; `fast-xml-parser` replaces `xml2js`; `run-sailing-ai` skill |
+| 2.3.0 | 2026-12-04 | #8 | `claude/inspiring-goodall-lvfwa1` | Expo SDK 58; backend refuses to start without `JWT_SECRET`; API errors shown in the app; `npm run web` fixed on Windows |
+| — | 2026-12-04 | #9 | `claude/inspiring-goodall-lvfwa1` | `npm run web`: no more DEP0190 warning on Windows |
+| 2.4.0 | 2026-12-04 | #10 | `claude/inspiring-goodall-lvfwa1` | Twilio replaced by Zernio (SMS and WhatsApp, user chooses); phone number and switches saved on the profile |
+| 2.5.0 | 2026-12-04 | #11 | `claude/wonderful-wozniak-utarwe` | WhatsApp through Meta's Cloud API (primary), Zernio as secondary channel |
+| 2.6.0 | 2026-12-04 | #12 | `claude/inspiring-goodall-lvfwa1` (work restored from `Claude-did-silly-work-and-forgot-real-stuff`) | All feature gaps (route sync, push tokens, profile sync, cloud polars, weather history, polar curves, compass, email alerts, arrival estimate), Mixed mode speed vs comfort, passkeys, Google Maps, installers (Docker, Linux/Windows services, web/mobile builds), CI workflow, `docs/` |
+| 2.6.0 | 2026-12-04 | #13 | `claude/inspiring-goodall-lvfwa1` | Deploy workflow startup failure fixed (`runner` context moved to the test step) |
+
+## Pull requests
+
+| PR | Merged (UTC) | Branch | Title |
+|---|---|---|---|
+| #14 | open | `claude/inspiring-goodall-lvfwa1` | Docs: implementation tracker, session log, architecture diagram and deployment options |
+| #13 | 2026-12-04 07:28 | `claude/inspiring-goodall-lvfwa1` | Fix deploy workflow startup failure (runner context in job env) |
+| #12 | 2026-12-04 07:22 | `claude/inspiring-goodall-lvfwa1` | Release 2.6.0: feature gaps, passkeys, installers, CI (with release fixes) |
+| #11 | 2026-12-04 06:38 | `claude/wonderful-wozniak-utarwe` | Release 2.5.0: WhatsApp through Meta Cloud API, Zernio as secondary channel |
+| #10 | 2026-12-04 06:20 | `claude/inspiring-goodall-lvfwa1` | Release 2.4.0: replace Twilio with Zernio (SMS and WhatsApp) |
+| #9 | 2026-12-04 03:49 | `claude/inspiring-goodall-lvfwa1` | Fix DEP0190 warning from npm run web on Windows |
+| #8 | 2026-12-04 03:39 | `claude/inspiring-goodall-lvfwa1` | Release 2.3.0: Expo SDK 58, backend config check and API error reporting, Windows npm run web fix |
+| #7 | 2026-12-03 08:31 | `claude/nifty-galileo-89bxdi` | Replace xml2js with fast-xml-parser so the app bundles for iOS and Android |
+| #6 | 2026-12-03 08:31 | `claude/magical-galileo-bfhlfp` | Fix Settings screen crash and add run-sailing-ai skill |
+| #5 | 2026-12-02 02:12 | `claude/wonderful-carson-awlen7` | Upgrade Node runtime to 20 LTS (backend deploy + frontend) |
+| #4 | 2026-12-02 02:04 | `claude/wonderful-carson-awlen7` | Ignore test coverage reports and stop tracking backend/coverage |
+| #3 | 2026-12-02 01:54 | `claude/wonderful-carson-awlen7` | Add CLAUDE.md and update README setup steps |
+| #2 | 2026-12-02 01:35 | `claude/wonderful-carson-awlen7` | Bump frontend and backend version to 2.0.0 |
+| #1 | 2026-12-02 01:32 | `claude/wonderful-carson-awlen7` | Restructure deployment guide: backend + Web/iOS/Android, Web as default |
+
+## Branches
+
+| Branch | State (2026-12-04) | Notes |
+|---|---|---|
+| `main` | 2.6.0 | Default branch; every push deploys the backend to Azure |
+| `claude/inspiring-goodall-lvfwa1` | Open PR #14 | Used for 2.3.0 – 2.6.0, the deploy fix and the docs update (PRs #8 – #10, #12 – #14) |
+| `claude/wonderful-wozniak-utarwe` | Merged | 2.5.0 (PR #11) |
+| `Claude-did-silly-work-and-forgot-real-stuff` | Merged (through #12) | The 2.6.0 feature-gap work; can be deleted |
+| `claude/compassionate-brahmagupta-8t9dny` | Merged | 2.2.1 docs |
+| `Meta-WhatsApp-shit` | **Not merged** (1 commit) | Parked first attempt at Meta WhatsApp (an earlier 2.4.0); superseded by 2.5.0. Keep or delete |
+| `claude/modest-fermat-boi86k` | **Not merged** (2 commits) | "Move weather monitoring to a backend agent": not reviewed or merged yet |
+
+## Open work
+
+| Item | Owner | Notes |
+|---|---|---|
+| Set `AZURE_WEBAPP_PUBLISH_PROFILE` secret and App Settings | You | Then re-run the *Deploy to Azure* workflow; seed the default polar once |
+| Messaging provider setup | You | Meta WhatsApp template and token, Zernio key (rotate the key shared in chat), SMTP |
+| EAS project and device testing | You / next | `eas init`, push credentials (APNs/FCM), test push delivery and the compass on devices |
+| Backend weather-monitoring agent | Decide | Review `claude/modest-fermat-boi86k` (monitoring currently runs in the app, only while it is open) |
+| Security follow-ups | Decide | From `docs/FEATURE_GAP_REVIEW.md` §5: breached-password check, change-password endpoint, `expo-secure-store` for tokens, shorter JWTs with refresh, set `CORS_ORIGINS` in production |
+| React Navigation 7 | Next | Fixes known `query-string` / `decode-uri-component` vulnerabilities; major upgrade |
+| Shared rate-limit store | Later | Rate limits are in memory per instance (Redis needed for strict limits when scaled out) |
+
+## Session history (chronological)
+
+Every working session on the project, oldest first: who worked, where, what was decided, what
+failed and what was left open. Claude sessions are identified by the `Claude-Session` trailer in
+their commits and by the Claude Code session list; times are UTC. Sessions ran in parallel on
+2026-12-03 and 2026-12-04, so their periods overlap.
+
+### Timeline of progress and decisions
+
+| When (UTC) | Who | Event or decision |
+|---|---|---|
+| 2025-11-04 | Owner | Repository created |
+| 2025-11-10 – 11-12 | Claude (before session links were recorded) | Initial app and backend: route planning, weather monitoring, cloud backend, notifications, polar diagrams; P0–P2 code-review fixes |
+| 2025-11-27 – 11-28 | Owner | Coordinate parser, sail configuration on the Wind Rose, GPX export fix, route planning statistics |
+| 2026-03-30 – 04-03 | Owner | Beta test (2026-03-30), UI revisions and review enhancements; **1.0.0** (`049b7d5`) |
+| 2026-12-02 01:26 | Session 1 | **Decision:** Web is the default platform; deployment guide split into Backend and Frontend (Web, iOS, Android) |
+| 2026-12-02 01:36 | Session 1 | **Decision:** `CLAUDE.md` rules: change backend and frontend together, keep versions in sync. **2.0.0** |
+| 2026-12-02 02:12 | Session 1 | Node 20 LTS (PR #5). Azure deploy blocked: publish-profile secret missing (still open) |
+| 2026-12-03 03:58 | Session 2 | **Proposal:** run weather monitoring as a backend agent (branch `claude/modest-fermat-boi86k`); never merged |
+| 2026-12-03 04:06 | Session 4 | **Decision:** `TRUST_PROXY=1` so login limits apply per client on Azure (`true` refused: spoofable) |
+| 2026-12-03 05:27 – 05:41 | Session 4 | **Decisions:** all Azure resources in `westus2`; start on free tiers (App Service F1, Cosmos DB free tier) |
+| 2026-12-03 07:58 | Session 4 | **Decision:** keep monitoring in the app and fix its alert delivery there. **2.1.0** |
+| 2026-12-03 08:08 – 08:28 | Session 4 | **Decisions:** demo mode off by default; Node 22 LTS. **2.2.0** |
+| 2026-12-03 08:20 – 08:31 | Sessions 3, 5 | **Decision:** `fast-xml-parser` replaces `xml2js` so native apps bundle (PR #7); `run-sailing-ai` skill and Settings crash fix (PR #6) |
+| 2026-12-04 02:26 | Session 4 | **2.2.1** (real app version shown, Settings crash fix merged with #6) |
+| 2026-12-04 03:03 – 03:49 | Session 6 | Windows `npm run web` fixes; backend refuses to start without `JWT_SECRET`; **Decision:** upgrade to Expo SDK 58. **2.3.0** (PRs #8, #9) |
+| 2026-12-04 04:22 | Session 6 | Meta WhatsApp built to replace Twilio; **Decision (owner):** park it on `Meta-WhatsApp-shit` |
+| 2026-12-04 05:44 – 06:20 | Session 6 | **Decision (owner):** Zernio for SMS and WhatsApp, user chooses the channel; API key kept out of the repository. **2.4.0** (PR #10) |
+| 2026-12-04 06:27 – 06:38 | Session 7 | **Decision:** WhatsApp through Meta's Cloud API first, Zernio as fallback; SMS stays on Zernio. **2.5.0** (PR #11) |
+| 2026-12-04 07:05 | Session 8 | Feature-gap work, lost from a local working tree, restored onto 2.5.0 as 2.6.0 (branch `Claude-did-silly-work-and-forgot-real-stuff`) |
+| 2026-12-04 07:19 – 07:22 | Session 6 | Restored work verified and made releasable (lockfiles, CI, tests). **2.6.0** (PR #12) |
+| 2026-12-04 07:28 | Session 6 | Deploy workflow startup failure fixed (PR #13); deploy now stops only at the missing secret |
+| 2026-12-04 07:50 | Session 6 | Tracker, session history, architecture diagram and deployment options (PR #14, open) |
+
+### Before session tracking (2025-11 to 2026-04)
+
+- **2025-11-10 – 11-12, Claude** (author "Claude", no session link recorded): built the app and
+  backend in one go (`7a23fa2` … `c25610e`), then fixed P0/P1/P2 issues from a code review.
+- **2025-11-27 – 11-28, owner:** coordinate parser, Wind Rose sail configuration, GPX export and
+  route planning improvements.
+- **2026-03-30 – 04-03, owner:** beta test and UI revisions; tagged as **1.0.0** (`049b7d5`).
+
+### Session 1: Deployment guide platform configurations
+
+[`session_01VXRFAFnBChcs4Umdu1ByTB`](https://claude.ai/code/session_01VXRFAFnBChcs4Umdu1ByTB) · 2026-12-02 01:26 – 02:12 · branch `claude/wonderful-carson-awlen7` · PRs #1 – #5
+
+- **Completed:** deployment guide restructured (Backend; Frontend with Web, iOS, Android);
+  version 2.0.0 in app and backend; `CLAUDE.md` project rules; README setup steps; coverage
+  reports untracked; Node 20 LTS for backend deploy and frontend.
+- **Decisions:** Web is the default platform; every cross-cutting change goes to backend and
+  frontend together; versions kept in sync across all listed files.
+- **Failures / open:** the Azure deploy failed for lack of the `AZURE_WEBAPP_PUBLISH_PROFILE`
+  secret; the session ended blocked on it. Still open.
+
+### Session 2: Upgrade backend deploy runtime to Node 20 → backend weather agent
+
+[`session_01VXRFAJmfn8JELuaf1QSVuF`](https://claude.ai/code/session_01VXRFAJmfn8JELuaf1QSVuF) · 2026-12-02 01:30 – 2026-12-03 03:59 · branch `claude/modest-fermat-boi86k` · no PR
+
+- **Completed (on its branch):** Node 18 → 20 for the backend deploy; then a backend
+  `MonitorAgent` that checks the weather for each passage every minute with a lease, stores
+  passage state in MongoDB, adds `/api/monitor`, sunrise/sunset-based daylight arrival and GFS
+  wave heights (66 tests).
+- **Decision proposed:** move weather monitoring from the app to the backend, so it keeps running
+  when the app is closed.
+- **Outcome:** never merged. Session 4 took the other path the next hours (monitoring stays in the
+  app, alert delivery fixed in 2.1.0), and later releases built on that. The branch is now far
+  behind `main`. **Open:** decide whether to revive the idea.
+- **Its notes:** it needed `WINDY_API_KEY` and *Always On* in Azure, and EAS builds for testers.
+
+### Session 3: Fix app bundle failing on xml2js Node built-ins
+
+[`session_01VXRFAGZtJLsebrgZVwLiAe`](https://claude.ai/code/session_01VXRFAGZtJLsebrgZVwLiAe) · 2026-12-03 04:03 – 08:31 · branch `claude/nifty-galileo-89bxdi` · PR #7
+
+- **Completed:** GPX import/export moved from `xml2js` to `fast-xml-parser`, so the iOS and
+  Android bundles build; `npm run test:gpx`.
+- **Decision:** replace the dependency rather than polyfill Node built-ins in the app.
+
+### Session 4: Make login rate limits per-client on Azure → 2.1.0, 2.2.0, 2.2.1
+
+[`session_01VXRFAJqN2djiGf5ZdpprYj`](https://claude.ai/code/session_01VXRFAJqN2djiGf5ZdpprYj) · 2026-12-03 04:04 – 2026-12-04 02:29 · committed directly to `main` (last part via `claude/compassionate-brahmagupta-8t9dny`) · no PR
+
+- **Completed:** `TRUST_PROXY` setting and per-client login/register limits; Azure guide fixes
+  (register resource providers, recover failed Cosmos DB accounts, `westus2`, free tiers,
+  publish-profile setup); 1.0.0 vs latest comparison; weather alert delivery fixed (token passed
+  to the notification API, one alert per type and location, de-duplication, simulation crash),
+  notification rate limits (**2.1.0**); demo mode off by default, Node 22 LTS, dated docs
+  (**2.2.0**); real app version shown and Settings crash fixed (**2.2.1**).
+- **Decisions:** `TRUST_PROXY=1` (never `true`); everything in `westus2`; free tiers first with an
+  upgrade path; keep weather monitoring in the app (documented as app vs backend); demo mode off.
+- **Failures / open:** Azure deploy still blocked by the missing secret; it suggested a GitHub
+  release for tag 2.2.1 (not done).
+
+### Session 5: Local backend app review
+
+[`session_01VXRFAGwFSBCLVhGQUjh95e`](https://claude.ai/code/session_01VXRFAGwFSBCLVhGQUjh95e) · 2026-12-03 08:15 – 08:32 · branch `claude/magical-galileo-bfhlfp` · PR #6
+
+- **Completed:** project skill `run-sailing-ai` (start the backend and Web app, drive them with
+  Playwright, hot reload, handle the login rate limit); Settings screen crash fixed (missing
+  `Switch` import).
+- **Failures / open:** noted that the Azure deploy fails on every push to `main` (missing secret).
+
+### Session 6: Command to run → 2.3.0, 2.4.0, 2.6.0 release, tracker
+
+[`session_01VXRFAFS5DjfwBQS2o222Tj`](https://claude.ai/code/session_01VXRFAFS5DjfwBQS2o222Tj) · 2026-12-04 02:57 – ongoing · branch `claude/inspiring-goodall-lvfwa1` · PRs #8, #9, #10, #12, #13, #14
+
+**Completed**
+
+| Item | Result |
+|---|---|
+| `npm run web` on Windows | Fixed `spawn EINVAL` (run through a shell on Windows) and Node 24's `DEP0190` warning (one command string); released in 2.3.0 and PR #9 |
+| Backend configuration errors | Backend refuses to start without `JWT_SECRET` (or with the example secret in production) instead of failing inside sign-up; every API error is JSON with a readable message; sign-in and sign-up errors shown in the app form, including on Web (2.3.0) |
+| Expo SDK 58 upgrade | React Native 0.88, React 19.3, TypeScript 6; splash screen moved to the `expo-splash-screen` plugin (fixes the `npx expo-doctor` schema error); `npm audit fix` (36 → 9 known vulnerabilities) (2.3.0, PR #8) |
+| Twilio placeholder crash | Backend no longer crashes on the `.env.example` Twilio placeholders (`accountSid must start with AC`) (2.3.1 on the branch, folded into 2.4.0) |
+| Meta WhatsApp, first attempt | Built, then parked on branch `Meta-WhatsApp-shit` at your request (later done differently in 2.5.0 by another session) |
+| Zernio messaging | Twilio replaced by Zernio: SMS and WhatsApp, user picks the channels in Weather Monitor; phone number and switches saved on the profile (before, no SMS was ever sent); E.164 validation; 5 messages per hour per user; 60 backend tests (2.4.0, PR #10) |
+| Recovery of the lost 2.6.0 work | Found it on `Claude-did-silly-work-and-forgot-real-stuff`, verified every feature and document against your instructions, and fixed what blocked release (below) (PR #12) |
+| 2.6.0 release fixes | Lockfiles updated so `npm ci` works; CI workflow put in place; 8 failing tests reconciled with 2.5.0; type-check 35 → 30 app errors, test files 0; shell scripts executable; installers require Node 22; `expo-notifications` ~58.1.11; gap review, test catalogue and installation guide corrected. Front-end 142/142 and backend 155/155 tests pass; CI green including Docker image builds |
+| Deploy workflow fix | Fixed the startup failure introduced in PR #12 (PR #13); the workflow now runs install, build, tests and packaging on `main` |
+| Documentation | Deployment guide kept current for every release; architecture diagram and step-by-step deployment options (Azure, Docker, local host); this tracker |
+
+**Failures and problems**
+
+| Problem | Cause | Outcome |
+|---|---|---|
+| Azure deploy fails on every push to `main` | The `AZURE_WEBAPP_PUBLISH_PROFILE` repository secret is not set ("No credentials found") | **Open**: needs you to add the secret (see Open work) |
+| Deploy workflow failed at startup after PR #12 | Claude's mistake: job-level `env` used `${{ runner.temp }}`, which GitHub does not allow there, so the whole workflow was rejected | Fixed in PR #13 |
+| Zernio integration not tested against Zernio | zernio.com and its docs could not be reached from the session container; you declined to save the API key in the environment (correct: it belongs in `backend/.env` / App Settings) | **Open**: first real test message is the first live call. Request shapes were taken from the official `@zernio/node` SDK types |
+| Zernio API key posted in chat | Shared in the conversation | Not stored anywhere by Claude; **you should rotate it** in the Zernio dashboard |
+| First push of 2.3.x rejected | GitHub push protection flagged a made-up Twilio account SID in a test | Test value changed; protection not bypassed |
+| `expo install --check` / `expo-doctor` could not reach Expo's servers | Network limits in the container | Checked offline (`EXPO_OFFLINE=1`) and against Expo's config types |
+| Restored 2.6.0 work was not releasable | It was merged onto 2.5.0 without updating lockfiles or tests; workflow files could not be written by that session | Fixed in PR #12 (see Completed) |
+| Workflow linter (actionlint) not run | Installing it was blocked by the session's permission check | Fix verified by GitHub's own run on `main` instead |
+| Not tested in the session | No Docker daemon or PowerShell in the container; no phone | Docker images built in CI; PowerShell installers, push delivery and the compass still untested |
+
+**Pending (at the end of this session)**
+
+| Item | Who | Notes |
+|---|---|---|
+| Merge the docs update (tracker, session history, architecture diagram, deployment options) | You | PR #14, open |
+| Set `AZURE_WEBAPP_PUBLISH_PROFILE` and the App Settings, then deploy | You | `DEPLOYMENT.md`, Option A, steps 3–6 |
+| Rotate the Zernio API key; configure Meta WhatsApp, Zernio and SMTP | You | Keys only in `backend/.env`, App Settings or `deploy/.env` |
+| Test SMS, WhatsApp and email alerts end to end | You / next session | Weather Monitor → Test SMS / Test WhatsApp |
+| Decide on `claude/modest-fermat-boi86k` (backend weather agent) and `Meta-WhatsApp-shit` | You | Both unmerged |
+| Delete merged branches (optional) | You | e.g. `Claude-did-silly-work-and-forgot-real-stuff` |
+| EAS project, phone builds, device tests | Next | Push delivery and compass |
+
+### Session 7: WhatsApp SMS service → 2.5.0
+
+[`session_01VXRFAEcdhFxEvSaHuoJJxn`](https://claude.ai/code/session_01VXRFAEcdhFxEvSaHuoJJxn) · 2026-12-04 05:41 – 06:39 · branch `claude/wonderful-wozniak-utarwe` · PR #11
+
+- **Completed:** WhatsApp through Meta's WhatsApp Cloud API (`services/metaWhatsApp.ts`, 10 s
+  timeout, token never logged), merged with the 2.4.0 Zernio work; configuration reference for
+  every Zernio and Meta setting in the providers' own terms (**2.5.0**).
+- **Decisions:** Meta Cloud API is the primary WhatsApp channel (approach from the open-source
+  wacrm project); Zernio stays as the WhatsApp fallback and the SMS provider; one message counts
+  against the budget whichever provider sends it.
+- **Failures / open:** merged, but not live: the Azure deploy needs the publish-profile secret.
+
+### Session 8: Restore the feature-gap work → 2.6.0 (local)
+
+[`session_01VXRFAFnFv4XnSwuhkmbJ1L`](https://claude.ai/code/session_01VXRFAFnFv4XnSwuhkmbJ1L) · commit 2026-12-04 07:05 (`b2a8f08`, local time 2026-12-03 23:05 −08:00) · branch `Claude-did-silly-work-and-forgot-real-stuff` · merged through PR #12
+
+Not in the cloud session list; the commit's time zone suggests it ran on the owner's computer.
+
+- **Background:** feature-gap work (review dated 2026-12-01) had been done in an earlier session,
+  but it stayed in a local working tree and never reached GitHub.
+- **Completed:** re-applied that work on top of 2.5.0 as **2.6.0**: passkeys and a 12-character
+  password minimum, Google Maps as default map, push token registration, email alerts, Mixed
+  mode speed vs comfort, offline-first route sync, cloud polars, weather history, compass,
+  acceptance tests, Docker/Caddy deployment, installers, EAS config, `docs/`.
+- **Decisions:** keep `main`'s Zernio/Meta delivery, `TRUST_PROXY`, JSON errors and in-form
+  messages; profile sync does not send the phone number or SMS/WhatsApp switches (they keep
+  their own Save button).
+- **Failures / open:** lockfiles not updated (`npm ci` failed); tests not reconciled with 2.5.0
+  (8 failures); workflow files left in `deploy/github/` because it could not write
+  `.github/workflows/`. All fixed by Session 6 in PR #12.
+
+## How to update this file
+
+Add a row to **Releases** and **Pull requests** when a pull request is merged, update
+**Branches** when one is created, merged or deleted, and move items in **Open work** as they
+are done. At the end of each session, add it to **Session history** (a timeline row for each
+decision, and an entry with completed, decisions, failures and open items), in start order. Keep **Current status** and **Last updated** current.

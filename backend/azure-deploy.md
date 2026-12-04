@@ -2,6 +2,10 @@
 
 **Version:** 2.6.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
 
+This guide covers the backend on Azure in detail. For the whole deployment in order (backend,
+Web app, CI secret, seeding), or for Docker and local host instead, see **Deployment options**
+in `DEPLOYMENT.md` (Option A: Azure, Option B: Docker, Option C: local host).
+
 ## Prerequisites
 
 1. **Azure CLI**: Install from https://docs.microsoft.com/en-us/cli/azure/install-azure-cli
@@ -448,6 +452,7 @@ Dates are when the change reached `main`. Full history (backend and frontend): `
 
 | Version | Date | Backend changes |
 |---------|------|-----------------|
+| 2.6.0 | 2026-12-04 | Docs: points to the step-by-step deployment options (Azure, Docker, local host) in `DEPLOYMENT.md`. Deploy workflow fixed: it failed at startup because job-level `env` used the `runner` context (PR #13). |
 | 2.6.0 | 2026-12-04 | Passkey (WebAuthn) routes under `/api/auth/passkeys` and `/.well-known` app-association files; 12-character minimum for new passwords; email weather alerts (nodemailer); `DeviceNotRegistered` push tokens pruned; profile sync of monitoring thresholds and alert email; route sync, cloud polars and weather history endpoints extended; `CORS_ORIGINS`. New App Settings (optional): `CORS_ORIGINS`, `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS`, `WEBAUTHN_RP_NAME`, `APPLE_TEAM_ID`, `IOS_BUNDLE_ID`, `ANDROID_PACKAGE`, `ANDROID_CERT_SHA256`, `SMTP_*`, `MAIL_FROM`. Seed the default polar once: `npm run build:seed && npm run seed`. Before release: `backend/package-lock.json` updated so `npm ci` works; the deploy workflow now runs the backend tests before deploying and prunes dev dependencies; installers require Node.js 22; backend tests reconciled with 2.5.0. |
 | 2.5.0 | 2026-12-04 | Docs: App Settings notes for Meta WhatsApp name the Phone Number ID location and the System User permanent access token, and point to the new Zernio/Meta configuration reference in `DEPLOYMENT.md` Part 5. No code changes. |
 | 2.5.0 | 2026-12-04 | WhatsApp through Meta's WhatsApp Cloud API (`services/metaWhatsApp.ts`, built-in `fetch`, 10 s timeout, no new dependency) as the **primary** WhatsApp channel; Zernio WhatsApp kept as the **secondary** channel, used when Meta isn't configured or a Meta send fails (one message in the budget either way). New optional App Settings `META_WHATSAPP_PHONE_NUMBER_ID`, `META_WHATSAPP_ACCESS_TOKEN` (secret), `META_WHATSAPP_TEMPLATE`, `META_WHATSAPP_TEMPLATE_LANGUAGE`. Replies include `provider`. SMS unchanged (Zernio). |

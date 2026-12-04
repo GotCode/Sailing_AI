@@ -5,6 +5,7 @@
 ## Contents
 
 - [Architecture Overview](#architecture-overview)
+- [Deployment options: Azure, Docker or local host](#deployment-options-azure-docker-or-local-host)
 - [Quick Start (Web — default)](#quick-start-web--default)
 - [Part 1: Backend Server](#part-1-backend-server)
 - [Part 2: Frontend App](#part-2-frontend-app)
@@ -18,36 +19,54 @@
 
 ## Architecture Overview
 
-The Lagoon 440 Sailing App consists of two main components:
+The Lagoon 440 Sailing App has two main components (full specification: `docs/ARCHITECTURE.md`):
 
-1. **Backend Server** (Node.js/Express API) - hosted on Azure App Service
-2. **Frontend App** (React Native/Expo) - one codebase, three targets:
+1. **Backend Server** (Node.js 22 / Express API with MongoDB), hosted on Azure App Service, in
+   Docker, or on any machine as a service
+2. **Frontend App** (Expo SDK 58 / React Native), one codebase with three targets:
    - **Web** (default installation)
    - iOS
    - Android
 
 ```
-┌────────────────────────────────────────┐
-│          Frontend App (Expo)           │
-│  ┌──────────┐  ┌───────┐  ┌─────────┐  │
-│  │ Web      │  │ iOS   │  │ Android │  │
-│  │(default) │  │       │  │         │  │
-│  └──────────┘  └───────┘  └─────────┘  │
-└───────────────────┬────────────────────┘
-                    │ HTTPS/REST  (EXPO_PUBLIC_API_URL)
-                    ▼
-          ┌──────────────────┐
-          │  Azure Web App   │
-          │  (Node.js API)   │
-          └────────┬─────────┘
-                   │
-                   ├─► MongoDB (Cosmos DB / Atlas)
-                   ├─► Meta WhatsApp Cloud API (WhatsApp, primary)
-                   ├─► Zernio (SMS; WhatsApp backup)
-                   └─► Expo Push Service
+┌────────────────────────────────────────────────────────────────────────┐
+│             Frontend App (Expo SDK 58, offline-first)                  │
+│  ┌───────────┐  ┌───────┐  ┌─────────┐                                 │
+│  │ Web       │  │ iOS   │  │ Android │   Screens: Sailing · Route ·    │
+│  │ (default) │  │       │  │         │   Polar · Weather · Profile ·   │
+│  └───────────┘  └───────┘  └─────────┘   Settings                      │
+│  On device: sail plans & polars · Speed / Comfort / Mixed routing ·    │
+│  navigation · GPX/KML · weather monitoring loop · route store and      │
+│  sync queue (AsyncStorage) · push registration · passkeys · compass    │
+└───────┬───────────────────────────────────────────┬────────────────────┘
+        │ from the device                           │ HTTPS/REST + JWT
+        ├─► Windy.com Point Forecast                │ (EXPO_PUBLIC_API_URL)
+        ├─► Google Maps (offline chart fallback)    │
+        └─► GPS / Magnetometer                      ▼
+                                ┌───────────────────┴────────────────────┐
+                                │     Backend API (Node.js 22 / Express) │
+                                │  /api/auth (+ passkeys) · /api/routes  │
+                                │  /api/polars · /api/weather            │
+                                │  /api/notifications · /.well-known     │
+                                └───────────────────┬────────────────────┘
+                                                    │
+                      ┌─────────────────────────────┘
+                      ├─► MongoDB (Cosmos DB / Atlas / Docker mongo:7)
+                      ├─► Expo Push Service (dead tokens pruned)
+                      ├─► Meta WhatsApp Cloud API (WhatsApp, primary)
+                      ├─► Zernio (SMS; WhatsApp backup)
+                      └─► SMTP server (email alerts)
 ```
 
-The frontend also calls the Windy.com forecast API directly from the client.
+**Where it runs:**
+
+| Deployment | Frontend | Backend | Database | Guide |
+|---|---|---|---|---|
+| **Azure** (cloud) | Azure Static Web Apps (Web); App Store / Play Store builds (EAS) | Azure App Service (Linux, Node 22), deployed by GitHub Actions | Cosmos DB for MongoDB | [Option A](#option-a-azure-cloud) |
+| **Docker** (your server) | nginx container serving the Web app, proxying `/api` | API container | `mongo:7` container (volume `mongo-data`) | [Option B](#option-b-docker-your-own-server) |
+| **Local host** (development) | `npm run web` (Expo dev server, port 8081) | `npm run dev` (port 3000) | Local MongoDB | [Option C](#option-c-local-host-development) |
+
+In the Docker HTTPS mode, Caddy sits in front of nginx and gets a Let's Encrypt certificate.
 
 ### Version comparison: 1.0.0 vs latest (2.6.0)
 
@@ -125,6 +144,92 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 - **Weather monitoring is client-side:** alerts stop when the app or browser tab is closed or
   suspended; server-side monitoring would be needed for alerts while the app isn't open. See
   [How weather monitoring works: app vs backend](#how-weather-monitoring-works-app-vs-backend).
+
+## Deployment options: Azure, Docker or local host
+
+Pick one. Each option lists the steps in order and links to the detailed sections. All three
+need a `JWT_SECRET` (a long random value, e.g. `openssl rand -hex 48`); never commit it.
+
+### Option A: Azure (cloud)
+
+Backend on Azure App Service with Cosmos DB, Web app on Azure Static Web Apps. Free tiers
+(App Service F1, Cosmos DB free tier, Static Web Apps Free) are enough for testing.
+
+1. **Install tools:** Azure CLI (`az login`), Node.js 22, and Git.
+2. **Register the resource providers and create the database:** Cosmos DB for MongoDB in
+   `westus2`, then copy its connection string ([Part 1, Step 3](#step-3-set-up-mongodb)).
+3. **Create the App Service plan and Web App** (`NODE:22-lts`), set the App Settings and
+   enforce HTTPS ([Part 1, Step 5](#step-5-deploy-the-backend-to-azure)). Required App
+   Settings: `NODE_ENV=production`, `TRUST_PROXY=1`, `MONGODB_URI`, `JWT_SECRET`. Optional:
+   messaging (`META_WHATSAPP_*`, `ZERNIO_*`, see [Part 5](#part-5-sms-and-whatsapp-alerts-zernio)),
+   email (`SMTP_*`, `MAIL_FROM`), passkeys (`WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS`, see
+   `docs/PASSKEYS.md`) and `CORS_ORIGINS`.
+4. **Turn on continuous deployment:** allow publish-profile authentication, then save the
+   publish profile as the GitHub secret `AZURE_WEBAPP_PUBLISH_PROFILE` (Part 1, Step 5,
+   *Continuous deployment*). From then on, every push to `main` runs the backend tests and
+   deploys (`.github/workflows/azure-deploy.yml`).
+5. **Deploy:** re-run the *Deploy to Azure* workflow from the Actions tab, or push to `main`.
+   Check it: `curl https://lagoon440-api.azurewebsites.net/api/health`.
+6. **Load the default polar once** (from your machine, against the production database):
+   ```bash
+   cd backend && npm run build:seed
+   MONGODB_URI="<cosmos-db-connection-string>" npm run seed
+   ```
+7. **Web app:** build with `EXPO_PUBLIC_API_URL=https://lagoon440-api.azurewebsites.net/api`
+   and deploy `dist/` to Azure Static Web Apps ([2.2 Web](#22-web-default)).
+8. **CORS:** allow the Web app's URL on the backend ([Part 1, Step 6](#step-6-cors-allow-the-web-apps-origin)).
+9. **Phone apps (optional):** EAS builds with the same `EXPO_PUBLIC_API_URL`
+   ([2.3 iOS](#23-ios), [2.4 Android](#24-android)).
+
+### Option B: Docker (your own server)
+
+MongoDB, the API and the Web app in containers on one machine, started with one command.
+Details: `docs/INSTALLATION.md`.
+
+1. **Install Docker** (Docker Desktop on Windows/macOS, Docker Engine on Linux) and Git, then
+   clone the repository.
+2. **Start the stack.** On first run the script creates `deploy/.env` with a random
+   `JWT_SECRET`, builds the images, waits until the API is healthy and prints the addresses:
+   ```bash
+   ./deploy/server.sh start                  # LAN: http://<this-machine-ip>:8080
+   ```
+   Windows (PowerShell): `.\deploy\server.ps1` (add `-OpenFirewall`, as Administrator, to
+   allow port 8080 on private networks).
+3. **Optional settings:** edit `deploy/.env` (Google Maps key, `WINDY_API_KEY`, messaging,
+   `SMTP_*`, passkeys), then `./deploy/server.sh restart`.
+4. **Public HTTPS (optional):** point a domain's DNS at the machine, forward ports 80 and 443
+   to it, then run `./deploy/server.sh start --domain sailing.example.com`. Caddy gets the
+   certificate; passkeys then work for every user.
+5. **Operate it:** `./deploy/server.sh status | logs | update | restart | stop`. Data stays in
+   the `mongo-data` volume (`stop` keeps it); the default polar is seeded automatically.
+6. **Phone apps (optional):** build with `EXPO_PUBLIC_API_URL` set to the "Phone app API URL"
+   the script prints (and, in HTTPS mode, `EXPO_PUBLIC_PASSKEY_RP_ID=<domain>`).
+
+Without the script: `cd deploy && cp .env.example .env` (set `JWT_SECRET`), then
+`docker compose up -d --build`. To run only the backend as a service without Docker, use
+`installers/backend/install.sh` (Linux, systemd) or `install.ps1` (Windows); see
+`docs/INSTALLATION.md`.
+
+### Option C: Local host (development)
+
+Everything on your own computer, for development and testing. Web is the default platform.
+
+1. **Install:** Node.js 22.13 or later, Git, and MongoDB Community Server (or start one with
+   Docker: `docker run -d -p 27017:27017 --name mongo mongo:7`).
+2. **Install dependencies** from the repository root: `npm run setup`.
+3. **Configure the backend:** `cd backend && cp .env.example .env`, then set `JWT_SECRET`
+   (and `MONGODB_URI` if MongoDB isn't at `mongodb://localhost:27017/lagoon440`). Leave the
+   messaging and SMTP lines commented out unless you need them ([Part 1, Step 1](#step-1-backend-configuration-environment-variables)).
+4. **Start the backend** (terminal 1): `cd backend && npm run dev`. Check it:
+   `curl http://localhost:3000/api/health`.
+5. **Load the default polar once:** `cd backend && npm run build:seed && npm run seed`.
+6. **Start the Web app** (terminal 2, repository root): `npm run web`. It opens
+   `http://localhost:8081` and talks to `http://localhost:3000/api`.
+7. **Run the tests:** `npm test` (front end) and `npm run test:backend`.
+
+The [Quick Start](#quick-start-web--default) below is the short version of Option C.
+
+---
 
 ## Quick Start (Web — default)
 
@@ -582,7 +687,7 @@ Web is the default installation and needs no app-store accounts or device toolin
 }
 ```
 
-Maps on Web use Leaflet (`leaflet`, `react-leaflet`); no Google Maps key is required for the base map.
+The route map uses the Google Maps JavaScript API when `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` is set, and the offline chart otherwise (see 2.1).
 Location uses the browser Geolocation API, which only works on `https://` origins (or `localhost`).
 
 **Run locally:**
@@ -1289,6 +1394,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 2.6.0 | 2026-12-04 | Docs: Architecture Overview has the current system diagram (app modules, backend routes, MongoDB, Expo Push, Meta WhatsApp, Zernio, SMTP; Windy, Google Maps and GPS from the device) and a where-it-runs table. New **Deployment options** section with step-by-step deployment on Azure, Docker or local host. Web map note corrected (Google Maps or offline chart, not Leaflet). Implementation tracker added: `docs/TRACK.md`. Deploy workflow fixed: it failed at startup because job-level `env` used the `runner` context (PR #13). |
 | 2.6.0 | 2026-12-04 | **Passkeys** (WebAuthn, `@simplewebauthn/server` + `@simplewebauthn/browser` / `react-native-passkey`) for sign-in, and a **12-character minimum** for new passwords. **Google Maps** as the default route map (react-native-maps Google provider on iOS/Android, Maps JavaScript API on Web, offline chart fallback). **Push tokens** are now obtained and registered on sign-in (`expo-notifications`), and tokens Expo reports as `DeviceNotRegistered` are pruned. **Email weather alerts** (nodemailer, `SMTP_*`). **Mixed sailing mode** weighs speed and comfort: in uncomfortable sea states it reduces speed or adds distance. Offline-first **route sync** across devices, cloud **polar library**, forecast-accuracy history, monitoring settings synced to the profile (thresholds, push/email; SMS/WhatsApp still use their own Save button), compass heading. New `CORS_ORIGINS`, `WEBAUTHN_*`, `SMTP_*` settings (see Part 1, Step 1). Front-end and backend acceptance tests (`npm test`, `npm run test:acceptance`); Docker Compose / Caddy server deployment (`deploy/`), backend installers and front-end build scripts (`installers/`), architecture and setup docs in `docs/`. New dependencies need `npm install` (lockfiles not yet regenerated). Before release: lockfiles updated so `npm ci` works (Docker builds, CI, Azure deploy); shell scripts marked executable; installers require Node.js 22 (app build 22.13+); `expo-notifications` ~58.1.11; CI workflow (`.github/workflows/ci.yml`) and the test-gated deploy workflow put in place; tests reconciled with 2.5.0 (rate-limit, 404, passkey and email-result tests; KML test now parses the export); the app type-check skips the Jest test files and web map code no longer needs DOM types; feature gap review and test catalogue updated. |
 | 2.5.0 | 2026-12-04 | Docs: Part 5 now has a **configuration reference** for every Zernio and Meta WhatsApp setting, using the providers' own terms (Zernio: API key, SMS-enabled number, carrier registration 10DLC / toll-free, account ID, approved template, `UTILITY` category; Meta: Phone Number ID, WhatsApp Business Account ID, System User permanent access token, `whatsapp_business_management` / `whatsapp_business_messaging`). Added how to connect WhatsApp to Zernio (Embedded Signup or credentials, and the webhook-redirect warning), the template's variable rules, and the STOP opt-out (`409`). Removed statements no source backs (a `403` for unregistered US numbers, an "API Keys" menu name, Meta test-recipient and pricing details). |
 | 2.5.0 | 2026-12-04 | **WhatsApp through Meta's WhatsApp Cloud API as the primary channel, Zernio kept as the secondary one** (approach from the open-source [wacrm](https://github.com/ArnasDon/wacrm) project, MIT). New optional settings `META_WHATSAPP_PHONE_NUMBER_ID`, `META_WHATSAPP_ACCESS_TOKEN` (secret), `META_WHATSAPP_TEMPLATE`, `META_WHATSAPP_TEMPLATE_LANGUAGE`; same `weather_alert` template as Zernio. With both configured, WhatsApp goes to Meta and falls back to Zernio if Meta fails; a fallback counts as one message in the 5 / hour budget. SMS still goes through Zernio only. Replies and alert results include `provider` (`meta` / `zernio`); Weather Monitor shows it after **Test WhatsApp**. Unusable `META_WHATSAPP_*` settings log `Meta WhatsApp disabled: ...` and leave Zernio in use. No new dependencies. |
