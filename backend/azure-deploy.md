@@ -1,6 +1,6 @@
 # Azure Deployment Guide for Lagoon 440 Backend API
 
-**Version:** 2.3.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
+**Version:** 2.3.1 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
 
 ## Prerequisites
 
@@ -134,6 +134,9 @@ az webapp config appsettings set \
     TWILIO_AUTH_TOKEN="<your-twilio-token>" \
     TWILIO_PHONE_NUMBER="<your-twilio-number>"
 ```
+
+**Twilio is optional.** Leave out the three `TWILIO_*` settings to run without SMS. If they are set
+but unusable, the app starts with SMS off and the log stream shows `SMS disabled: ...` with the reason.
 
 **`JWT_SECRET` is required.** Without it, or with the example value from `.env.example` while
 `NODE_ENV=production`, the app stops at startup and the log stream shows
@@ -429,6 +432,7 @@ Dates are when the change reached `main`. Full history (backend and frontend): `
 
 | Version | Date | Backend changes |
 |---------|------|-----------------|
+| 2.3.1 | 2026-12-04 | Missing, placeholder or invalid `TWILIO_*` settings turn SMS off with a `SMS disabled: ...` log line instead of crashing the app at startup (`accountSid must start with AC`). `.env.example` has the Twilio lines commented out. |
 | 2.3.0 | 2026-12-04 | Startup configuration check: the app refuses to start without `JWT_SECRET` (or with the `.env.example` secret when `NODE_ENV=production`); see the log line `Cannot start server: configuration problem(s)`. Sign-up issues the token before saving the user. Duplicate `email` index declaration removed. API errors are always JSON with a readable `error` message. No backend dependency changes for the app's Expo SDK 58 upgrade (the backend doesn't use Expo or React Native; it stays on `engines: >=22`). |
 | 2.2.1 | 2026-12-04 | No backend changes (app fixes: version display, Settings screen crash). |
 | 2.2.0 | 2026-12-03 | Node.js 22 LTS (App Service `NODE:22-lts`, CI, `engines: >=22`, `@types/node` 22). The app now logs in through the backend by default (demo mode off). |

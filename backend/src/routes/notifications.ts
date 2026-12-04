@@ -5,6 +5,7 @@ import { Expo, ExpoPushMessage } from 'expo-server-sdk';
 import twilio from 'twilio';
 import rateLimit from 'express-rate-limit';
 import { tryConsumeSms } from '../utils/smsBudget';
+import { getTwilioConfig } from '../config/env';
 
 const router = express.Router();
 const expo = new Expo();
@@ -26,12 +27,26 @@ router.use(authMiddleware, notificationLimiter);
 
 const ALERT_SEVERITIES = ['low', 'medium', 'high', 'critical'];
 
-// Twilio configuration
-const twilioClient = process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN
-  ? twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN)
-  : null;
+// Twilio configuration. SMS is optional: missing, placeholder or invalid settings
+// turn it off with a warning instead of crashing the server at startup.
+const createTwilioClient = () => {
+  const { config, warning } = getTwilioConfig();
+  if (warning) {
+    console.warn(warning);
+  }
+  if (!config) {
+    return null;
+  }
+  try {
+    return twilio(config.accountSid, config.authToken);
+  } catch (error) {
+    console.warn(`SMS disabled: Twilio rejected its settings (${(error as Error).message}).`);
+    return null;
+  }
+};
 
-const TWILIO_PHONE_NUMBER = process.env.TWILIO_PHONE_NUMBER;
+const twilioClient = createTwilioClient();
+const TWILIO_PHONE_NUMBER = process.env.TWILIO_PHONE_NUMBER?.trim();
 
 // Send push notification
 router.post('/push', async (req: AuthRequest, res) => {

@@ -1,6 +1,6 @@
 # Lagoon 440 Sailing App - Complete Deployment Guide
 
-**Version:** 2.3.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
+**Version:** 2.3.1 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
 
 ## Contents
 
@@ -176,7 +176,12 @@ in Azure from App Settings). A template is in `backend/.env.example`.
 | `JWT_SECRET` | **Yes** | Secret used to sign login tokens. Use a long random value; never the example value. The backend refuses to start without it (and, with `NODE_ENV=production`, with the `.env.example` value) and logs `Cannot start server: configuration problem(s)`. |
 | `TWILIO_ACCOUNT_SID` | Only for SMS | Twilio account SID. |
 | `TWILIO_AUTH_TOKEN` | Only for SMS | Twilio auth token. |
-| `TWILIO_PHONE_NUMBER` | Only for SMS | Sending number in E.164 format, e.g. `+1234567890`. |
+| `TWILIO_PHONE_NUMBER` | Only for SMS | Sending number in E.164 format, e.g. `+15551234567`. |
+
+SMS is optional. Leave the three `TWILIO_*` settings out (they are commented out in `.env.example`)
+to run without it. If they are set but unusable (the `.env.example` placeholders, an Account SID
+that doesn't start with `AC`, or a number not in E.164 format), the backend still starts, with SMS
+off, and logs `SMS disabled: ...` with the reason (since 2.3.1).
 
 Generate a strong JWT secret:
 
@@ -1086,6 +1091,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 2.3.1 | 2026-12-04 | Backend no longer crashes at startup (`accountSid must start with AC`) when `backend/.env` holds the Twilio placeholders from `.env.example`: missing, placeholder or invalid `TWILIO_*` settings turn SMS off with a `SMS disabled: ...` log line. The `TWILIO_*` lines in `.env.example` are commented out. `npm run web` on Windows no longer prints Node 24's `DEP0190` deprecation warning. |
 | 2.3.0 | 2026-12-04 | **Expo SDK 58** (React Native 0.88, React 19.3, TypeScript 6; app `engines: >=22.13.0`). Native splash screen moved from the top-level `splash` key to the `expo-splash-screen` plugin (fixes `npx expo-doctor` schema error). Removed the SDK 54 `@expo/image-utils` / `jimp-compact` overrides; non-breaking `npm audit fix` (known vulnerabilities in app dependencies 36 → 9). Settings screen no longer renders a bare empty string when no Windy key is saved. Backend checks its configuration at startup and refuses to start without `JWT_SECRET` (or with the example secret in production), instead of failing inside sign-up and leaving a half-created account. Sign-up issues the login token before saving the user. Removed the duplicate `email` index declaration (Mongoose warning). API errors are always JSON with a readable `error` message (validation, malformed JSON, unknown paths). App: sign-in and sign-up errors, including "cannot reach the server", are shown in the form, so they appear on Web too. `npm run web` works on Windows with Node ≥ 18.20.2 (no more `spawn EINVAL`). |
 | 2.2.1 | 2026-12-04 | Profile and Settings show the real app version (read from `app.json`) instead of a hard-coded 1.0.0. Settings screen no longer crashes on open (missing `Switch` import). GPX import/export uses `fast-xml-parser` instead of `xml2js`, so the app bundles for iOS/Android (`npm run test:gpx`). Project skill `run-sailing-ai` to launch and drive the app locally. |
 | 2.2.0 | 2026-12-03 | **Node.js 22 LTS** for backend, CI, App Service and frontend (`engines: >=22`; Node 20 reached end-of-life April 2026). **Demo mode off by default** (`EXPO_PUBLIC_DEMO_MODE`, see 2.1); real backend login required, and sessions from demo builds are signed out. Deployment docs dated (Last updated, change history). |
