@@ -23,7 +23,7 @@ A comprehensive cloud-based mobile application designed for Lagoon 440 catamaran
 
 ### Notifications
 - **Push Notifications**: Real-time alerts via Expo notifications
-- **SMS & WhatsApp Alerts**: Critical weather alerts by SMS and/or WhatsApp through [Zernio](https://zernio.com) (WhatsApp uses an approved message template)
+- **SMS & WhatsApp Alerts**: Critical weather alerts by SMS and/or WhatsApp through [Zernio](https://zernio.com); WhatsApp can also go through Meta's WhatsApp Cloud API as the primary channel, with Zernio as the backup (WhatsApp uses an approved message template)
 - **Configurable**: Each user picks push, SMS and/or WhatsApp; phone number and test messages in Weather Monitor
 - **Smart Routing**: Only sends critical alerts via SMS/WhatsApp to save costs
 
@@ -131,7 +131,7 @@ npm run test:backend
 ```bash
 cp backend/.env.example backend/.env
 ```
-   Edit `backend/.env` and set at least `MONGODB_URI` and `JWT_SECRET` (use a long random value). The `ZERNIO_*` settings are only needed for SMS/WhatsApp alerts. See [DEPLOYMENT.md](DEPLOYMENT.md#part-1-backend-server) for all variables.
+   Edit `backend/.env` and set at least `MONGODB_URI` and `JWT_SECRET` (use a long random value). The `ZERNIO_*` (and optional `META_WHATSAPP_*`) settings are only needed for SMS/WhatsApp alerts. See [DEPLOYMENT.md](DEPLOYMENT.md#part-1-backend-server) for all variables.
 
 4. **Start the backend** (terminal 1):
 ```bash

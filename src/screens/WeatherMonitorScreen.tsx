@@ -20,6 +20,7 @@ import {
   saveMessagingSettings,
   sendTestMessage,
   MessagingChannel,
+  PROVIDER_NAMES,
 } from '../services/notificationApi';
 import { Route, GPSCoordinates } from '../types/sailing';
 import { ARRIVAL_TIME_WINDOW_STORAGE } from './SettingsScreen';
@@ -125,7 +126,12 @@ export default function WeatherMonitorScreen() {
     setMessagingBusy(false);
     setMessagingStatus(
       result.success
-        ? { ok: true, text: `Test ${name} sent to ${config.phoneNumber}.` }
+        ? {
+            ok: true,
+            text: `Test ${name} sent to ${config.phoneNumber}${
+              result.provider ? ` via ${PROVIDER_NAMES[result.provider]}` : ''
+            }.`,
+          }
         : { ok: false, text: result.error || `Could not send the test ${name}.` }
     );
   };

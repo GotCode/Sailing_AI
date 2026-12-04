@@ -202,8 +202,8 @@ describe('SMS and WhatsApp routes', () => {
     const sms = await request(app).post('/api/notifications/sms').set('Authorization', `Bearer ${token}`);
     const wa = await request(app).post('/api/notifications/whatsapp').set('Authorization', `Bearer ${token}`);
 
-    expect(sms.body).toEqual({ success: true, messageId: 'msg_route' });
-    expect(wa.body).toEqual({ success: true, messageId: 'wamid.route' });
+    expect(sms.body).toEqual({ success: true, messageId: 'msg_route', provider: 'zernio' });
+    expect(wa.body).toEqual({ success: true, messageId: 'wamid.route', provider: 'zernio' });
     expect(fetchSpy.mock.calls.map((c) => String(c[0]))).toEqual([
       'https://zernio.com/api/v1/sms/messages',
       'https://zernio.com/api/v1/inbox/conversations',
@@ -225,8 +225,8 @@ describe('SMS and WhatsApp routes', () => {
       .send({ alert: { type: 'storm', severity: 'critical', message: 'Storm ahead', recommendation: 'Reef now' } });
 
     expect(res.status).toBe(200);
-    expect(res.body.results.sms).toEqual({ success: true, messageId: 'msg_route' });
-    expect(res.body.results.whatsapp).toEqual({ success: true, messageId: 'wamid.route' });
+    expect(res.body.results.sms).toEqual({ success: true, messageId: 'msg_route', provider: 'zernio' });
+    expect(res.body.results.whatsapp).toEqual({ success: true, messageId: 'wamid.route', provider: 'zernio' });
     expect(JSON.parse(fetchSpy.mock.calls[0][1].body).text)
       .toBe('Lagoon 440 weather alert (CRITICAL storm): Storm ahead Reef now');
   });
