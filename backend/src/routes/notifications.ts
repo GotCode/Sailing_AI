@@ -1,7 +1,9 @@
 import express from 'express';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
-import User from '../models/User';
-import { Expo, ExpoPushMessage } from 'expo-server-sdk';
+import User, { IUser } from '../models/User';
+import { Expo, ExpoPushMessage, ExpoPushTicket } from 'expo-server-sdk';
+import { handleRouteError } from '../utils/errors';
+import { getMailer, sendAlertEmail } from '../services/mailer';
 import rateLimit from 'express-rate-limit';
 import { tryConsumeMessage } from '../utils/messageBudget';
 import {
@@ -40,6 +42,9 @@ const notificationLimiter = rateLimit({
 router.use(authMiddleware, notificationLimiter);
 
 const ALERT_SEVERITIES = ['low', 'medium', 'high', 'critical'];
+
+/** Android notification channel created by the app for weather alerts */
+export const WEATHER_ALERT_CHANNEL = 'weather-alerts';
 
 // Zernio configuration: SMS, and the secondary WhatsApp channel. Messaging is optional: missing,
 // placeholder or invalid settings turn a channel off with a warning instead of
@@ -103,10 +108,53 @@ async function sendOnChannel(
   }
 }
 
+interface PushResult {
+  success: boolean;
+  sent: number;
+  tickets: ExpoPushTicket[];
+  removedTokens: number;
+}
+
+/**
+ * Send one message per registered device and clean up dead tokens:
+ * tokens that aren't valid Expo tokens, and tokens Expo reports as DeviceNotRegistered
+ * (app uninstalled / token rotated), are removed from the user.
+ */
+async function sendPushToUser(user: IUser, build: (to: string) => ExpoPushMessage): Promise<PushResult> {
+  const stale = new Set<string>(user.pushTokens.filter((t) => !Expo.isExpoPushToken(t)));
+  const messages = user.pushTokens.filter((t) => Expo.isExpoPushToken(t)).map(build);
+  const tickets: ExpoPushTicket[] = [];
+  let failedChunks = 0;
+
+  for (const chunk of expo.chunkPushNotifications(messages)) {
+    try {
+      const ticketChunk = await expo.sendPushNotificationsAsync(chunk);
+      ticketChunk.forEach((ticket, i) => {
+        tickets.push(ticket);
+        if (ticket.status === 'error' && ticket.details?.error === 'DeviceNotRegistered') {
+          stale.add(String(chunk[i].to));
+        }
+      });
+    } catch (error) {
+      failedChunks += 1;
+      console.error('Error sending push notification chunk:', error);
+    }
+  }
+
+  if (stale.size > 0) {
+    await User.updateOne({ _id: user._id }, { $pull: { pushTokens: { $in: [...stale] } } });
+  }
+
+  return { success: failedChunks === 0, sent: messages.length, tickets, removedTokens: stale.size };
+}
+
 // Send push notification
 router.post('/push', async (req: AuthRequest, res) => {
   try {
     const { title, body, data } = req.body;
+    if (typeof title !== 'string' || typeof body !== 'string') {
+      return res.status(400).json({ error: 'title and body are required' });
+    }
 
     const user = await User.findById(req.userId);
     if (!user || user.pushTokens.length === 0) {
@@ -117,32 +165,10 @@ router.post('/push', async (req: AuthRequest, res) => {
       return res.status(400).json({ error: 'Push notifications disabled for user' });
     }
 
-    const messages: ExpoPushMessage[] = user.pushTokens
-      .filter((token) => Expo.isExpoPushToken(token))
-      .map((token) => ({
-        to: token,
-        sound: 'default',
-        title,
-        body,
-        data,
-      }));
-
-    const chunks = expo.chunkPushNotifications(messages);
-    const tickets = [];
-
-    for (const chunk of chunks) {
-      try {
-        const ticketChunk = await expo.sendPushNotificationsAsync(chunk);
-        tickets.push(...ticketChunk);
-      } catch (error) {
-        console.error('Error sending push notification chunk:', error);
-      }
-    }
-
-    res.json({ success: true, tickets });
+    const result = await sendPushToUser(user, (to) => ({ to, sound: 'default', title, body, data }));
+    res.json({ success: result.success, tickets: result.tickets, removedTokens: result.removedTokens });
   } catch (error) {
-    console.error('Send push notification error:', error);
-    res.status(500).json({ error: 'Failed to send push notification' });
+    handleRouteError(res, error, 'Failed to send push notification');
   }
 });
 
@@ -184,7 +210,13 @@ const testMessageRoute = (channel: MessagingChannel) => async (req: AuthRequest,
 router.post('/sms', testMessageRoute('sms'));
 router.post('/whatsapp', testMessageRoute('whatsapp'));
 
-// Send weather alert (push, plus SMS and/or WhatsApp for critical alerts if enabled)
+/**
+ * Send a weather alert on every channel the sailor enabled:
+ *   push     - all severities, to every registered device (Android channel "weather-alerts")
+ *   SMS      - critical alerts only (charged per message)
+ *   WhatsApp - critical alerts only (Meta first, Zernio as backup)
+ *   email    - high and critical alerts, to the alert email or the account email
+ */
 router.post('/weather-alert', async (req: AuthRequest, res) => {
   try {
     const { alert, channels } = req.body ?? {};
@@ -212,31 +244,21 @@ router.post('/weather-alert', async (req: AuthRequest, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    const results: any = { push: null, sms: null, whatsapp: null };
+    const results: any = { push: null, sms: null, whatsapp: null, email: null };
+    const severity: string = alert.severity;
 
     // Send push notification
     if (allowPush && user.notificationPreferences.push && user.pushTokens.length > 0) {
-      const messages: ExpoPushMessage[] = user.pushTokens
-        .filter((token) => Expo.isExpoPushToken(token))
-        .map((token) => ({
-          to: token,
-          sound: 'default',
-          title: `Weather Alert: ${alertType}`,
-          body: alert.message,
-          data: { alert },
-          priority: 'high',
-        }));
-
-      const chunks = expo.chunkPushNotifications(messages);
-      for (const chunk of chunks) {
-        try {
-          const tickets = await expo.sendPushNotificationsAsync(chunk);
-          results.push = { success: true, tickets };
-        } catch (error) {
-          console.error('Push notification error:', error);
-          results.push = { success: false, error: String(error) };
-        }
-      }
+      const push = await sendPushToUser(user, (to) => ({
+        to,
+        sound: 'default',
+        title: `Weather Alert: ${alertType}`,
+        body: alert.message,
+        data: { alert },
+        priority: 'high',
+        channelId: WEATHER_ALERT_CHANNEL,
+      }));
+      results.push = { success: push.success, sent: push.sent, removedTokens: push.removedTokens };
     }
 
     // Send SMS and/or WhatsApp for critical alerts, on each channel the user turned on
@@ -261,10 +283,29 @@ router.post('/weather-alert', async (req: AuthRequest, res) => {
       }
     }
 
+    // Email for high and critical alerts
+    if ((severity === 'high' || severity === 'critical') && user.notificationPreferences.email && getMailer()) {
+      const lines = [
+        `${severity.toUpperCase()} weather alert (${alertType})`,
+        '',
+        alert.message,
+      ];
+      if (alert.recommendation) lines.push('', `Recommendation: ${alert.recommendation}`);
+      if (alert.location?.latitude !== undefined && alert.location?.longitude !== undefined) {
+        lines.push('', `Position: ${Number(alert.location.latitude).toFixed(4)}, ${Number(alert.location.longitude).toFixed(4)}`);
+      }
+      lines.push('', '—', 'You receive this because email alerts are enabled in your Sailing AI profile.');
+
+      results.email = await sendAlertEmail({
+        to: user.alertEmail || user.email,
+        subject: `[Sailing AI] ${severity.toUpperCase()}: ${alertType} — ${alert.message}`,
+        text: lines.join('\n'),
+      });
+    }
+
     res.json({ success: true, results });
   } catch (error) {
-    console.error('Send weather alert error:', error);
-    res.status(500).json({ error: 'Failed to send weather alert' });
+    handleRouteError(res, error, 'Failed to send weather alert');
   }
 });
 

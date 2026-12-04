@@ -14,6 +14,7 @@ import { calculateDistance, calculateBearing, evaluateStormTactic } from '../uti
 import { sendWeatherAlert } from './notificationApi';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { formatCoordsDM } from '../utils/coordinateParser';
+import { uploadActualConditions, uploadForecast } from './weatherHistorySync';
 
 const STORM_HANDLING_CONFIG_STORAGE = 'storm_handling_config';
 
@@ -83,6 +84,57 @@ export interface MonitoringConfig {
   notifyViaPush: boolean;
   notifyViaSMS: boolean;
   notifyViaWhatsApp: boolean;
+  phoneNumber?: string;
+  arrivalStartHour?: number; // earliest acceptable arrival hour (default 6)
+  arrivalEndHour?: number; // latest acceptable arrival hour, exclusive (default 18)
+}
+
+const FALLBACK_SPEED_KTS = 6;
+
+/**
+ * Hours still to sail from the current position to the final unvisited waypoint, using the
+ * route's PLANNED leg speeds (sog / legTime from route planning) rather than a fixed guess.
+ * Falls back to 6 kts for legs that have no planned speed (e.g. hand-made routes).
+ */
+export function estimateRemainingHours(
+  route: Route,
+  position: GPSCoordinates,
+  fallbackSpeed: number = FALLBACK_SPEED_KTS
+): { hours: number; method: 'planned-legs' | 'fallback-speed' } {
+  const remaining = route.waypoints.filter((wp) => !wp.arrived);
+  if (remaining.length === 0) return { hours: 0, method: 'planned-legs' };
+
+  let usedPlan = false;
+  const speedOf = (wp: Waypoint) => {
+    if (wp.sog && wp.sog > 0) {
+      usedPlan = true;
+      return wp.sog;
+    }
+    return fallbackSpeed;
+  };
+
+  // From here to the next waypoint, at that leg's planned speed (incl. extra distance sailed)
+  const next = remaining[0];
+  let hours =
+    (calculateDistance(position, { latitude: next.latitude, longitude: next.longitude }) * (next.sailedDistanceFactor ?? 1)) /
+    speedOf(next);
+
+  // Remaining legs: planned leg time when available, otherwise distance / speed
+  for (let i = 1; i < remaining.length; i++) {
+    const wp = remaining[i];
+    const prev = remaining[i - 1];
+    if (wp.legTime !== undefined && wp.legTime > 0) {
+      usedPlan = true;
+      hours += wp.legTime;
+    } else {
+      const d = calculateDistance(
+        { latitude: prev.latitude, longitude: prev.longitude },
+        { latitude: wp.latitude, longitude: wp.longitude }
+      );
+      hours += (d * (wp.sailedDistanceFactor ?? 1)) / speedOf(wp);
+    }
+  }
+  return { hours, method: usedPlan ? 'planned-legs' : 'fallback-speed' };
 }
 
 export interface WeatherAlert {
@@ -100,6 +152,7 @@ export interface WeatherAlert {
 
 export interface WeatherHistory {
   id: string;
+  serverId?: string; // cloud id once uploaded (gap G-07)
   timestamp: Date;
   location: GPSCoordinates;
   forecast: WindForecast;
@@ -276,12 +329,21 @@ export class WeatherMonitoringService {
       );
       if (forecasts.length === 0) return;
 
-      // Add to history
-      this.weatherHistory.push({
+      // Add to history (and to the account's cloud history when signed in)
+      const entry: WeatherHistory = {
         id: `hist-${Date.now()}-${Math.random()}`,
         timestamp: new Date(),
         location,
         forecast: forecasts[0],
+      };
+      this.weatherHistory.push(entry);
+      uploadForecast({
+        timestamp: entry.timestamp,
+        location,
+        forecast: entry.forecast,
+        routeServerId: this.currentRoute?.serverId,
+      }).then((serverId) => {
+        if (serverId) entry.serverId = serverId;
       });
 
       alerts.push(...buildLocationAlerts(forecasts, location, distance, this.config, stormEquipment));
@@ -341,20 +403,21 @@ export class WeatherMonitoringService {
 
     const finalWaypoint = unvisitedWaypoints[unvisitedWaypoints.length - 1];
 
-    // Estimate arrival time (simplified - would need actual speed estimates)
     const distance = calculateDistance(this.currentPosition, {
       latitude: finalWaypoint.latitude,
       longitude: finalWaypoint.longitude,
     });
 
-    const averageSpeed = 6; // knots (conservative estimate)
-    const hoursToArrival = distance / averageSpeed;
+    // Estimate arrival from the route's planned leg speeds (gap G-17)
+    const { hours: hoursToArrival } = estimateRemainingHours(this.currentRoute, this.currentPosition);
     const arrivalTime = new Date(Date.now() + hoursToArrival * 60 * 60 * 1000);
 
     const arrivalHour = arrivalTime.getHours();
+    const startHour = this.config.arrivalStartHour ?? 6;
+    const endHour = this.config.arrivalEndHour ?? 18;
 
-    // Check if arrival is between 6 AM and 6 PM
-    if (arrivalHour < 6 || arrivalHour >= 18) {
+    // Check if arrival is inside the configured daylight window
+    if (arrivalHour < startHour || arrivalHour >= endHour) {
       alerts.push({
         id: `alert-${Date.now()}-${Math.random()}`,
         timestamp: new Date(),
@@ -363,8 +426,7 @@ export class WeatherMonitoringService {
         location: { latitude: finalWaypoint.latitude, longitude: finalWaypoint.longitude },
         distance,
         message: `Estimated arrival at ${arrivalTime.toLocaleString()} is outside daylight hours`,
-        recommendation:
-          'Consider adjusting speed or departure time to arrive between 6 AM and 6 PM',
+        recommendation: `Consider adjusting speed or departure time to arrive between ${startHour}:00 and ${endHour}:00`,
       });
     }
   }
@@ -441,6 +503,9 @@ export class WeatherMonitoringService {
       const recent = this.weatherHistory[this.weatherHistory.length - 1];
       if (!recent.actualConditions) {
         recent.actualConditions = sailingData;
+        if (recent.serverId) {
+          uploadActualConditions(recent.serverId, sailingData);
+        }
       }
     }
   }

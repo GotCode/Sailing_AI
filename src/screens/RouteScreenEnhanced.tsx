@@ -15,8 +15,9 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy'; // SDK 54+: the classic API lives in /legacy
 import * as Sharing from 'expo-sharing';
+import { saveRoute as storeRoute } from '../services/routeStore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import {
@@ -139,17 +140,8 @@ const RouteScreenEnhanced: React.FC = () => {
       return;
     }
     try {
-      const storageKey = `routes_${user?.id || 'guest'}`;
-      const stored = await AsyncStorage.getItem(storageKey);
-      const existingRoutes: Route[] = stored ? JSON.parse(stored) : [];
-      const updatedRoute = { ...currentRoute, updatedAt: new Date() };
-      const existingIndex = existingRoutes.findIndex(r => r.id === currentRoute.id);
-      if (existingIndex >= 0) {
-        existingRoutes[existingIndex] = updatedRoute;
-      } else {
-        existingRoutes.push(updatedRoute);
-      }
-      await AsyncStorage.setItem(storageKey, JSON.stringify(existingRoutes));
+      // Saved on the device immediately and synced to the cloud when online
+      const updatedRoute = await storeRoute(user?.id || 'guest', currentRoute);
       setCurrentRoute(updatedRoute);
       Alert.alert('Success', `Route "${currentRoute.name}" has been saved to your profile.`);
     } catch (err) {
@@ -698,6 +690,15 @@ const RouteScreenEnhanced: React.FC = () => {
             </Text>
           </View>
         )}
+
+        {/* Comfort routing (Mixed / Comfort mode tacking wider or gybing downwind) */}
+        {item.routingNote ? (
+          <View style={[styles.warningBox, { backgroundColor: '#E8F5E9', borderLeftWidth: 4, borderLeftColor: '#2E7D32' }]}>
+            <Text style={[styles.warningText, { color: '#1B5E20', fontSize: 11 }]}>
+              🧭 {item.routingNote}{item.comfortLevel ? ` · ride: ${item.comfortLevel}` : ''}
+            </Text>
+          </View>
+        ) : null}
 
         {/* Warning for night arrival */}
         {!daylightCheck.isValid && 'message' in daylightCheck && (

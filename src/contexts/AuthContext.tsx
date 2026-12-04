@@ -3,7 +3,26 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { API_URL, DEMO_MODE } from '../config/api';
 import { setAuthToken, clearAuthToken } from '../services/notificationApi';
+import { signInWithPasskey } from '../services/passkeyApi';
+import { isCloudEnabled, setSession } from '../services/session';
+import { registerDeviceForPush, unregisterDeviceFromPush } from '../services/pushNotifications';
+import { requestSync } from '../services/routeStore';
+
+/**
+ * Share the signed-in session with background services, then (for real accounts) register
+ * this device for push alerts and sync routes. Neither blocks sign-in.
+ */
+function startSession(token: string, user: { id: string }) {
+  setAuthToken(token);
+  setSession({ token, userId: String(user.id) });
+  if (!isCloudEnabled()) return;
+  registerDeviceForPush(token).then((result) => {
+    if (result.status === 'error') console.warn('Push registration:', result.reason);
+  });
+  requestSync().catch(() => undefined);
+}
 
 interface User {
   id: string;
@@ -17,6 +36,8 @@ interface AuthContextType {
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
+  /** Password-less sign-in with a passkey saved on this device */
+  loginWithPasskey: () => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   updateUser: (user: User) => void;
@@ -24,13 +45,9 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000/api';
-
-// Demo mode: accepts any credentials and logs in locally, without the backend.
-// Off by default. Turn it on only for UI testing without a backend, by building with
-// EXPO_PUBLIC_DEMO_MODE=true. In demo mode nothing is saved to the backend and no
-// push/SMS/WhatsApp weather alerts are sent (the backend doesn't accept demo tokens).
-const DEMO_MODE = process.env.EXPO_PUBLIC_DEMO_MODE === 'true';
+// Demo mode (no backend) is controlled by EXPO_PUBLIC_DEMO_MODE - see src/config/api.ts.
+// In demo mode nothing is saved to the backend and no push/SMS/WhatsApp weather alerts are
+// sent (the backend doesn't accept demo tokens).
 const DEMO_TOKEN_PREFIX = 'demo-token-';
 const DEMO_USER = {
   id: 'demo-user-001',
@@ -123,8 +140,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         // Session from an earlier demo-mode build: not valid on the backend, so sign out
         await AsyncStorage.multiRemove(['authToken', 'user']);
       } else if (storedToken && storedUser) {
+        const parsedUser = JSON.parse(storedUser);
         setToken(storedToken);
-        setUser(JSON.parse(storedUser));
+        setUser(parsedUser);
+        // Make the session available to backend-calling services (alerts, sync, push)
+        startSession(storedToken, parsedUser);
       }
     } catch (error) {
       console.error('Failed to load stored auth:', error);
@@ -149,6 +169,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
         setToken(demoToken);
         setUser(demoUser);
+        startSession(demoToken, demoUser);
         return;
       }
 
@@ -164,6 +185,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       setToken(data.token);
       setUser(data.user);
+      startSession(data.token, data.user);
     } catch (error) {
       console.error('Login error:', error);
       throw error;
@@ -186,6 +208,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
         setToken(demoToken);
         setUser(demoUser);
+        startSession(demoToken, demoUser);
         return;
       }
 
@@ -201,16 +224,33 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       setToken(data.token);
       setUser(data.user);
+      startSession(data.token, data.user);
     } catch (error) {
       console.error('Registration error:', error);
       throw error;
     }
   };
 
+  const loginWithPasskey = async () => {
+    if (DEMO_MODE) {
+      throw new Error('Passkeys need a Sailing AI account - demo mode is on.');
+    }
+    const data = await signInWithPasskey();
+    await AsyncStorage.setItem('authToken', data.token);
+    await AsyncStorage.setItem('user', JSON.stringify(data.user));
+    setToken(data.token);
+    setUser(data.user);
+    startSession(data.token, data.user);
+  };
+
   const logout = async () => {
     try {
+      // Stop alerts for this account arriving on this device
+      if (token && isCloudEnabled()) await unregisterDeviceFromPush(token);
+      setSession(null);
       await AsyncStorage.removeItem('authToken');
       await AsyncStorage.removeItem('user');
+      clearAuthToken();
       setToken(null);
       setUser(null);
     } catch (error) {
@@ -232,6 +272,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         isLoading,
         isAuthenticated: !!token && !!user,
         login,
+        loginWithPasskey,
         register,
         logout,
         updateUser,

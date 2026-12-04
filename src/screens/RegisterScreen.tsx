@@ -14,6 +14,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
+import { MIN_PASSWORD_LENGTH, validateNewPassword } from '../utils/passwordPolicy';
 
 interface RegisterScreenProps {
   onNavigateToLogin: () => void;
@@ -41,8 +42,9 @@ export default function RegisterScreen({ onNavigateToLogin }: RegisterScreenProp
       return;
     }
 
-    if (password.length < 6) {
-      setFormError('Password must be at least 6 characters long');
+    const passwordError = validateNewPassword(password);
+    if (passwordError) {
+      setFormError(passwordError);
       return;
     }
 
@@ -122,7 +124,7 @@ export default function RegisterScreen({ onNavigateToLogin }: RegisterScreenProp
             <Text style={styles.label}>Password</Text>
             <TextInput
               style={styles.input}
-              placeholder="Minimum 6 characters"
+              placeholder={`Minimum ${MIN_PASSWORD_LENGTH} characters`}
               placeholderTextColor="#999"
               value={password}
               onChangeText={setPassword}

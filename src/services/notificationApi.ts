@@ -3,7 +3,7 @@
 import axios from 'axios';
 import { WeatherAlert } from './weatherMonitoringService';
 
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000/api';
+import { API_URL as API_BASE_URL } from '../config/api';
 
 // Store auth token (should be set after login)
 let authToken: string | null = null;

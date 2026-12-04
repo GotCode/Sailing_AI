@@ -1,6 +1,9 @@
 import express from 'express';
+import { body, param, validationResult } from 'express-validator';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
 import WeatherHistory from '../models/WeatherHistory';
+import { angularDifference } from '../utils/errors';
+import { handleRouteError } from '../utils/errors';
 
 const router = express.Router();
 
@@ -38,8 +41,7 @@ router.get('/history', authMiddleware, async (req: AuthRequest, res) => {
       },
     });
   } catch (error) {
-    console.error('Fetch weather history error:', error);
-    res.status(500).json({ error: 'Failed to fetch weather history' });
+    handleRouteError(res, error, 'Failed to fetch weather history');
   }
 });
 
@@ -60,10 +62,41 @@ router.post('/history', authMiddleware, async (req: AuthRequest, res) => {
     await weatherHistory.save();
     res.status(201).json({ weatherHistory });
   } catch (error) {
-    console.error('Save weather history error:', error);
-    res.status(500).json({ error: 'Failed to save weather history' });
+    handleRouteError(res, error, 'Failed to save weather history');
   }
 });
+
+// Attach the conditions actually experienced to a stored forecast sample
+router.patch(
+  '/history/:id',
+  authMiddleware,
+  [
+    param('id').isMongoId(),
+    body('actualConditions').isObject(),
+    body('actualConditions.windSpeed').isFloat({ min: 0, max: 150 }),
+    body('actualConditions.windDirection').isFloat({ min: 0, max: 360 }),
+    body('actualConditions.boatSpeed').optional().isFloat({ min: 0, max: 40 }),
+    body('actualConditions.heading').optional().isFloat({ min: 0, max: 360 }),
+  ],
+  async (req: AuthRequest, res: express.Response) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+    try {
+      const { windSpeed, windDirection, boatSpeed, heading } = req.body.actualConditions;
+      const record = await WeatherHistory.findOneAndUpdate(
+        { _id: req.params.id, userId: req.userId },
+        { actualConditions: { windSpeed, windDirection, boatSpeed, heading } },
+        { new: true }
+      );
+      if (!record) return res.status(404).json({ error: 'Weather record not found' });
+      res.json({ weatherHistory: record });
+    } catch (error) {
+      handleRouteError(res, error, 'Failed to update weather history');
+    }
+  }
+);
 
 // Get weather forecast accuracy (compare forecast vs actual)
 router.get('/accuracy', authMiddleware, async (req: AuthRequest, res) => {
@@ -75,8 +108,10 @@ router.get('/accuracy', authMiddleware, async (req: AuthRequest, res) => {
 
     const accuracy = history.map((h) => {
       const windSpeedDiff = Math.abs(h.forecast.windSpeed - (h.actualConditions?.windSpeed || 0));
-      const windDirDiff = Math.abs(
-        h.forecast.windDirection - (h.actualConditions?.windDirection || 0)
+      // Compass directions wrap: 350° vs 10° is a 20° error, not 340°
+      const windDirDiff = angularDifference(
+        h.forecast.windDirection,
+        h.actualConditions?.windDirection || 0
       );
 
       return {
@@ -91,17 +126,19 @@ router.get('/accuracy', authMiddleware, async (req: AuthRequest, res) => {
 
     const avgWindSpeedError =
       accuracy.reduce((sum, a) => sum + a.windSpeedError, 0) / (accuracy.length || 1);
+    const avgWindDirectionError =
+      accuracy.reduce((sum, a) => sum + a.windDirectionError, 0) / (accuracy.length || 1);
 
     res.json({
       accuracy,
       summary: {
         averageWindSpeedError: avgWindSpeedError,
+        averageWindDirectionError: avgWindDirectionError,
         sampleSize: accuracy.length,
       },
     });
   } catch (error) {
-    console.error('Fetch weather accuracy error:', error);
-    res.status(500).json({ error: 'Failed to fetch weather accuracy' });
+    handleRouteError(res, error, 'Failed to fetch weather accuracy');
   }
 });
 
@@ -118,8 +155,7 @@ router.delete('/history', authMiddleware, async (req: AuthRequest, res) => {
     await WeatherHistory.deleteMany(query);
     res.json({ success: true });
   } catch (error) {
-    console.error('Delete weather history error:', error);
-    res.status(500).json({ error: 'Failed to delete weather history' });
+    handleRouteError(res, error, 'Failed to delete weather history');
   }
 });
 

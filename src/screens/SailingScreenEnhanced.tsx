@@ -36,6 +36,10 @@ import ErrorPanel from '../components/ErrorPanel';
 import SailingRose from '../components/SailingRose';
 import RouteMapView from '../components/RouteMapView';
 import SavedRoutesModal from '../components/SavedRoutesModal';
+import { saveRoute as storeRoute, deleteRoute as removeStoredRoute, onRoutesChanged } from '../services/routeStore';
+import { getActivePolar } from '../services/polarCloud';
+import { useCompassHeading } from '../hooks/useCompassHeading';
+import { MS_TO_KNOTS, selectBoatHeading } from '../utils/compass';
 import { useAuth } from '../contexts/AuthContext';
 import { simulationService, SimulatedWeather, StormAlert } from '../services/simulationService';
 import { getWeatherMonitoringService, WeatherAlert } from '../services/weatherMonitoringService';
@@ -115,6 +119,14 @@ const SailingScreenEnhanced: React.FC = () => {
   // ===== Real GPS Tracking State =====
   const [trackingRunning, setTrackingRunning] = useState(false);
   const [trackingPosition, setTrackingPosition] = useState<GPSCoordinates | null>(null);
+  // Boat heading while tracking: GPS course when moving, compass below 1 kt (gap G-14)
+  const [gpsMotion, setGpsMotion] = useState<{ course: number | null; speedKts: number | null }>({ course: null, speedKts: null });
+  const compassHeading = useCompassHeading(trackingRunning);
+  const boatHeadingReading = selectBoatHeading({
+    gpsCourse: gpsMotion.course,
+    gpsSpeedKts: gpsMotion.speedKts,
+    compassHeading,
+  });
   const trackingSubscriptionRef = useRef<any>(null);
 
   // ===== Storm Reroute State =====
@@ -164,9 +176,12 @@ const SailingScreenEnhanced: React.FC = () => {
     });
   }, [navigation, statusMessage]);
 
-  // ===== Load saved routes on mount =====
+  // ===== Load saved routes on mount, and reload when a cloud sync brings in changes =====
   useEffect(() => {
     loadSavedRoutes();
+    return onRoutesChanged(() => {
+      loadSavedRoutes();
+    });
   }, []);
 
   // ===== Cleanup simulation on unmount =====
@@ -198,9 +213,9 @@ const SailingScreenEnhanced: React.FC = () => {
 
   const saveRouteToProfile = async (route: Route) => {
     try {
-      const newRoutes = [...savedRoutes, route];
-      await AsyncStorage.setItem(`routes_${user?.id || 'guest'}`, JSON.stringify(newRoutes));
-      setSavedRoutes(newRoutes);
+      // Saved on the device immediately and synced to the cloud when online
+      await storeRoute(user?.id || 'guest', route);
+      await loadSavedRoutes();
       setStatusMessage(`Route "${route.name}" saved to profile`);
       Alert.alert('Success', `Route "${route.name}" has been saved to your profile.`);
     } catch (err) {
@@ -234,9 +249,8 @@ const SailingScreenEnhanced: React.FC = () => {
           style: 'destructive',
           onPress: async () => {
             try {
-              const newRoutes = savedRoutes.filter((_, index) => index !== routeIndex);
-              await AsyncStorage.setItem(`routes_${user?.id || 'guest'}`, JSON.stringify(newRoutes));
-              setSavedRoutes(newRoutes);
+              await removeStoredRoute(user?.id || 'guest', savedRoutes[routeIndex].id);
+              setSavedRoutes(savedRoutes.filter((_, index) => index !== routeIndex));
               setStatusMessage(`Route "${routeName}" deleted`);
             } catch (err) {
               Alert.alert('Error', 'Failed to delete route.');
@@ -619,6 +633,13 @@ const SailingScreenEnhanced: React.FC = () => {
           };
           setTrackingPosition(newPosition);
           setCurrentPosition(newPosition);
+          setGpsMotion({
+            course: location.coords.heading ?? null,
+            speedKts:
+              location.coords.speed !== null && location.coords.speed !== undefined && location.coords.speed >= 0
+                ? location.coords.speed * MS_TO_KNOTS
+                : null,
+          });
           setStatusMessage(
             `Tracking: ${formatCoordsDM(newPosition.latitude, newPosition.longitude)}`
           );
@@ -872,6 +893,8 @@ const SailingScreenEnhanced: React.FC = () => {
         maxDailyDistance: 150,
         preferredWaypointInterval: 50,
         startDate: new Date(startDate),
+        // Plan with the polar chosen on the Polar tab (factory Lagoon 440 if none)
+        polar: (await getActivePolar()) ?? undefined,
       };
 
       const route = await planRoute(config);
@@ -1458,7 +1481,11 @@ const SailingScreenEnhanced: React.FC = () => {
               ? simulatedWeather.windSpeed
               : parseFloat(windSpeed) || 10
           }
-          boatHeading={simulatedWeather?.boatHeading || 0}
+          boatHeading={
+            trackingRunning
+              ? boatHeadingReading?.heading ?? 0
+              : simulatedWeather?.boatHeading || 0
+          }
           sailRecommendation={sailRecommendation}
           windDirection={simulatedWeather?.windDirection}
           waveHeight={simulatedWeather?.waveHeight}
@@ -1772,6 +1799,14 @@ const SailingScreenEnhanced: React.FC = () => {
                         </Text>
                       </View>
                     )}
+                    {/* Comfort routing note (Mixed / Comfort mode) */}
+                    {item.routingNote ? (
+                      <View style={{ backgroundColor: '#E8F5E9', padding: 6, borderRadius: 4, marginTop: 4 }}>
+                        <Text style={{ fontSize: 11, color: '#1B5E20' }}>
+                          🧭 {item.routingNote}{item.comfortLevel ? ` · ride: ${item.comfortLevel}` : ''}
+                        </Text>
+                      </View>
+                    ) : null}
                     {/* Throttle indicator — speed reduced for daylight arrival */}
                     {item.isThrottled && (
                       <View style={{ backgroundColor: '#E3F2FD', padding: 6, borderRadius: 4, marginTop: 4 }}>

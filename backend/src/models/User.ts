@@ -6,6 +6,8 @@ export interface IUser extends Document {
   name: string;
   /** Phone number for SMS/WhatsApp alerts, E.164 format, e.g. +15551234567 */
   phoneNumber?: string;
+  /** Optional address for email alerts (defaults to the account email) */
+  alertEmail?: string;
   notificationPreferences: {
     push: boolean;
     sms: boolean;
@@ -19,8 +21,12 @@ export interface IUser extends Document {
     maxWaveHeight: number;
     avoidStorms: boolean;
     ensureDaytimeArrival: boolean;
+    arrivalStartHour: number;
+    arrivalEndHour: number;
   };
   pushTokens: string[];
+  /** Random WebAuthn user handle (base64url); created when the first passkey is added */
+  webauthnUserId?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -45,6 +51,11 @@ const UserSchema = new Schema<IUser>(
     phoneNumber: {
       type: String,
     },
+    alertEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+    },
     notificationPreferences: {
       push: { type: Boolean, default: true },
       sms: { type: Boolean, default: false },
@@ -58,8 +69,11 @@ const UserSchema = new Schema<IUser>(
       maxWaveHeight: { type: Number, default: 3 },
       avoidStorms: { type: Boolean, default: true },
       ensureDaytimeArrival: { type: Boolean, default: true },
+      arrivalStartHour: { type: Number, default: 6 },
+      arrivalEndHour: { type: Number, default: 18 },
     },
     pushTokens: [{ type: String }],
+    webauthnUserId: { type: String, unique: true, sparse: true },
   },
   {
     timestamps: true,
@@ -67,7 +81,7 @@ const UserSchema = new Schema<IUser>(
 );
 
 // Indexes for performance
-UserSchema.index({ email: 1 }, { unique: true });
+// (email is already indexed by `unique: true` on the field - declaring it again triggers a Mongoose warning)
 UserSchema.index({ createdAt: -1 });
 
 export default mongoose.model<IUser>('User', UserSchema);

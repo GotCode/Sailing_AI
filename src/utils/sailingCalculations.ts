@@ -1,6 +1,6 @@
 // Sailing calculations and recommendations for Lagoon 440
 
-import { SailConfiguration, SailRecommendation, SailingMode, GPSCoordinates, StormHandlingConfig, StormHandlingRecommendation, StormTactic } from '../types/sailing';
+import { SailConfiguration, SailRecommendation, SailingMode, GPSCoordinates, StormHandlingConfig, StormHandlingRecommendation, StormTactic, ComfortAssessment, ComfortRouting } from '../types/sailing';
 import { PolarDiagram } from '../types/polar';
 import { LAGOON_440_POLAR, getSpeedFromPolar, findOptimalVMG, getReefingRecommendation } from '../data/lagoon440Polar';
 
@@ -75,6 +75,106 @@ export function calculateApparentWindSpeed(
   return apparentWindSpeed;
 }
 
+/** Normalise any angle to a true wind angle in 0-180° (port and starboard are equivalent). */
+export function normalizeTWA(angle: number): number {
+  const a = ((Math.abs(angle) % 360) + 360) % 360;
+  return a > 180 ? 360 - a : a;
+}
+
+/**
+ * Ride-comfort assessment for a cruising catamaran.
+ *
+ * Starts at 100 and deducts for wind strength, sea state and the point of sail that
+ * makes those conditions worse (slamming upwind, rolling dead downwind, beam seas).
+ *   >= 70 comfortable · 45-69 moderate · < 45 uncomfortable
+ */
+export function assessComfort(windSpeed: number, trueWindAngle: number, waveHeight: number = 0): ComfortAssessment {
+  const twa = normalizeTWA(trueWindAngle);
+  const factors: string[] = [];
+  let score = 100;
+
+  if (windSpeed > 25) { score -= 35; factors.push(`strong wind ${Math.round(windSpeed)} kts`); }
+  else if (windSpeed > 20) { score -= 20; factors.push(`fresh wind ${Math.round(windSpeed)} kts`); }
+  else if (windSpeed > 15) { score -= 10; factors.push(`moderate wind ${Math.round(windSpeed)} kts`); }
+
+  if (waveHeight > 3.5) { score -= 50; factors.push(`very rough sea ${waveHeight.toFixed(1)} m`); }
+  else if (waveHeight > 2.5) { score -= 35; factors.push(`rough sea ${waveHeight.toFixed(1)} m`); }
+  else if (waveHeight > 1.5) { score -= 20; factors.push(`moderate sea ${waveHeight.toFixed(1)} m`); }
+  else if (waveHeight > 1.0) { score -= 10; factors.push(`slight sea ${waveHeight.toFixed(1)} m`); }
+
+  if (twa < 60) {
+    score -= 15;
+    factors.push('close-hauled (heeling, spray)');
+    if (waveHeight > 1.0) { score -= 10; factors.push('slamming into waves'); }
+  } else if (twa > 160) {
+    score -= 10;
+    factors.push('dead run (accidental gybe risk)');
+    if (waveHeight > 1.5) { score -= 10; factors.push('rolling in following seas'); }
+  } else if (twa >= 80 && twa <= 110 && waveHeight > 2.0) {
+    score -= 10;
+    factors.push('beam seas');
+  }
+
+  score = Math.max(0, Math.min(100, score));
+  const level = score >= 70 ? 'comfortable' : score >= 45 ? 'moderate' : 'uncomfortable';
+  return { score, level, factors };
+}
+
+/** Closest angle to the wind each mode will sail, and the deepest downwind angle. */
+const UPWIND_LIMIT = { speed: 45, comfort: 60 };
+const DOWNWIND_LIMIT = { speed: 180, comfort: 150 };
+
+/**
+ * Decide how a leg is sailed. When the rhumb line is closer to the wind than the boat will
+ * sail, it tacks; when it's a dead run in comfort-limited conditions, it gybes downwind.
+ * Either way extra distance is sailed:  distanceFactor = cos(courseAngle) / cos(sailedAngle)
+ * (angles measured from the wind for upwind, from dead downwind for downwind).
+ *
+ * - SPEED:   points to 45°, runs straight downwind.
+ * - COMFORT: no closer than 60°, no deeper than 150°.
+ * - MIXED:   behaves like SPEED when the ride is comfortable, and like COMFORT (adding
+ *            distance) when the sea state / wind makes the direct course uncomfortable.
+ */
+export function planComfortRouting(
+  courseTrueWindAngle: number,
+  windSpeed: number,
+  waveHeight: number,
+  sailingMode: SailingMode
+): ComfortRouting {
+  const courseTWA = normalizeTWA(courseTrueWindAngle);
+  const comfort = assessComfort(windSpeed, courseTWA, waveHeight);
+  const comfortFirst =
+    sailingMode === SailingMode.COMFORT ||
+    (sailingMode === SailingMode.MIXED && comfort.level !== 'comfortable');
+
+  const upwindLimit = comfortFirst ? UPWIND_LIMIT.comfort : UPWIND_LIMIT.speed;
+  const downwindLimit = comfortFirst ? DOWNWIND_LIMIT.comfort : DOWNWIND_LIMIT.speed;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const modeLabel = sailingMode === SailingMode.MIXED ? 'Mixed' : sailingMode === SailingMode.COMFORT ? 'Comfort' : 'Speed';
+
+  if (courseTWA < upwindLimit) {
+    const distanceFactor = Math.cos(rad(courseTWA)) / Math.cos(rad(upwindLimit));
+    return {
+      courseTWA,
+      sailedTWA: upwindLimit,
+      tactic: 'tack',
+      distanceFactor,
+      note: `${modeLabel}: tacking at ${upwindLimit}° to the wind${comfortFirst ? ' for comfort' : ''} (+${Math.round((distanceFactor - 1) * 100)}% distance)`,
+    };
+  }
+  if (courseTWA > downwindLimit) {
+    const distanceFactor = Math.cos(rad(180 - courseTWA)) / Math.cos(rad(180 - downwindLimit));
+    return {
+      courseTWA,
+      sailedTWA: downwindLimit,
+      tactic: 'gybe',
+      distanceFactor,
+      note: `${modeLabel}: gybing downwind at ${downwindLimit}° to avoid rolling (+${Math.round((distanceFactor - 1) * 100)}% distance)`,
+    };
+  }
+  return { courseTWA, sailedTWA: courseTWA, tactic: 'direct', distanceFactor: 1 };
+}
+
 /**
  * Get the appropriate sail configuration name based on conditions
  */
@@ -101,9 +201,31 @@ export function recommendSailConfiguration(
   windSpeed: number,
   trueWindAngle: number,
   sailingMode: SailingMode,
-  customPolar?: PolarDiagram
+  customPolar?: PolarDiagram,
+  options: { waveHeight?: number } = {}
 ): SailRecommendation {
   const polar = customPolar || LAGOON_440_POLAR;
+  const comfort = assessComfort(windSpeed, trueWindAngle, options.waveHeight ?? 0);
+
+  // MIXED balances speed and comfort: sail for speed when the ride is comfortable, use the
+  // balanced plan in moderate conditions, and ease off to the comfort plan (less speed) when
+  // conditions are uncomfortable.
+  const requestedMode = sailingMode;
+  if (requestedMode === SailingMode.MIXED) {
+    sailingMode =
+      comfort.level === 'comfortable'
+        ? SailingMode.SPEED
+        : comfort.level === 'uncomfortable'
+          ? SailingMode.COMFORT
+          : SailingMode.MIXED;
+  }
+
+  // Normalise TWA to 0-180 (wind on port or starboard is the same point of sail).
+  // Callers may pass raw |windDir - course| values up to 360; e.g. 340 must be treated
+  // as 20 (close-hauled), never as a run.
+  const twaNorm = ((Math.abs(trueWindAngle) % 360) + 360) % 360;
+  trueWindAngle = twaNorm > 180 ? 360 - twaNorm : twaNorm;
+
   const config: SailConfiguration = {
     mainSail: false,
     jib: false,
@@ -276,12 +398,20 @@ export function recommendSailConfiguration(
   const baseSpeed = getSpeedFromPolar(polar, windSpeed, trueWindAngle, sailConfigName);
   const expectedSpeed = baseSpeed * speedMultiplier;
 
+  if (requestedMode === SailingMode.MIXED && sailingMode === SailingMode.COMFORT) {
+    description += ` — Mixed: eased for comfort (${comfort.factors.slice(0, 2).join(', ')})`;
+  } else if (requestedMode === SailingMode.MIXED && sailingMode === SailingMode.SPEED) {
+    description += ' — Mixed: comfortable conditions, sailing for speed';
+  }
+
   return {
     configuration: config,
     expectedSpeed: Math.round(expectedSpeed * 10) / 10,
     description,
     confidence: windSpeed > 4 ? 85 : 65,
     reefingAdvice,
+    comfort,
+    effectiveMode: sailingMode,
   };
 }
 
@@ -565,4 +695,52 @@ export function calculateCourseWithTide(
   if (adjustedCourse < 0) adjustedCourse += 360;
 
   return { adjustedCourse, speedOverGround };
+}
+
+/**
+ * Course to steer (CTS) that compensates for tide/current so the boat's track over ground
+ * follows the desired bearing to the next waypoint.
+ *
+ * Solves boatVector + currentVector = k * unit(desiredTrack), k > 0:
+ *   sin(CTS - track) = -(currentSpeed * sin(currentDir - track)) / boatSpeed
+ *
+ * `achievable` is false when the cross-current is stronger than the boat speed, or the
+ * current is so strong ahead that the boat would make no progress; in that case the
+ * returned course is the desired track (no correction) and SOG is the resulting
+ * along-track speed (possibly <= 0).
+ *
+ * @param currentDirection direction the current is setting TOWARDS (degrees true)
+ */
+export function calculateCourseToSteer(
+  desiredTrack: number,
+  boatSpeed: number,
+  currentSpeed: number,
+  currentDirection: number
+): { courseToSteer: number; speedOverGround: number; achievable: boolean } {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const toDeg = (r: number) => (r * 180) / Math.PI;
+  const normalize = (d: number) => ((d % 360) + 360) % 360;
+
+  if (boatSpeed <= 0) {
+    const alongTrack = currentSpeed * Math.cos(toRad(currentDirection - desiredTrack));
+    return { courseToSteer: normalize(desiredTrack), speedOverGround: alongTrack, achievable: false };
+  }
+
+  const relCurrent = toRad(currentDirection - desiredTrack);
+  const crossCurrent = currentSpeed * Math.sin(relCurrent); // + = pushes to starboard of track
+  const ratio = -crossCurrent / boatSpeed;
+
+  if (Math.abs(ratio) > 1) {
+    const alongTrack = boatSpeed + currentSpeed * Math.cos(relCurrent);
+    return { courseToSteer: normalize(desiredTrack), speedOverGround: alongTrack, achievable: false };
+  }
+
+  const correction = Math.asin(ratio);
+  const speedOverGround = boatSpeed * Math.cos(correction) + currentSpeed * Math.cos(relCurrent);
+
+  return {
+    courseToSteer: normalize(desiredTrack + toDeg(correction)),
+    speedOverGround,
+    achievable: speedOverGround > 0,
+  };
 }

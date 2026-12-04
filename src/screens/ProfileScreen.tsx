@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import SavedRoutesModal from '../components/SavedRoutesModal';
 import { APP_VERSION } from '../utils/appVersion';
+import PasskeyManager from '../components/PasskeyManager';
 
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
@@ -74,6 +75,9 @@ export default function ProfileScreen() {
           <Text style={styles.infoValue}>{user?.name || 'N/A'}</Text>
         </View>
       </View>
+
+      {/* Passkeys (password-less sign-in) */}
+      <PasskeyManager />
 
       {/* Saved Routes Button */}
       <View style={styles.section}>

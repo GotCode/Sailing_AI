@@ -20,6 +20,10 @@ import Svg, {
   Path,
 } from 'react-native-svg';
 import { Waypoint } from '../types/sailing';
+import GoogleRouteMap from './maps/GoogleRouteMap';
+import { isGoogleMapsAvailable } from '../config/maps';
+
+type MapProvider = 'google' | 'chart';
 
 interface RouteMapViewProps {
   waypoints: Waypoint[];
@@ -86,6 +90,12 @@ export default function RouteMapView({
   const [zoom, setZoom] = useState(INITIAL_ZOOM);
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
   const [isSimulationMode, setIsSimulationMode] = useState(true); // Toggle between Real and Simulation
+  // Google Maps is the default map when a key is configured; the built-in chart needs no
+  // network and remains available as an offline fallback (and is used automatically if
+  // Google Maps fails to load).
+  const googleAvailable = useMemo(() => isGoogleMapsAvailable(), []);
+  const [mapProvider, setMapProvider] = useState<MapProvider>(googleAvailable ? 'google' : 'chart');
+  const [googleError, setGoogleError] = useState<string | null>(null);
 
   // Calculate bounds and scale
   const { bounds, scale, mapPoints, gridLines } = useMemo(() => {
@@ -302,7 +312,41 @@ export default function RouteMapView({
         </View>
       )}
 
+      {/* Map provider selector */}
+      {googleAvailable && (
+        <View style={styles.providerToggle}>
+          {(['google', 'chart'] as MapProvider[]).map((p) => (
+            <TouchableOpacity
+              key={p}
+              style={[styles.providerButton, mapProvider === p && styles.providerButtonActive]}
+              onPress={() => setMapProvider(p)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: mapProvider === p }}
+            >
+              <Text style={[styles.providerButtonText, mapProvider === p && styles.providerButtonTextActive]}>
+                {p === 'google' ? 'Google Map' : 'Chart (offline)'}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+      {googleError && mapProvider === 'chart' && (
+        <Text style={styles.providerError}>Google Maps unavailable ({googleError}) - showing offline chart.</Text>
+      )}
+
       {/* Map */}
+      {mapProvider === 'google' ? (
+        <GoogleRouteMap
+          waypoints={waypoints}
+          currentWaypointIndex={currentWaypointIndex}
+          boatPosition={simulatedPosition}
+          stormLocations={stormLocations}
+          onError={(message) => {
+            setGoogleError(message);
+            setMapProvider('chart');
+          }}
+        />
+      ) : (
       <View style={styles.mapWrapper}>
         <Svg
           width={MAP_SIZE}
@@ -635,6 +679,7 @@ export default function RouteMapView({
           </TouchableOpacity>
         </View>
       </View>
+      )}
 
       {/* Legend */}
       <View style={styles.legend}>
@@ -831,6 +876,36 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: 'bold',
     color: '#0066CC',
+  },
+  providerToggle: {
+    flexDirection: 'row',
+    alignSelf: 'center',
+    backgroundColor: '#E3F2FD',
+    borderRadius: 8,
+    padding: 3,
+    marginBottom: 8,
+  },
+  providerButton: {
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderRadius: 6,
+  },
+  providerButtonActive: {
+    backgroundColor: '#0066CC',
+  },
+  providerButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#0066CC',
+  },
+  providerButtonTextActive: {
+    color: '#FFFFFF',
+  },
+  providerError: {
+    fontSize: 11,
+    color: '#B71C1C',
+    textAlign: 'center',
+    marginBottom: 6,
   },
   mapWrapper: {
     position: 'relative',

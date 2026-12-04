@@ -1,0 +1,27 @@
+# HTTPS overlay: adds Caddy in front of the web container with an automatic Let's Encrypt
+# certificate for SITE_DOMAIN. Used by server.ps1 -Domain / server.sh --domain.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+#
+# Requirements: SITE_DOMAIN's DNS A/AAAA record points at this machine, and ports 80 and 443
+# are reachable from the internet (router port-forwarding / cloud firewall).
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?Set SITE_DOMAIN in deploy/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

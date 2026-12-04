@@ -9,14 +9,17 @@ import {
   SailingMode,
   WindForecast,
   RouteCorridorWeather,
-  StormHandlingConfig
+  StormHandlingConfig,
+  ComfortRouting
 } from '../types/sailing';
 import {
   calculateDistance,
   calculateBearing,
   recommendSailConfiguration,
   assessPreventer,
-  evaluateStormTactic
+  evaluateStormTactic,
+  normalizeTWA,
+  planComfortRouting
 } from '../utils/sailingCalculations';
 import { getReefingRecommendation } from '../data/lagoon440Polar';
 import { getWindyService } from './windyService';
@@ -24,6 +27,11 @@ import { formatCoordsDM } from '../utils/coordinateParser';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const STORM_HANDLING_CONFIG_STORAGE = 'storm_handling_config';
+
+/** Planning speeds (knots): motoring speed, and bounds for polar-derived sailing speeds */
+const MOTORING_SPEED_KTS = 6;
+const MIN_PLANNING_SPEED_KTS = 2.5;
+const MAX_PLANNING_SPEED_KTS = 10;
 
 const DEFAULT_STORM_CONFIG: StormHandlingConfig = {
   hasParachuteSeaAnchor: false,
@@ -507,48 +515,51 @@ export async function planRoute(config: RoutePlanningConfig): Promise<Route> {
       );
     }
 
-    // Calculate leg time based on conditions
-    const legSpeed = averageSpeed; // Could be adjusted based on weather
-    const legTime = legDistance > 0 ? legDistance / legSpeed : 0;
+    // Decide how this leg is sailed (direct / tack / gybe), the sail plan, and the boat speed
+    // from the polar. Without forecast data the conservative 6 kt estimate is used.
+    let sailConfig;
+    let useEngine = false;
+    let sailDescription = '';
+    let legSpeed = averageSpeed;
+    let routing: ComfortRouting | undefined;
+    let comfortLevel: Waypoint['comfortLevel'];
+
+    if (nearestWeather) {
+      const courseTWA = normalizeTWA(nearestWeather.windDirection - legBearing);
+
+      if (nearestWeather.windSpeed < windThreshold) {
+        useEngine = true;
+        sailConfig = undefined; // Engine mode
+        legSpeed = MOTORING_SPEED_KTS;
+      } else {
+        // Storm avoidance forces the comfort plan; otherwise the chosen mode applies.
+        // In MIXED mode, uncomfortable conditions reduce speed (comfort sail plan) and/or add
+        // distance (tacking wider / gybing downwind) - see planComfortRouting.
+        const legMode = avoidStorms && nearestWeather.windSpeed > 40 ? SailingMode.COMFORT : sailingMode;
+        routing = planComfortRouting(courseTWA, nearestWeather.windSpeed, nearestWeather.waveHeight, legMode);
+        const rec = recommendSailConfiguration(
+          nearestWeather.windSpeed,
+          routing.sailedTWA,
+          legMode,
+          config.polar,
+          { waveHeight: nearestWeather.waveHeight }
+        );
+        sailConfig = rec.configuration;
+        sailDescription = rec.description;
+        comfortLevel = rec.comfort?.level;
+        legSpeed = Math.min(MAX_PLANNING_SPEED_KTS, Math.max(MIN_PLANNING_SPEED_KTS, rec.expectedSpeed));
+      }
+    }
+
+    // Leg time = distance actually sailed / boat speed
+    const distanceFactor = routing?.distanceFactor ?? 1;
+    const legTime = legDistance > 0 ? (legDistance * distanceFactor) / legSpeed : 0;
     cumulativeTime += legTime;
     cumulativeDistance += legDistance;
 
     // Calculate estimated arrival time based on adjusted departure
     const estimatedArrival = new Date(departureTime);
     estimatedArrival.setTime(estimatedArrival.getTime() + cumulativeTime * 60 * 60 * 1000);
-
-    // Determine sail configuration based on weather
-    let sailConfig;
-    let useEngine = false;
-    let sailDescription = '';
-
-    if (nearestWeather) {
-      // Calculate true wind angle relative to course
-      const windDirection = nearestWeather.windDirection;
-      const trueWindAngle = Math.abs(windDirection - legBearing);
-
-      if (nearestWeather.windSpeed < windThreshold) {
-        useEngine = true;
-        sailConfig = undefined; // Engine mode
-      } else if (avoidStorms && nearestWeather.windSpeed > 40) {
-        // Storm avoidance - would need more complex routing here
-        const rec = recommendSailConfiguration(
-          nearestWeather.windSpeed,
-          trueWindAngle,
-          SailingMode.COMFORT
-        );
-        sailConfig = rec.configuration;
-        sailDescription = rec.description;
-      } else {
-        const rec = recommendSailConfiguration(
-          nearestWeather.windSpeed,
-          trueWindAngle,
-          sailingMode
-        );
-        sailConfig = rec.configuration;
-        sailDescription = rec.description;
-      }
-    }
 
     // Determine sail configuration string with reefing info
     let sailConfigString = 'Engine';
@@ -627,6 +638,10 @@ export async function planRoute(config: RoutePlanningConfig): Promise<Route> {
       legDistance: legDistance,
       cog: legBearing,
       sog: legSpeed,
+      comfortLevel,
+      routingTactic: routing?.tactic,
+      sailedDistanceFactor: Math.round(distanceFactor * 1000) / 1000,
+      routingNote: routing?.note,
       // Storm handling will be evaluated in post-processing
     };
 

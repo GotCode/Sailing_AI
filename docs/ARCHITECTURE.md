@@ -1,0 +1,143 @@
+# Sailing AI — Architecture Specification
+
+## 1. System context
+
+```mermaid
+flowchart LR
+  subgraph Client["Sailing AI app (Expo / React Native)"]
+    UI[Screens: Sailing · Route · Polar · Weather · Profile · Settings]
+    Logic[Sailing logic<br/>sail recs · polars · navigation · GPX]
+    Mon[Weather monitoring agent]
+    Map[Route map<br/>Google Maps / offline chart]
+    Store[(AsyncStorage<br/>offline cache)]
+  end
+
+  subgraph Cloud["Backend API (Node.js / Express)"]
+    Auth[/auth/]
+    Routes[/routes/]
+    Polars[/polars/]
+    Wx[/weather/]
+    Notif[/notifications/]
+    DB[(MongoDB)]
+  end
+
+  Windy[(Windy.com<br/>Point Forecast API)]
+  GMaps[(Google Maps<br/>SDKs / JS API)]
+  Expo[(Expo Push)]
+  Zernio[(Zernio SMS + backup WhatsApp)]
+  MetaWA[(Meta WhatsApp Cloud API)]
+  GPS[(Device GPS)]
+
+  UI --> Logic
+  UI --> Map --> GMaps
+  Mon --> Windy
+  UI --> GPS
+  UI <--> Store
+  Mon -- weather alerts --> Notif
+  UI -- JWT --> Auth & Routes & Polars & Wx
+  Auth & Routes & Polars & Wx & Notif --> DB
+  Notif --> Expo
+  Notif --> Zernio
+  Notif --> MetaWA
+```
+
+## 2. Technology stack
+
+| Layer | Technology | Version | Purpose |
+|---|---|---|---|
+| Mobile / web app | Expo SDK | 54 | Cross-platform build & runtime |
+| | React Native / React | 0.81 / 19.1 | UI |
+| | React Navigation (bottom tabs) | 6 | Tab navigation |
+| | react-native-maps (`PROVIDER_GOOGLE`) | 1.20 | Native Google map |
+| | Google Maps JavaScript API | weekly | Web map |
+| | react-native-svg | 15 | Offline route chart, polar & wind-rose charts |
+| | expo-location | 19 | GPS, geocoding |
+| | react-native-passkey / @simplewebauthn/browser | 3 / 13 | Native and web passkey ceremonies |
+| | expo-document-picker / file-system / sharing | | GPX import/export |
+| | AsyncStorage | 2.2 | Offline cache, settings |
+| | axios, xml2js, open-location-code | | HTTP, GPX parsing, Plus Codes |
+| Backend | Node.js | 22 LTS | Runtime |
+| | Express | 4 | HTTP API |
+| | Mongoose / MongoDB | 8 / 7 | Persistence |
+| | jsonwebtoken, bcryptjs | | JWT auth, password hashing (cost 10, 12-char minimum) |
+| | @simplewebauthn/server | 13 | Passkeys (WebAuthn) registration & sign-in |
+| | express-validator, express-rate-limit | | Input validation, brute-force protection |
+| | expo-server-sdk, Zernio + Meta Cloud API (HTTPS), nodemailer | | Push, SMS, WhatsApp and email delivery |
+| Testing | Jest + ts-jest, supertest, mongodb-memory-server | 29 | Acceptance & unit tests |
+| Delivery | Docker (node:22-alpine, nginx:1.27-alpine), Docker Compose | | Containerised deployment |
+| | EAS Build | | Android APK/AAB, iOS IPA |
+| | systemd / NSSM / Scheduled Task | | Native service installers |
+| | GitHub Actions, Azure App Service | | CI and cloud hosting |
+
+## 3. Front-end modules
+
+| Module | Responsibility |
+|---|---|
+| `App.tsx` | Providers (safe area, auth, navigation); auth gate; tab navigator |
+| `src/config/api.ts` | `API_URL`, `DEMO_MODE` from `EXPO_PUBLIC_*` env |
+| `src/config/maps.ts` | Google Maps keys/flags, default map type |
+| `src/contexts/AuthContext.tsx` | Password and passkey login, register, logout, token persistence, hands token to API clients |
+| `src/services/passkeyApi.ts`, `passkeyClient(.web).ts` | Passkey ceremonies (native via react-native-passkey, web via WebAuthn) and backend calls |
+| `src/components/PasskeyManager.tsx` | Profile section to add / rename / remove passkeys |
+| `src/utils/sailingCalculations.ts` | Apparent wind, sail recommendation, preventer, storm tactics, distance/bearing/ETA, tide vector, **course to steer** |
+| `src/data/lagoon440Polar.ts` | Factory polar (6 sail configs), interpolation, VMG, reefing table |
+| `src/services/navigationService.ts` | Active route, waypoint arrival (0.1 nm), recommendation to next waypoint |
+| `src/services/routePlanningService.ts` | Auto route planning with corridor weather, daylight arrival, storm re-planning |
+| `src/services/weatherMonitoringService.ts` | Periodic Windy checks at position/waypoints/intermediate points; alert rules; delivery via backend |
+| `src/services/simulationService.ts` | Passage simulation |
+| `src/utils/gpxHandler.ts` | GPX parse; GPX / KML / CSV generation |
+| `src/components/RouteMapView.tsx` | Route map container, simulation/tracking controls, Google ⇄ offline chart |
+| `src/components/maps/*` | Google map renderers (native + web) and shared map model |
+
+**Offline-first principle:** sailing logic, polars, route planning maths and the offline chart run entirely on the device. Network services (Windy, Google Maps, backend) enhance the experience and degrade gracefully when unavailable.
+
+## 4. Backend API
+
+Base path `/api`. All routes except `auth/register`, `auth/login`, `health` and `polars/default/lagoon440` require `Authorization: Bearer <JWT>`. Every query is scoped by the authenticated `userId`.
+
+| Method & path | Purpose |
+|---|---|
+| `POST /auth/register`, `POST /auth/login` | Create account / sign in (rate limited) → JWT (30 d) |
+| `GET/PUT /auth/profile` | Profile, notification preferences, monitoring config |
+| `POST /auth/push-token` | Register Expo push token |
+| `POST /auth/passkeys/{register,login}/{options,verify}`, `GET/PATCH/DELETE /auth/passkeys[/:id]` | Passkey (WebAuthn) registration, password-less sign-in, management (see `PASSKEYS.md`) |
+| `GET /.well-known/apple-app-site-association`, `/.well-known/assetlinks.json` | Passkey domain association for the native apps |
+| `GET/POST /routes`, `GET/PUT/DELETE /routes/:id`, `POST /routes/:id/activate` | Route sync; one active route per user |
+| `GET/POST /polars`, `GET/PUT/DELETE /polars/:id`, `POST /polars/:id/clone`, `GET /polars/search/:model`, `GET /polars/default/lagoon440` | Polar storage, public library |
+| `GET/POST/DELETE /weather/history`, `GET /weather/accuracy` | Forecast vs actual history |
+| `POST /notifications/push`, `/sms`, `/weather-alert` | Alert delivery (SMS only for critical alerts) |
+| `GET /health` | Liveness + DB status |
+
+**Data model (MongoDB):** `User` (email unique, bcrypt hash, preferences, push tokens, random WebAuthn handle) · `Passkey` (userId, credential id, public key, counter, transports) · `WebAuthnChallenge` (single-use, TTL 5 min) · `Route` (userId, waypoints[], active, completed) · `PolarDiagram` (owner optional, polarData[], isPublic, isDefault) · `WeatherHistory` (userId, routeId, forecast, actualConditions). Indexed on `userId` + time.
+
+**Error contract:** validation → 400 `{errors|error}`; missing/foreign/malformed id → 404; auth → 401; unexpected → 500 `{error}` with details only in server logs.
+
+## 5. Security
+
+* Secrets only in environment (`.env` excluded from git and Docker contexts); installers generate a random `JWT_SECRET` and restrict file permissions.
+* Passkeys (WebAuthn, user verification required, phishing-resistant) and a 12-character password minimum; see `PASSKEYS.md`.
+* API fails fast without `JWT_SECRET`; `x-powered-by` disabled; configurable CORS allow-list; rate limiting on auth; `trust proxy` only when explicitly configured.
+* Regex inputs escaped; payloads validated; per-user data isolation verified by acceptance tests.
+* Containers run as non-root (`node` user) with health checks; systemd unit hardened (`ProtectSystem=strict`, `NoNewPrivileges`, …).
+* Google Maps keys restricted per platform; native keys never reach the JS bundle.
+* See `FEATURE_GAP_REVIEW.md` §5 for open recommendations (secure token storage, password policy, token lifetime).
+
+## 6. Deployment topologies
+
+```mermaid
+flowchart LR
+  subgraph Compose["Docker Compose (deploy/)"]
+    nginx[web: nginx<br/>static app + /api proxy] --> api[api: node:22-alpine]
+    seed[seed job] --> mongo
+    api --> mongo[(mongo:7<br/>volume mongo-data)]
+  end
+  Browser --> nginx
+  Phone[Android / iOS app<br/>EAS build] --> TLS[TLS proxy] --> api
+```
+
+Alternatives: native service via `installers/backend` (Linux systemd / Windows NSSM or Scheduled Task), or Azure App Service via GitHub Actions. Details in `INSTALLATION.md`.
+
+## 7. Quality
+
+* Acceptance tests: `docs/ACCEPTANCE_TESTS.md` (front-end logic suites + backend HTTP suites with an isolated database).
+* CI (`deploy/github/ci.yml` and the reviewed `deploy/github/azure-deploy.yml` → copy into `.github/workflows/`): front-end tests, backend build + tests against a MongoDB service container, Docker image builds.

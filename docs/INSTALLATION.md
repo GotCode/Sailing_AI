@@ -1,0 +1,133 @@
+# Installation & Deployment
+
+Pick one backend option and one front-end option.
+
+> **First time after this change:** refresh the lockfiles so `npm ci` works (new dependencies: `jest`, `ts-jest`, `expo-constants`, `react-native-passkey`, `@simplewebauthn/browser`, `@simplewebauthn/server`, `expo-notifications`, `expo-device`, `nodemailer`, `mongodb-memory-server`):
+> ```bash
+> npm install --legacy-peer-deps && npx expo install --fix
+> cd backend && npm install
+> ```
+> Commit the updated `package-lock.json` files.
+
+## Backend
+
+### Multi-user server in one command (recommended)
+
+`deploy/server.ps1` (Windows) and `deploy/server.sh` (Linux/macOS) start MongoDB, the API and the web app in Docker. On first run they create `deploy/.env` with a random `JWT_SECRET`, wait until the server is healthy, and print the addresses to share with users.
+
+```powershell
+.\deploy\server.ps1                               # LAN mode: http://<this-PC-IP>:8080
+.\deploy\server.ps1 -OpenFirewall                 # also allow port 8080 on private networks (run as Administrator)
+.\deploy\server.ps1 -Domain sailing.example.com   # HTTPS mode: public https://sailing.example.com
+.\deploy\server.ps1 status | logs | update | restart | stop
+```
+
+```bash
+./deploy/server.sh start [--domain sailing.example.com] [--port 8080]
+./deploy/server.sh status | logs | update | restart | stop
+```
+
+| Mode | Who can use it | Sign-in | Requirements |
+|---|---|---|---|
+| **LAN** (default) | Devices on the same network | Email + password for everyone; passkeys only on the server PC (browsers require HTTPS or localhost) | Docker Desktop; port 8080 allowed in the firewall |
+| **HTTPS** (`-Domain`) | Anyone on the internet | Email + password **and passkeys** for everyone | A domain whose DNS points at this machine, and ports 80/443 forwarded to it. Caddy gets a free Let's Encrypt certificate automatically |
+
+Phone apps: build with `EXPO_PUBLIC_API_URL` set to the "Phone app API URL" the script prints, and in HTTPS mode `EXPO_PUBLIC_PASSKEY_RP_ID=<domain>`. Data lives in the `mongo-data` Docker volume, and `stop` keeps it.
+
+### Option A — Docker Compose by hand (API + MongoDB + web)
+
+Requires Docker Desktop / Docker Engine.
+
+```bash
+cd deploy
+cp .env.example .env          # set JWT_SECRET (required) and your Google web key
+docker compose up -d --build
+```
+
+* Web app: <http://localhost:8080> (nginx serves the app and proxies `/api` to the API)
+* API: <http://127.0.0.1:3000/api/health>
+* The `seed` job loads the factory Lagoon 440 polar once.
+* Data is kept in the `mongo-data` volume. Upgrade with `git pull && docker compose up -d --build`.
+
+For a public server, put a TLS reverse proxy (Caddy, Traefik, Azure Front Door…) in front of port 8080.
+
+### Option B — Native service on Linux (systemd)
+
+Requires Node.js 20+ and a reachable MongoDB.
+
+```bash
+sudo ./installers/backend/install.sh --mongo-uri mongodb://localhost:27017/lagoon440 --port 3000
+# remove:  sudo ./installers/backend/uninstall.sh [--purge]
+```
+
+Creates a `sailingai` system user, installs to `/opt/sailing-ai`, generates `/opt/sailing-ai/.env` with a random `JWT_SECRET` (mode 640), registers a hardened `sailing-ai-api` systemd unit, seeds the default polar and checks `/api/health`. Re-running upgrades in place and keeps `.env`.
+
+### Option C — Native service on Windows
+
+Requires Node.js 20+ (`winget install OpenJS.NodeJS.LTS`), MongoDB, and an **elevated** PowerShell. Installing NSSM (`winget install nssm`) gives a true Windows service; otherwise a startup Scheduled Task running as SYSTEM is used.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\installers\backend\install.ps1 -Port 3000 -MongoUri "mongodb://localhost:27017/lagoon440"
+# remove:  .\installers\backend\uninstall.ps1 [-Purge]
+```
+
+Installs to `C:\Program Files\SailingAI`; the generated `.env` is ACL-restricted to Administrators and SYSTEM.
+
+### Option D — Azure App Service
+
+Unchanged: `.github/workflows/azure-deploy.yml` (now Node 22 with a test gate) or `npm --prefix backend run deploy`. Set `JWT_SECRET`, `MONGODB_URI`, `TRUST_PROXY=1` and `CORS_ORIGINS` as App Settings, then run `npm --prefix backend run seed` once against the production database.
+
+## Front-end
+
+All builds read `EXPO_PUBLIC_*` settings — see `.env.example`. Builds default to `EXPO_PUBLIC_DEMO_MODE=false` (real accounts); local `npm start` keeps demo mode on unless you set it.
+
+### Web
+
+```bash
+./installers/frontend/build-web.sh            # -> dist-web/ (any static host, SPA fallback to index.html)
+./installers/frontend/build-web.sh --docker   # -> nginx image sailing-ai-web
+```
+
+Windows: `.\installers\frontend\build-web.ps1 [-Docker]`.
+
+### Android / iOS (EAS Build)
+
+```bash
+npm install -g eas-cli && eas login && eas init
+eas env:create --environment preview --name EXPO_PUBLIC_API_URL --value https://api.example.com/api --visibility plaintext
+eas env:create --environment preview --name GOOGLE_MAPS_ANDROID_API_KEY --value <key> --visibility secret
+eas env:create --environment preview --name EXPO_PUBLIC_PASSKEY_RP_ID --value sailing.example.com --visibility plaintext
+
+./installers/frontend/build-mobile.sh android-apk   # installable APK for testers (QR / download link)
+./installers/frontend/build-mobile.sh android       # Play Store bundle (.aab)
+./installers/frontend/build-mobile.sh ios           # App Store / TestFlight (.ipa, needs Apple Developer account)
+```
+
+Windows: `.\installers\frontend\build-mobile.ps1 -Target android-apk`.
+
+| Profile | Output | Demo mode |
+|---|---|---|
+| `development` | dev client, internal | on |
+| `preview` | Android `.apk`, internal distribution | off |
+| `production` | `.aab` / `.ipa`, store submission, auto-incremented build number | off |
+
+## Configuration reference
+
+| Variable | Component | Required | Notes |
+|---|---|---|---|
+| `JWT_SECRET` | API | ✅ | ≥ 32 random bytes; API refuses to start without it |
+| `MONGODB_URI` | API | ✅ | |
+| `PORT` | API | | default 3000 |
+| `CORS_ORIGINS` | API | | comma-separated; blank = allow all |
+| `TRUST_PROXY` | API | | set `1` behind a reverse proxy |
+| `AUTH_RATE_LIMIT_MAX` / `REGISTER_RATE_LIMIT_MAX` | API | | defaults 5 / 15 min and 3 / hour per IP |
+| `ZERNIO_*` | API | | SMS alerts, and the backup WhatsApp channel (see `backend/.env.example`) |
+| `META_WHATSAPP_*` | API | | WhatsApp alerts through the Meta Cloud API (primary WhatsApp channel) |
+| `WEBAUTHN_RP_ID` / `WEBAUTHN_ORIGINS` / `WEBAUTHN_RP_NAME` | API | for passkeys | see `PASSKEYS.md` |
+| `ANDROID_CERT_SHA256` / `APPLE_TEAM_ID` | API | for native passkeys | served as `/.well-known` association files |
+| `EXPO_PUBLIC_PASSKEY_RP_ID` | app | for native passkeys | equals `WEBAUTHN_RP_ID` |
+| `SMTP_URL` or `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_SECURE`, `MAIL_FROM` | API | for email alerts | high and critical weather alerts by email |
+| EAS project id (`eas init`, or `EAS_PROJECT_ID`) | app | for push alerts | needed to get device push tokens; push also needs APNs/FCM credentials (`eas credentials`) and a development or production build |
+| `EXPO_PUBLIC_API_URL` | app | ✅ (non-demo) | include `/api` |
+| `EXPO_PUBLIC_DEMO_MODE` | app | | `false` for real accounts |
+| Google Maps keys | app | | see `GOOGLE_MAPS_SETUP.md` |

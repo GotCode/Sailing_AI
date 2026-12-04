@@ -56,3 +56,9 @@ coverage/
 
 # Local run logs/screenshots (run-sailing-ai skill)
 .run-logs/
+
+# Backend seed script build output
+backend/dist-seed/
+
+# Local backups of temporary export files
+_backup_*/

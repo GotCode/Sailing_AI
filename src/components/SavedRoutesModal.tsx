@@ -11,6 +11,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Route } from '../types/sailing';
 import { formatCoordsDM } from '../utils/coordinateParser';
+import { deleteRoute as deleteStoredRoute, onRoutesChanged, requestSync } from '../services/routeStore';
 
 interface SavedRoutesModalProps {
   visible: boolean;
@@ -51,8 +52,12 @@ const SavedRoutesModal: React.FC<SavedRoutesModalProps> = ({
   useEffect(() => {
     if (visible) {
       loadSavedRoutes();
+      // Pick up routes saved on other devices
+      requestSync().then(loadSavedRoutes).catch(() => undefined);
     }
   }, [visible, loadSavedRoutes]);
+
+  useEffect(() => onRoutesChanged(loadSavedRoutes), [loadSavedRoutes]);
 
   const deleteRoute = (index: number) => {
     const routeName = savedRoutes[index].name;
@@ -66,9 +71,8 @@ const SavedRoutesModal: React.FC<SavedRoutesModalProps> = ({
           style: 'destructive',
           onPress: async () => {
             try {
-              const updated = savedRoutes.filter((_, i) => i !== index);
-              await AsyncStorage.setItem(storageKey, JSON.stringify(updated));
-              setSavedRoutes(updated);
+              await deleteStoredRoute(userId || 'guest', savedRoutes[index].id);
+              setSavedRoutes(savedRoutes.filter((_, i) => i !== index));
             } catch (err) {
               Alert.alert('Error', 'Failed to delete route.');
             }

@@ -1,0 +1,20 @@
+# Keep build contexts small and free of secrets
+**/node_modules
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.github
+.expo
+.expo-shared
+dist
+dist-web
+backend/dist
+backend/dist-seed
+backend/coverage
+Images
+installers
+*.log
+*.apk
+*.aab
+*.ipa

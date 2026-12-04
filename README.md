@@ -112,7 +112,7 @@ cd Sailing_AI
 ```bash
 npm run ci
 ```
-This runs `npm run setup` (installs frontend and backend dependencies), `npm run build:backend` and `npm run test:backend`. The backend tests do not need a running MongoDB.
+This runs `npm run setup` (installs frontend and backend dependencies), `npm run test:gpx`, the front-end tests (`npm test`), `npm run build:backend` and `npm run test:backend`. The backend tests do not need a running MongoDB (the acceptance tests download an in-memory MongoDB on first run, or use `MONGODB_URI_TEST`). Acceptance tests for the key features are described in [docs/ACCEPTANCE_TESTS.md](docs/ACCEPTANCE_TESTS.md).
 
    To run the steps individually instead:
 ```bash
@@ -356,10 +356,19 @@ export function getWindyService(apiKey?: string): WindyService {
 - Check `backend/.env` exists and `MONGODB_URI` points to a running MongoDB
 - Confirm the health check responds: `curl http://localhost:3000/api/health`
 
+## Documentation
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — system diagram, components, dependent services and technology
+- [docs/INSTALLATION.md](docs/INSTALLATION.md) — server deployment (Docker Compose / HTTPS), installers, front-end builds
+- [docs/GOOGLE_MAPS_SETUP.md](docs/GOOGLE_MAPS_SETUP.md) — Google Maps keys (default map)
+- [docs/PASSKEYS.md](docs/PASSKEYS.md) — passkey sign-in setup
+- [docs/ACCEPTANCE_TESTS.md](docs/ACCEPTANCE_TESTS.md) — acceptance test catalogue
+- [docs/FEATURE_GAP_REVIEW.md](docs/FEATURE_GAP_REVIEW.md) — README feature review and gap status
+- [DEPLOYMENT.md](DEPLOYMENT.md) — full deployment guide (backend, Web, iOS, Android)
+
 ## Future Enhancements
 
 Potential features for future versions:
-- Map view with route visualization
 - Weather routing optimization
 - Anchor alarm
 - Logbook functionality

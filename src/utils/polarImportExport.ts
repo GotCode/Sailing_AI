@@ -1,7 +1,7 @@
 // Polar diagram import/export utilities
 
 import { PolarDiagram } from '../types/polar';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy'; // SDK 54+: the classic API lives in /legacy
 
 /**
  * Export polar diagram to JSON format
