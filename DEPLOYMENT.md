@@ -175,14 +175,14 @@ in Azure from App Settings). A template is in `backend/.env.example`.
 | `TRUST_PROXY` | **Yes on Azure** (`1`) | Express `trust proxy` hop count, so login/register rate limits apply per client IP rather than to the App Service front end. Unset (`false`) locally. `true` is refused because it lets clients spoof their IP. Add 1 per extra proxy (Front Door, Application Gateway). |
 | `MONGODB_URI` | Yes | MongoDB / Cosmos DB connection string (default `mongodb://localhost:27017/lagoon440`). Include the database name (`/lagoon440`) after the host/port. |
 | `JWT_SECRET` | **Yes** | Secret used to sign login tokens. Use a long random value; never the example value. The backend refuses to start without it (and, with `NODE_ENV=production`, with the `.env.example` value) and logs `Cannot start server: configuration problem(s)`. |
-| `ZERNIO_API_KEY` | Only for SMS/WhatsApp | Zernio API key (dashboard → API Keys, starts with `sk_`). A secret: App Settings / Key Vault only, never in the app or the repository. |
-| `ZERNIO_SMS_FROM` | Only for SMS | One of your Zernio SMS-enabled numbers, E.164 (e.g. `+15551234567`). |
-| `ZERNIO_WHATSAPP_ACCOUNT_ID` | Only for WhatsApp | Zernio account ID of your connected WhatsApp number. |
+| `ZERNIO_API_KEY` | Only for SMS/WhatsApp through Zernio | Zernio **API key** (create it in the Zernio dashboard; starts with `sk_`). A secret: App Settings / Key Vault only, never in the app or the repository. |
+| `ZERNIO_SMS_FROM` | Only for SMS | One of your Zernio **SMS-enabled numbers**, E.164 (e.g. `+15551234567`). US numbers need an approved carrier registration (10DLC or toll-free). |
+| `ZERNIO_WHATSAPP_ACCOUNT_ID` | Only for WhatsApp through Zernio | Zernio **account ID** (`accountId`) of your connected WhatsApp account: its `_id` in `GET /v1/accounts`. |
 | `ZERNIO_WHATSAPP_TEMPLATE` | No (default `weather_alert`) | Name of the approved WhatsApp message template used for alerts. |
 | `ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE` | No (default `en_US`) | Language code the template was approved in. |
 | `ZERNIO_API_URL` | No (default `https://zernio.com/api`) | Zernio API base URL; must be `https://`. |
-| `META_WHATSAPP_PHONE_NUMBER_ID` | Only for WhatsApp through Meta | Phone Number ID of your WhatsApp Business number (Meta App → WhatsApp → API Setup; digits only). With the token, makes Meta the **primary** WhatsApp channel. |
-| `META_WHATSAPP_ACCESS_TOKEN` | Only for WhatsApp through Meta | Permanent System User token with the `whatsapp_business_messaging` permission. A secret: App Settings / Key Vault only. |
+| `META_WHATSAPP_PHONE_NUMBER_ID` | Only for WhatsApp through Meta | **Phone Number ID** of your WhatsApp Business number (your Meta app → WhatsApp → API Setup; digits only, not the phone number). With the token, makes Meta the **primary** WhatsApp channel. |
+| `META_WHATSAPP_ACCESS_TOKEN` | Only for WhatsApp through Meta | **Permanent access token** of a **System User** (Business Settings → System Users) with `whatsapp_business_management` and `whatsapp_business_messaging`. Not the 24-hour temporary token. A secret: App Settings / Key Vault only. |
 | `META_WHATSAPP_TEMPLATE` | No (default `weather_alert`) | Approved template sent through Meta (same two-variable template as Zernio). |
 | `META_WHATSAPP_TEMPLATE_LANGUAGE` | No (default `en_US`) | Language code the template was approved in. |
 
@@ -324,9 +324,11 @@ az cosmosdb keys list \
 
 ### Step 4: Set up SMS and WhatsApp alerts (Optional)
 
-Critical weather alerts can be sent by SMS and/or WhatsApp through Zernio (zernio.com); each user
-picks the channels in the app. You need a Zernio API key, plus a Zernio SMS number for SMS and/or a
-connected WhatsApp number with an approved message template for WhatsApp. See [Part 5: SMS and WhatsApp alerts (Zernio)](#part-5-sms-and-whatsapp-alerts-zernio).
+Critical weather alerts can be sent by SMS (Zernio) and/or WhatsApp (Meta's WhatsApp Cloud API,
+with Zernio as the secondary channel); each user picks the channels in the app. You need a Zernio
+**API key** and an **SMS-enabled number** for SMS; for WhatsApp, an approved **message template**
+plus a Meta **Phone Number ID** and **permanent access token** and/or a Zernio-connected
+WhatsApp account. The [configuration reference](#configuration-reference) lists every setting. See [Part 5: SMS and WhatsApp alerts (Zernio)](#part-5-sms-and-whatsapp-alerts-zernio).
 
 ### Step 5: Deploy the backend to Azure
 
@@ -817,39 +819,88 @@ Notifications.setNotificationHandler({
 
 ## Part 5: SMS and WhatsApp alerts (Zernio)
 
-Since 2.4.0, critical weather alerts can go out by **SMS**, **WhatsApp**, or both, through
-**Zernio** (zernio.com), one API for both channels (until 2.4.0, SMS went through Twilio). Each user
+Since 2.4.0, critical weather alerts can go out by **SMS**, **WhatsApp**, or both. Each user
 chooses the channels in Weather Monitor. Push notifications are unchanged.
 
-**Why a message template (WhatsApp only):** WhatsApp only lets a business message someone who
-hasn't written to it in the last 24 hours with a **pre-approved message template**. Weather alerts
-are sent unprompted, so every WhatsApp message the backend sends (alerts and the test message)
-uses one template. SMS has no template; the backend sends plain text (at most 612 characters).
+| Channel | Sent through | Since |
+|---------|--------------|-------|
+| SMS | Zernio (`POST /v1/sms/messages`) | 2.4.0 (replaced Twilio) |
+| WhatsApp, primary | Meta's WhatsApp Cloud API (`POST /{Phone-Number-ID}/messages`) | 2.5.0 |
+| WhatsApp, secondary | Zernio (`POST /v1/inbox/conversations`) | 2.4.0 |
 
-### Configure Zernio
+**Why a message template (WhatsApp only):** outside the **24-hour customer service window**
+(the 24 hours after the user last wrote to your WhatsApp number), WhatsApp delivers a
+business-initiated message only as an approved **message template**. Weather alerts are sent
+unprompted, so every WhatsApp message the backend sends (alerts and the test message) is a
+template. SMS has no template; the backend sends plain text (at most 612 characters; Zernio
+accepts up to 10 SMS segments).
 
-1. **API key.** In the Zernio dashboard, create an API key (starts with `sk_`). Put it in
-   `ZERNIO_API_KEY` in `backend/.env` (local) or the Azure App Settings. Treat it as a secret:
-   never put it in the app, the repository or a chat; if it was ever shared, revoke it in Zernio
-   and create a new one.
-2. **SMS (optional).** Get an SMS-enabled number in Zernio and put it, in E.164 format, in
-   `ZERNIO_SMS_FROM`. US numbers need an approved carrier registration (10DLC / toll-free
-   verification) before they can send; until then Zernio refuses the message (`403`).
-3. **WhatsApp (optional).** Connect a WhatsApp Business number in Zernio and put its Zernio
-   **account ID** in `ZERNIO_WHATSAPP_ACCOUNT_ID`. Then create a message template:
-   - Name: `weather_alert` (or set `ZERNIO_WHATSAPP_TEMPLATE`)
-   - Category: **Utility** (an alert the user asked for)
-   - Language: English (US) `en_US` (or set `ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE`)
-   - Body with exactly **two variables**, for example:
+> **Terms below are the providers' own.** Zernio terms and field names are from Zernio's
+> official SDK and API reference ([zernio-dev/zernio-node](https://github.com/zernio-dev/zernio-node),
+> generated from Zernio's OpenAPI spec). Meta terms are those Zernio's reference and the
+> [wacrm](https://github.com/ArnasDon/wacrm) project use for Meta's screens and settings. Meta's
+> own guide: [WhatsApp Cloud API](https://developers.facebook.com/docs/whatsapp/cloud-api).
+
+### Configuration reference
+
+| Setting | Provider term | Where to get it | Needed for |
+|---------|---------------|-----------------|------------|
+| `ZERNIO_API_KEY` | **API key** (starts with `sk_`; sent as `Authorization: Bearer <key>`) | Zernio dashboard ([zernio.com/dashboard](https://zernio.com/dashboard)) | Zernio SMS and Zernio WhatsApp |
+| `ZERNIO_API_URL` | API base URL, default `https://zernio.com/api` | Leave unset unless Zernio tells you otherwise | – |
+| `ZERNIO_SMS_FROM` | `from`: "one of your **SMS-enabled numbers** (E.164)" | A phone number in your Zernio account with SMS enabled | SMS |
+| `ZERNIO_WHATSAPP_ACCOUNT_ID` | `accountId`: "the **account ID** to send from" | The `_id` of your connected WhatsApp account (`platform: "whatsapp"`) in `GET https://zernio.com/api/v1/accounts` | Zernio WhatsApp |
+| `ZERNIO_WHATSAPP_TEMPLATE` | `templateName`: "name of the **approved template**" | Your template's name (default `weather_alert`) | Zernio WhatsApp |
+| `ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE` | `templateLanguage`: "template **language code** (e.g. `en_US`)" | The language the template was approved in | Zernio WhatsApp |
+| `META_WHATSAPP_PHONE_NUMBER_ID` | **Phone Number ID** (digits only; not the phone number itself) | your Meta app → **WhatsApp → API Setup**, or WhatsApp Manager → **Account Tools → Phone Numbers** (click the number) | Meta WhatsApp |
+| `META_WHATSAPP_ACCESS_TOKEN` | **Permanent access token** of a **System User** | Meta Business Suite → **Business Settings → System Users** → generate token | Meta WhatsApp |
+| `META_WHATSAPP_TEMPLATE` | Template **name** | Your template's name (default `weather_alert`) | Meta WhatsApp |
+| `META_WHATSAPP_TEMPLATE_LANGUAGE` | Template **language** code | The language the template was approved in (default `en_US`) | Meta WhatsApp |
+
+`ZERNIO_API_KEY` and `META_WHATSAPP_ACCESS_TOKEN` are **secrets**: put them only in
+`backend/.env` (local) or the Azure App Settings / Key Vault, never in the app, the repository or
+a chat. If one was ever shared, revoke it and create a new one.
+
+### Configure Zernio (SMS, and WhatsApp as secondary channel)
+
+1. **API key.** Create an account at [zernio.com](https://zernio.com), create an **API key** in
+   the [dashboard](https://zernio.com/dashboard) (it starts with `sk_`) and put it in
+   `ZERNIO_API_KEY`.
+2. **SMS (optional).** Put one of your **SMS-enabled numbers**, in E.164 format (e.g.
+   `+15551234567`), in `ZERNIO_SMS_FROM`. **US numbers must have an approved carrier
+   registration** before messages deliver: **10DLC** (needs a `brand` and a `campaign`) or
+   **toll-free** (`tollFree`). Registration is done in Zernio (`/v1/sms/registrations`) and
+   approval is asynchronous. A recipient who replied **STOP** is opted out; Zernio refuses sends to
+   that number with `409`.
+3. **WhatsApp (optional, secondary).** Connect your **WhatsApp Business Account (WABA)** to
+   Zernio, either with Meta's **Embedded Signup** (Zernio's hosted connect flow) or by providing
+   the **WABA ID**, the **Phone Number ID** and a **permanent access token** (the same Meta
+   credentials as in [WhatsApp through Meta](#whatsapp-through-meta-primary-channel), steps 1–2).
+   Then put the connected account's `_id` from `GET /v1/accounts` in `ZERNIO_WHATSAPP_ACCOUNT_ID`.
+
+   > Zernio's reference warns: connecting a WABA by credentials **redirects that WABA's webhook
+   > delivery to Zernio**; events stop reaching any callback URL you set up before, and you must
+   > not unsubscribe your app from the WABA afterwards. This backend doesn't use WhatsApp webhooks,
+   > so sending through Meta keeps working.
+4. **Message template** (shared by Zernio and Meta). Create it on the WhatsApp Business Account
+   (Zernio: `POST /v1/whatsapp/templates`; Meta: WhatsApp Manager → message templates):
+   - **Name:** `weather_alert` (or set `ZERNIO_WHATSAPP_TEMPLATE` / `META_WHATSAPP_TEMPLATE`)
+   - **Category:** `UTILITY` (the categories are `AUTHENTICATION`, `MARKETING` and `UTILITY`; an
+     alert the user asked for is utility)
+   - **Language:** `en_US` (or set the `..._TEMPLATE_LANGUAGE` settings)
+   - **Body** with exactly **two positional variables**, `{{1}}` and `{{2}}`, for example:
      `⚠️ Lagoon 440 weather alert ({{1}}): {{2}}`
      with sample values `CRITICAL storm` and `Storm with gusts of 50 kn ahead. Reef and head for shelter.`
+   - **No variables in a header or URL button.** Zernio fills a template's variables in order
+     (header, then body, then URL buttons) and rejects a send with too few values (`400`,
+     `INVALID_TEMPLATE_PARAMS`); the backend sends exactly two.
 
-   Wait until the template is **Approved**. The backend fills `{{1}}` with the alert level and
-   type and `{{2}}` with the message and recommendation. WhatsApp rejects variables with line
-   breaks, tabs or more than 4 spaces in a row, so the backend replaces those with single spaces.
-4. **Restart the backend.** A startup log line `SMS disabled: ...`, `WhatsApp disabled: ...` or
+   A custom template is **submitted to Meta for review**, which Zernio says can take up to 24
+   hours. Wait until it is **approved**. The backend fills `{{1}}` with the alert level and type
+   and `{{2}}` with the message and recommendation, each on one line (line breaks and runs of
+   spaces become single spaces, as WhatsApp template variables require).
+5. **Restart the backend.** A startup log line `SMS disabled: ...`, `WhatsApp disabled: ...` or
    `SMS and WhatsApp disabled: ...` means a setting is wrong; it names the setting.
-5. **In the app.** Weather Monitor → Notifications: turn on **SMS (critical alerts)** and/or
+6. **In the app.** Weather Monitor → Notifications: turn on **SMS (critical alerts)** and/or
    **WhatsApp (critical alerts)**, enter the number with `+` and country code, **Save**, then
    **Test SMS** / **Test WhatsApp**. Errors (for example an unregistered SMS number or an
    unapproved template) are shown under the buttons. Turning a channel on and saving is the
@@ -872,26 +923,28 @@ may, rarely, arrive twice (once from each); for critical alerts a duplicate is p
 missed alert. Replies and alert results say which service sent it (`"provider": "meta"` or
 `"zernio"`), and the app shows it after **Test WhatsApp** ("sent ... via Meta").
 
-1. In [Meta for Developers](https://developers.facebook.com/), create an app (type *Business*) and
-   add the **WhatsApp** product. Under WhatsApp → API Setup, add your business number and copy its
-   **Phone Number ID** into `META_WHATSAPP_PHONE_NUMBER_ID`.
-2. In Meta Business Settings → System Users, create a system user with access to the app and the
-   WhatsApp Business Account, and **generate a permanent token** with the
-   `whatsapp_business_messaging` permission. Put it in `META_WHATSAPP_ACCESS_TOKEN` (App Settings /
-   Key Vault only; it is never logged or sent to the app).
-3. Create the same `weather_alert` template as for Zernio (Utility, two body variables) in
-   WhatsApp Manager for this WhatsApp Business Account, and wait until it is **Approved**. Use
+1. **Phone Number ID.** In [Meta for Developers](https://developers.facebook.com/), create an app
+   and add the **WhatsApp** product. Under **WhatsApp → API Setup**, copy the **Phone Number ID**
+   (digits only) into `META_WHATSAPP_PHONE_NUMBER_ID`. The same page shows the **WhatsApp
+   Business Account ID** (WABA ID), which Zernio's credential connect needs.
+2. **Permanent access token.** In Meta Business Suite ([business.facebook.com](https://business.facebook.com)),
+   **Business Settings → System Users**: create a **System User**, assign it the
+   `whatsapp_business_management` and `whatsapp_business_messaging` permissions, and **generate a
+   permanent access token**. Put it in `META_WHATSAPP_ACCESS_TOKEN`; the backend never logs it or
+   sends it to the app. Don't use the **temporary access token** shown on the API Setup page: it
+   expires after 24 hours.
+3. **Template.** Use the `weather_alert` template from step 4 of
+   [Configure Zernio](#configure-zernio-sms-and-whatsapp-as-secondary-channel); it must be
+   approved on the WhatsApp Business Account that owns the Phone Number ID. Set
    `META_WHATSAPP_TEMPLATE` / `META_WHATSAPP_TEMPLATE_LANGUAGE` if yours differs.
-4. While the Meta app is in development mode, Meta delivers only to the test recipients listed
-   under API Setup; add your own number there to test.
-5. Restart the backend; `Meta WhatsApp disabled: ...` in the log names a wrong setting.
+4. **Restart the backend;** `Meta WhatsApp disabled: ...` in the log names a wrong setting.
    Then use **Test WhatsApp** in Weather Monitor.
 
 Meta errors include Meta's error code and `fbtrace_id`, which Meta support asks for.
 
-**Cost:** Zernio charges per message, by channel and the recipient's country; see Zernio's
-pricing page. Meta charges per template message, by category and the recipient's country. The
-backend caps SMS and WhatsApp together at 5 messages per user per hour.
+**Cost:** Zernio bills SMS and WhatsApp it sends, and Meta bills WhatsApp template messages sent
+through the Cloud API; see each provider's pricing page for current rates. The backend caps SMS
+and WhatsApp together at 5 messages per user per hour.
 
 ### Send a test message
 
@@ -1166,8 +1219,8 @@ save the publish profile as the secret), and re-run the workflow.
 - Startup log says `SMS disabled: ...`, `WhatsApp disabled: ...` or `SMS and WhatsApp disabled: ...`:
   fix the setting it names (Part 5).
 - Use **Test SMS** / **Test WhatsApp** in Weather Monitor; they show Zernio's error. Common ones:
-  an invalid or revoked `ZERNIO_API_KEY`; a US SMS number without approved carrier registration
-  (`403`); a recipient who opted out by replying STOP (`409`); a WhatsApp template that isn't
+  an invalid or revoked `ZERNIO_API_KEY`; a US SMS number without an approved carrier
+  registration (10DLC or toll-free); a recipient who opted out by replying STOP (`409`); a WhatsApp template that isn't
   approved yet, or whose name/language doesn't match `ZERNIO_WHATSAPP_TEMPLATE` /
   `ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE`.
 - The number must include `+` and the country code (E.164, e.g. `+15551234567`).
@@ -1200,6 +1253,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 2.5.0 | 2026-12-04 | Docs: Part 5 now has a **configuration reference** for every Zernio and Meta WhatsApp setting, using the providers' own terms (Zernio: API key, SMS-enabled number, carrier registration 10DLC / toll-free, account ID, approved template, `UTILITY` category; Meta: Phone Number ID, WhatsApp Business Account ID, System User permanent access token, `whatsapp_business_management` / `whatsapp_business_messaging`). Added how to connect WhatsApp to Zernio (Embedded Signup or credentials, and the webhook-redirect warning), the template's variable rules, and the STOP opt-out (`409`). Removed statements no source backs (a `403` for unregistered US numbers, an "API Keys" menu name, Meta test-recipient and pricing details). |
 | 2.5.0 | 2026-12-04 | **WhatsApp through Meta's WhatsApp Cloud API as the primary channel, Zernio kept as the secondary one** (approach from the open-source [wacrm](https://github.com/ArnasDon/wacrm) project, MIT). New optional settings `META_WHATSAPP_PHONE_NUMBER_ID`, `META_WHATSAPP_ACCESS_TOKEN` (secret), `META_WHATSAPP_TEMPLATE`, `META_WHATSAPP_TEMPLATE_LANGUAGE`; same `weather_alert` template as Zernio. With both configured, WhatsApp goes to Meta and falls back to Zernio if Meta fails; a fallback counts as one message in the 5 / hour budget. SMS still goes through Zernio only. Replies and alert results include `provider` (`meta` / `zernio`); Weather Monitor shows it after **Test WhatsApp**. Unusable `META_WHATSAPP_*` settings log `Meta WhatsApp disabled: ...` and leave Zernio in use. No new dependencies. |
 | 2.4.0 | 2026-12-04 | **Zernio replaces Twilio** for SMS alerts and adds **WhatsApp**: critical weather alerts go by SMS and/or WhatsApp (approved message template) through Zernio, as each user chooses (`ZERNIO_*` settings, see Part 5; `twilio` package and `TWILIO_*` settings removed). `POST /api/notifications/sms` and new `POST /api/notifications/whatsapp` send a test message; the per-user budget (5 / hour) is shared by SMS and WhatsApp; new `notificationPreferences.whatsapp`. Weather Monitor: SMS and WhatsApp switches, number, **Save**, **Test SMS** / **Test WhatsApp**, with results shown on screen; the number and switches are now saved on the profile (before, the SMS number and switch never left the app, so no SMS was ever sent). Profile updates check the number (E.164) and update only the notification channels sent. Missing, placeholder or invalid `ZERNIO_*` settings turn the channel off with a `... disabled: ...` log line instead of failing; this also fixes the startup crash (`accountSid must start with AC`) with the Twilio placeholders from `.env.example` (released on the branch as 2.3.1). App type-check no longer includes the backend (`tsconfig.json` excludes `backend/`), and app code uses `globalThis` and portable timer types instead of Node-only ones. `npm run web` on Windows no longer prints Node 24's `DEP0190` deprecation warning. |
 | 2.3.0 | 2026-12-04 | **Expo SDK 58** (React Native 0.88, React 19.3, TypeScript 6; app `engines: >=22.13.0`). Native splash screen moved from the top-level `splash` key to the `expo-splash-screen` plugin (fixes `npx expo-doctor` schema error). Removed the SDK 54 `@expo/image-utils` / `jimp-compact` overrides; non-breaking `npm audit fix` (known vulnerabilities in app dependencies 36 → 9). Settings screen no longer renders a bare empty string when no Windy key is saved. Backend checks its configuration at startup and refuses to start without `JWT_SECRET` (or with the example secret in production), instead of failing inside sign-up and leaving a half-created account. Sign-up issues the login token before saving the user. Removed the duplicate `email` index declaration (Mongoose warning). API errors are always JSON with a readable `error` message (validation, malformed JSON, unknown paths). App: sign-in and sign-up errors, including "cannot reach the server", are shown in the form, so they appear on Web too. `npm run web` works on Windows with Node ≥ 18.20.2 (no more `spawn EINVAL`). |

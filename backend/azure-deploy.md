@@ -148,7 +148,10 @@ earlier version, remove the old `TWILIO_*` App Settings; they are no longer used
 **WhatsApp through Meta (optional, primary).** Set `META_WHATSAPP_PHONE_NUMBER_ID` and
 `META_WHATSAPP_ACCESS_TOKEN` (a secret) to send WhatsApp through Meta's WhatsApp Cloud API. With
 Zernio WhatsApp also set, Meta is tried first and Zernio is the backup if Meta fails. Unusable
-values log `Meta WhatsApp disabled: ...` and leave Zernio in use. See "WhatsApp through Meta
+values log `Meta WhatsApp disabled: ...` and leave Zernio in use. The Phone Number ID is under
+your Meta app → WhatsApp → API Setup; the token is a System User's permanent access token (not the
+24-hour temporary token). Every setting, with each provider's own term and where to find it, is in
+the "Configuration reference" in Part 5 of `DEPLOYMENT.md`. See "WhatsApp through Meta
 (primary channel)" in Part 5 of `DEPLOYMENT.md`.
 
 **`JWT_SECRET` is required.** Without it, or with the example value from `.env.example` while
@@ -445,6 +448,7 @@ Dates are when the change reached `main`. Full history (backend and frontend): `
 
 | Version | Date | Backend changes |
 |---------|------|-----------------|
+| 2.5.0 | 2026-12-04 | Docs: App Settings notes for Meta WhatsApp name the Phone Number ID location and the System User permanent access token, and point to the new Zernio/Meta configuration reference in `DEPLOYMENT.md` Part 5. No code changes. |
 | 2.5.0 | 2026-12-04 | WhatsApp through Meta's WhatsApp Cloud API (`services/metaWhatsApp.ts`, built-in `fetch`, 10 s timeout, no new dependency) as the **primary** WhatsApp channel; Zernio WhatsApp kept as the **secondary** channel, used when Meta isn't configured or a Meta send fails (one message in the budget either way). New optional App Settings `META_WHATSAPP_PHONE_NUMBER_ID`, `META_WHATSAPP_ACCESS_TOKEN` (secret), `META_WHATSAPP_TEMPLATE`, `META_WHATSAPP_TEMPLATE_LANGUAGE`. Replies include `provider`. SMS unchanged (Zernio). |
 | 2.4.0 | 2026-12-04 | **Zernio replaces Twilio**: critical weather alerts go by SMS and/or WhatsApp (approved template) through Zernio (`ZERNIO_API_KEY`, `ZERNIO_SMS_FROM`, `ZERNIO_WHATSAPP_ACCOUNT_ID`, optional `ZERNIO_WHATSAPP_TEMPLATE` / `_TEMPLATE_LANGUAGE` / `ZERNIO_API_URL`); `twilio` package and `TWILIO_*` settings removed. `/api/notifications/sms` kept, `/api/notifications/whatsapp` added; the 5 / hour budget is shared by both. Unusable `ZERNIO_*` settings turn the channel off with a `... disabled: ...` log line instead of failing (also fixes the 2.3.0 startup crash with the Twilio placeholders). Profile updates validate the number (E.164) and merge notification preferences. |
 | 2.3.0 | 2026-12-04 | Startup configuration check: the app refuses to start without `JWT_SECRET` (or with the `.env.example` secret when `NODE_ENV=production`); see the log line `Cannot start server: configuration problem(s)`. Sign-up issues the token before saving the user. Duplicate `email` index declaration removed. API errors are always JSON with a readable `error` message. No backend dependency changes for the app's Expo SDK 58 upgrade (the backend doesn't use Expo or React Native; it stays on `engines: >=22`). |
