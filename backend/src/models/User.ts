@@ -28,7 +28,7 @@ const UserSchema = new Schema<IUser>(
     email: {
       type: String,
       required: true,
-      unique: true,
+      // Unique index is declared once, below (UserSchema.index), not here as well
       lowercase: true,
       trim: true,
     },

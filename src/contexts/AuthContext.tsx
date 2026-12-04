@@ -38,6 +38,53 @@ const DEMO_USER = {
   name: 'Demo Sailor',
 };
 
+/**
+ * POSTs JSON to the backend and returns the parsed reply. Every failure becomes an
+ * Error whose message can be shown to the user as is:
+ *  - the backend can't be reached (not running, wrong address, offline),
+ *  - the backend answers with something that isn't JSON (e.g. a proxy error page),
+ *  - the backend answers with an error, using its `error` message.
+ */
+export async function postToBackend<T>(path: string, body: unknown, fallbackError: string): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error(
+      `Cannot reach the server at ${API_URL}. Check that the backend is running and try again.`
+    );
+  }
+
+  let data: any = null;
+  try {
+    data = await response.json();
+  } catch {
+    // Not JSON: handled below
+  }
+
+  if (!response.ok) {
+    const message =
+      (data && typeof data.error === 'string' && data.error) ||
+      (data && Array.isArray(data.errors) && data.errors[0]?.msg) ||
+      `${fallbackError} (server error ${response.status}).`;
+    throw new Error(message);
+  }
+
+  if (!data) {
+    throw new Error(`${fallbackError}: the server sent an unexpected reply.`);
+  }
+  return data as T;
+}
+
+interface AuthResponse {
+  token: string;
+  user: User;
+}
+
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
@@ -105,19 +152,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         return;
       }
 
-      const response = await fetch(`${API_URL}/auth/login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email, password }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Login failed');
-      }
+      const data = await postToBackend<AuthResponse>(
+        '/auth/login',
+        { email, password },
+        'Login failed'
+      );
 
       // Store auth data
       await AsyncStorage.setItem('authToken', data.token);
@@ -150,19 +189,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         return;
       }
 
-      const response = await fetch(`${API_URL}/auth/register`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ name, email, password }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Registration failed');
-      }
+      const data = await postToBackend<AuthResponse>(
+        '/auth/register',
+        { name, email, password },
+        'Registration failed'
+      );
 
       // Store auth data
       await AsyncStorage.setItem('authToken', data.token);

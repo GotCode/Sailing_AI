@@ -1,6 +1,6 @@
 # Azure Deployment Guide for Lagoon 440 Backend API
 
-**Version:** 2.2.1 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
+**Version:** 2.3.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
 
 ## Prerequisites
 
@@ -134,6 +134,10 @@ az webapp config appsettings set \
     TWILIO_AUTH_TOKEN="<your-twilio-token>" \
     TWILIO_PHONE_NUMBER="<your-twilio-number>"
 ```
+
+**`JWT_SECRET` is required.** Without it, or with the example value from `.env.example` while
+`NODE_ENV=production`, the app stops at startup and the log stream shows
+`Cannot start server: configuration problem(s)` with the reason.
 
 **`TRUST_PROXY=1` is required on App Service.** Requests reach the app through the App Service
 front end, which appends the client's address to `X-Forwarded-For`. Without this setting Express
@@ -425,6 +429,7 @@ Dates are when the change reached `main`. Full history (backend and frontend): `
 
 | Version | Date | Backend changes |
 |---------|------|-----------------|
+| 2.3.0 | 2026-12-04 | Startup configuration check: the app refuses to start without `JWT_SECRET` (or with the `.env.example` secret when `NODE_ENV=production`); see the log line `Cannot start server: configuration problem(s)`. Sign-up issues the token before saving the user. Duplicate `email` index declaration removed. API errors are always JSON with a readable `error` message. No backend dependency changes for the app's Expo SDK 58 upgrade (the backend doesn't use Expo or React Native; it stays on `engines: >=22`). |
 | 2.2.1 | 2026-12-04 | No backend changes (app fixes: version display, Settings screen crash). |
 | 2.2.0 | 2026-12-03 | Node.js 22 LTS (App Service `NODE:22-lts`, CI, `engines: >=22`, `@types/node` 22). The app now logs in through the backend by default (demo mode off). |
 | 2.1.0 | 2026-12-03 | `TRUST_PROXY` setting, so login/register rate limits are per client behind Azure. Notification routes rate-limited per user; SMS budget 5/hour per user; weather-alert payload validated. Guide: resource-provider registration, failed Cosmos DB recovery, `westus2`, free tiers (F1, Cosmos DB free tier) with upgrade path, GitHub Actions publish-profile setup. |

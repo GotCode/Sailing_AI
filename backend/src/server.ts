@@ -13,6 +13,7 @@ import weatherRoutes from './routes/weather';
 import notificationRoutes from './routes/notifications';
 import polarRoutes from './routes/polars';
 import { parseTrustProxy } from './config/trustProxy';
+import { findConfigProblems } from './config/env';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -51,14 +52,34 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Error handling middleware
-app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
-  console.error('Error:', err);
-  res.status(500).json({ error: 'Internal server error' });
+// Unknown API paths answer in JSON, like every other API error, so the app can show them
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: `Not found: ${req.method} ${req.originalUrl}` });
 });
 
-// Connect to MongoDB and start server
+// Error handling middleware. Client errors (such as a malformed JSON body) keep
+// their 4xx status; anything else is a 500 whose details stay in the server log.
+app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const status = Number(err?.status || err?.statusCode);
+  if (status >= 400 && status < 500) {
+    const error = err.type === 'entity.parse.failed'
+      ? 'Invalid request body: not valid JSON'
+      : (err.expose && err.message) || 'Bad request';
+    return res.status(status).json({ error });
+  }
+  console.error('Error:', err);
+  res.status(500).json({ error: 'Internal server error. Please try again later.' });
+});
+
+// Check configuration, connect to MongoDB and start server
 export const startServer = async () => {
+  const configProblems = findConfigProblems();
+  if (configProblems.length > 0) {
+    console.error('Cannot start server: configuration problem(s):');
+    configProblems.forEach((problem) => console.error(`  - ${problem}`));
+    process.exit(1);
+  }
+
   try {
     const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/lagoon440';
 
