@@ -70,7 +70,7 @@ Installs to `C:\Program Files\SailingAI`; the generated `.env` is ACL-restricted
 
 ### Option D — Azure App Service
 
-`.github/workflows/azure-deploy.yml` deploys on every push to `main` (Node 22; the backend tests must pass first; needs the `AZURE_WEBAPP_PUBLISH_PROFILE` repository secret) or `npm --prefix backend run deploy`. Set `JWT_SECRET`, `MONGODB_URI`, `TRUST_PROXY=1` and `CORS_ORIGINS` as App Settings, then run `npm --prefix backend run seed` once against the production database.
+`.github/workflows/azure-deploy.yml` deploys on every push to `main` when the repository variable `AZURE_DEPLOY` is `true` (off by default; Node 22; the backend tests must pass first; needs the `AZURE_WEBAPP_PUBLISH_PROFILE` repository secret) or `npm --prefix backend run deploy`. Set `JWT_SECRET`, `MONGODB_URI`, `TRUST_PROXY=1` and `CORS_ORIGINS` as App Settings, then run `npm --prefix backend run seed` once against the production database.
 
 ## Front-end
 

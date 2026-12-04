@@ -11,7 +11,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 |---|---|
 | `main` | 2.6.0, CI green (front-end 142 tests, backend 155 tests, Docker image builds) |
 | 2.6.1 (branch) | Weather monitoring: wave heights, follows the boat, daylight at the destination; route planner daylight fix; front-end 163 tests, backend 155 |
-| Azure deploy | Workflow runs (install, build, tests, packaging all pass) but stops at the last step, *Deploy to Azure Web App*: the `AZURE_WEBAPP_PUBLISH_PROFILE` repository secret is not set (see `DEPLOYMENT.md`, Option A, step 4) |
+| Azure deploy | Workflow runs (install, build, tests, packaging all pass) but stops at the last step, *Deploy to Azure Web App*: the `AZURE_WEBAPP_PUBLISH_PROFILE` repository secret is not set (see `DEPLOYMENT.md`, Option A, step 4). From 2.6.1 the deploy step is switched off unless the repository variable `AZURE_DEPLOY` is `true`, so runs pass and skip the deploy until you turn it on |
 | Docker stack | Images build in CI; not yet run on a server |
 | Phone apps | Not yet built with EAS; push delivery and the compass not yet tested on a device |
 | Messaging | Code complete (Meta WhatsApp primary, Zernio SMS and backup WhatsApp, SMTP email); needs real provider keys in App Settings or `deploy/.env` |
@@ -69,7 +69,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | Item | Owner | Notes |
 |---|---|---|
-| Set `AZURE_WEBAPP_PUBLISH_PROFILE` secret and App Settings | You | Then re-run the *Deploy to Azure* workflow; seed the default polar once |
+| Set `AZURE_WEBAPP_PUBLISH_PROFILE` secret and App Settings | You | Then set the repository variable `AZURE_DEPLOY` to `true` and re-run the *Deploy to Azure* workflow; seed the default polar once |
 | Messaging provider setup | You | Meta WhatsApp template and token, Zernio key (rotate the key shared in chat), SMTP |
 | EAS project and device testing | You / next | `eas init`, push credentials (APNs/FCM), test push delivery and the compass on devices |
 | Merge 2.6.1 | You | Wave heights, position tracking, destination daylight check, route planner daylight fix (branch `claude/inspiring-goodall-lvfwa1`) |
@@ -113,6 +113,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | 2026-12-04 07:50 – 07:57 | Session 6 | Tracker, session history, architecture diagram and deployment options (PR #14) |
 | 2026-12-04 08:00 – 08:16 | Session 6 | `claude/modest-fermat-boi86k` reviewed. **Decision (owner):** port its wave heights, position updates and sunrise/sunset daylight check into the app now (**2.6.1**); the backend agent stays a separate decision |
 | 2026-12-04 08:20 | Session 6 | **Decision (owner):** route planner moves to the shared sun module in the same release (2.6.1) |
+| 2026-12-04 | Session 6 | **Decision (owner):** Azure deploy behind a switch, the repository variable `AZURE_DEPLOY` (default `false`; `true` deploys) |
 
 ### Before session tracking (2025-11 to 2026-04)
 
@@ -205,6 +206,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | Recovery of the lost 2.6.0 work | Found it on `Claude-did-silly-work-and-forgot-real-stuff`, verified every feature and document against your instructions, and fixed what blocked release (below) (PR #12) |
 | 2.6.0 release fixes | Lockfiles updated so `npm ci` works; CI workflow put in place; 8 failing tests reconciled with 2.5.0; type-check 35 → 30 app errors, test files 0; shell scripts executable; installers require Node 22; `expo-notifications` ~58.1.11; gap review, test catalogue and installation guide corrected. Front-end 142/142 and backend 155/155 tests pass; CI green including Docker image builds |
 | Deploy workflow fix | Fixed the startup failure introduced in PR #12 (PR #13); the workflow now runs install, build, tests and packaging on `main` |
+| Azure deploy switch | The deploy step runs only when the repository variable `AZURE_DEPLOY` is `true` (default `false`), with a clear error if it is on but the publish-profile secret is missing (2.6.1) |
 | Documentation | Deployment guide kept current for every release; architecture diagram and step-by-step deployment options (Azure, Docker, local host); this tracker (PR #14) |
 | Review of `claude/modest-fermat-boi86k` | Listed what it has that `main` lacks; recommended porting the app-side fixes and treating the backend agent separately (see Session 2) |
 | 2.6.1 weather monitoring | Wave heights from Windy's GFS Wave model (wind-only fallback) and gusts from `gust-surface`; monitoring follows the boat (location watch, waypoints reached within 0.1 NM); daylight arrival judged by sunrise/sunset at the destination in UTC, arrival window in destination local time, slow-down or stand-off suggestion; Start button stale-state fix. 18 new front-end tests (AT-WXM-17…25, AT-SUN-01…05, AT-WIN-01…04); 160/160 pass |
@@ -231,7 +233,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 |---|---|---|
 | Merge 2.6.1 (weather monitoring fixes) | You | Branch `claude/inspiring-goodall-lvfwa1` |
 | Test 2.6.1 at sea or with a simulated location | You / next | Wave heights need a Windy key with access to the GFS Wave model; location tracking needs the permission |
-| Set `AZURE_WEBAPP_PUBLISH_PROFILE` and the App Settings, then deploy | You | `DEPLOYMENT.md`, Option A, steps 3–6 |
+| Set `AZURE_WEBAPP_PUBLISH_PROFILE` and the App Settings, set `AZURE_DEPLOY` to `true`, then deploy | You | `DEPLOYMENT.md`, Option A, steps 3–6 |
 | Rotate the Zernio API key; configure Meta WhatsApp, Zernio and SMTP | You | Keys only in `backend/.env`, App Settings or `deploy/.env` |
 | Test SMS, WhatsApp and email alerts end to end | You / next session | Weather Monitor → Test SMS / Test WhatsApp |
 | Decide on the backend weather agent and on `Meta-WhatsApp-shit` | You | `claude/modest-fermat-boi86k` is reviewed and its app-side fixes ported; delete it after 2.6.1 unless kept as a reference |

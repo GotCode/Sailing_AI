@@ -8,7 +8,7 @@ Guidance for Claude Code when working in this repository.
 - **Backend**: Node.js/Express API in `backend/` (`backend/src/`, `backend/package.json`), deployed to Azure App Service.
 - **Architecture**: read `docs/ARCHITECTURE.md` first (system diagram, dependent services, modules, API). Other docs: `docs/INSTALLATION.md`, `docs/ACCEPTANCE_TESTS.md`, `docs/FEATURE_GAP_REVIEW.md`, `docs/PASSKEYS.md`, `docs/GOOGLE_MAPS_SETUP.md`, `docs/TRACK.md` (releases, PRs, branches and open work: update it when a PR is merged or a branch changes).
 - **Tests**: front-end acceptance tests in `__tests__/acceptance/` (Jest + ts-jest in Node; native modules mocked through `jest.config.js` → `__tests__/mocks/`). API acceptance tests in `backend/src/__tests__/acceptance/` (supertest + mongodb-memory-server, or `MONGODB_URI_TEST`).
-- **Deployment tooling**: `deploy/` (Docker Compose stack, `server.ps1` / `server.sh`, Caddy HTTPS, nginx), `installers/` (backend service installers, front-end build scripts), `eas.json` (mobile builds). CI: `.github/workflows/ci.yml` (pull requests and `main`) and `azure-deploy.yml` (deploy on push to `main`).
+- **Deployment tooling**: `deploy/` (Docker Compose stack, `server.ps1` / `server.sh`, Caddy HTTPS, nginx), `installers/` (backend service installers, front-end build scripts), `eas.json` (mobile builds). CI: `.github/workflows/ci.yml` (pull requests and `main`) and `azure-deploy.yml` (build and test on push to `main`; deploys only when the repository variable `AZURE_DEPLOY` is `true`).
 
 ## Rules
 
@@ -40,4 +40,4 @@ Guidance for Claude Code when working in this repository.
 
 ## Deployment note
 
-Every push to `main` triggers `.github/workflows/azure-deploy.yml` (backend deploy to Azure), even for docs-only changes.
+Every push to `main` triggers `.github/workflows/azure-deploy.yml`, even for docs-only changes. It builds and tests the backend, and deploys to Azure only when the repository variable `AZURE_DEPLOY` is `true` (off by default).
