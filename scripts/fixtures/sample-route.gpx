@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Fixture" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>Fixture route</name></metadata>
+  <wpt lat="14.6037" lon="-61.0589"><name>Marina Fort-de-France</name></wpt>
+  <wpt lat="14.4333" lon="-60.8833"/>
+  <rte>
+    <name>Leg 1</name>
+    <rtept lat="14.0833" lon="-60.9667"><name>St. Lucia &amp; Rodney Bay</name><desc>Not visited</desc></rtept>
+    <rtept lat="13.1600" lon="-61.2248"><name><![CDATA[Bequia <Admiralty Bay>]]></name></rtept>
+  </rte>
+  <trk>
+    <name>Track</name>
+    <trkseg>
+      <trkpt lat="12.4500" lon="-61.4900"><name>Tobago Cays</name></trkpt>
+      <trkpt lat="12.0526" lon="-61.7485"></trkpt>
+    </trkseg>
+    <trkseg>
+      <trkpt lat="12.0000" lon="-61.7500"><name>  Grenada  </name></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

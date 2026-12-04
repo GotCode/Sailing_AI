@@ -307,7 +307,7 @@ lagoon440-sailing-app/
 - **expo-file-system**: File I/O operations
 - **@react-navigation**: Tab navigation
 - **axios**: HTTP requests for Windy.com API
-- **xml2js**: GPX file parsing
+- **fast-xml-parser**: GPX file parsing and generation (pure JS, works on Web, iOS and Android)
 
 ## API Configuration
 

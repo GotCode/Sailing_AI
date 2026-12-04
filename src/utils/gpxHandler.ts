@@ -1,12 +1,77 @@
 // Route file parser and generator (GPX, KML, KMZ, CSV)
 
-import { parseString, Builder } from 'xml2js';
+import { XMLParser, XMLBuilder, XMLValidator } from 'fast-xml-parser';
 import { Waypoint, Route } from '../types/sailing';
 import { RouteFormat } from '../screens/SettingsScreen';
+
+// fast-xml-parser is pure JavaScript (no Node built-ins), so it bundles for
+// React Native (iOS/Android) as well as Web. xml2js depends on Node's
+// `events`, `timers`, `stream` etc. and cannot be bundled by Metro.
+
+const ATTR_PREFIX = '@_';
+
+// GPX elements that may repeat and must always be parsed as arrays.
+const GPX_ARRAY_TAGS = new Set(['wpt', 'rte', 'rtept', 'trk', 'trkseg', 'trkpt']);
+
+const gpxParser = new XMLParser({
+  ignoreAttributes: false,
+  attributeNamePrefix: ATTR_PREFIX,
+  // Keep values as strings, like xml2js did; numbers are parsed explicitly below.
+  parseTagValue: false,
+  parseAttributeValue: false,
+  // xml2js did not trim text content.
+  trimValues: false,
+  isArray: (tagName) => GPX_ARRAY_TAGS.has(tagName),
+});
+
+const gpxBuilder = new XMLBuilder({
+  ignoreAttributes: false,
+  attributeNamePrefix: ATTR_PREFIX,
+  format: true,
+  indentBy: '  ',
+  // Escaping is done by escapeXml() so the output matches what xml2js produced
+  // (only &, < and > are escaped in text; attributes also escape ").
+  processEntities: false,
+});
+
+function escapeXml(value: string, isAttribute = false): string {
+  const escaped = value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return isAttribute ? escaped.replace(/"/g, '&quot;') : escaped;
+}
 
 export interface GPXParseResult {
   waypoints: Waypoint[];
   error?: string;
+}
+
+type GPXPoint = Record<string, unknown>;
+
+function asArray(value: unknown): GPXPoint[] {
+  if (value === undefined || value === null) return [];
+  return (Array.isArray(value) ? value : [value]) as GPXPoint[];
+}
+
+/** Read an element's text content (plain string, or `#text` when it has attributes). */
+function textOf(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object' && '#text' in value) {
+    const text = (value as Record<string, unknown>)['#text'];
+    return typeof text === 'string' ? text : undefined;
+  }
+  return undefined;
+}
+
+function toWaypoint(point: GPXPoint, idPrefix: string, order: number): Waypoint {
+  const lat = parseFloat(String(point[`${ATTR_PREFIX}lat`]));
+  const lon = parseFloat(String(point[`${ATTR_PREFIX}lon`]));
+  return {
+    id: `${idPrefix}-${Date.now()}-${order}`,
+    name: textOf(point.name) || `Waypoint ${order + 1}`,
+    latitude: lat,
+    longitude: lon,
+    coordinates: { latitude: lat, longitude: lon },
+    order,
+  };
 }
 
 /**
@@ -14,96 +79,65 @@ export interface GPXParseResult {
  */
 export function parseGPX(gpxContent: string): Promise<GPXParseResult> {
   return new Promise((resolve) => {
-    parseString(gpxContent, (err, result) => {
-      if (err) {
+    let result: Record<string, any>;
+    try {
+      const validation = XMLValidator.validate(gpxContent);
+      if (validation !== true) {
+        const { msg, line, col } = validation.err;
+        throw new Error(`${msg} (line ${line}, column ${col})`);
+      }
+      result = gpxParser.parse(gpxContent);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      resolve({
+        waypoints: [],
+        error: `Failed to parse GPX file: ${message}`,
+      });
+      return;
+    }
+
+    try {
+      const waypoints: Waypoint[] = [];
+      let order = 0;
+      const gpx = result.gpx && typeof result.gpx === 'object' ? result.gpx : undefined;
+
+      // Check for waypoints in <wpt> tags
+      for (const wpt of asArray(gpx?.wpt)) {
+        waypoints.push(toWaypoint(wpt, 'wpt', order++));
+      }
+
+      // Check for route waypoints in <rte><rtept> tags
+      for (const rte of asArray(gpx?.rte)) {
+        for (const rtept of asArray(rte.rtept)) {
+          waypoints.push(toWaypoint(rtept, 'rtept', order++));
+        }
+      }
+
+      // Check for track waypoints in <trk><trkseg><trkpt> tags
+      for (const trk of asArray(gpx?.trk)) {
+        for (const trkseg of asArray(trk.trkseg)) {
+          for (const trkpt of asArray(trkseg.trkpt)) {
+            waypoints.push(toWaypoint(trkpt, 'trkpt', order++));
+          }
+        }
+      }
+
+      if (waypoints.length === 0) {
         resolve({
           waypoints: [],
-          error: `Failed to parse GPX file: ${err.message}`,
+          error: 'No waypoints found in GPX file',
         });
         return;
       }
 
-      try {
-        const waypoints: Waypoint[] = [];
-        let order = 0;
-
-        // Check for waypoints in <wpt> tags
-        if (result.gpx?.wpt) {
-          for (const wpt of result.gpx.wpt) {
-            const lat = parseFloat(wpt.$.lat);
-            const lon = parseFloat(wpt.$.lon);
-            waypoints.push({
-              id: `wpt-${Date.now()}-${order}`,
-              name: wpt.name?.[0] || `Waypoint ${order + 1}`,
-              latitude: lat,
-              longitude: lon,
-              coordinates: { latitude: lat, longitude: lon },
-              order: order++,
-            });
-          }
-        }
-
-        // Check for route waypoints in <rte><rtept> tags
-        if (result.gpx?.rte) {
-          for (const rte of result.gpx.rte) {
-            if (rte.rtept) {
-              for (const rtept of rte.rtept) {
-                const lat = parseFloat(rtept.$.lat);
-                const lon = parseFloat(rtept.$.lon);
-                waypoints.push({
-                  id: `rtept-${Date.now()}-${order}`,
-                  name: rtept.name?.[0] || `Waypoint ${order + 1}`,
-                  latitude: lat,
-                  longitude: lon,
-                  coordinates: { latitude: lat, longitude: lon },
-                  order: order++,
-                });
-              }
-            }
-          }
-        }
-
-        // Check for track waypoints in <trk><trkseg><trkpt> tags
-        if (result.gpx?.trk) {
-          for (const trk of result.gpx.trk) {
-            if (trk.trkseg) {
-              for (const trkseg of trk.trkseg) {
-                if (trkseg.trkpt) {
-                  for (const trkpt of trkseg.trkpt) {
-                    const lat = parseFloat(trkpt.$.lat);
-                    const lon = parseFloat(trkpt.$.lon);
-                    waypoints.push({
-                      id: `trkpt-${Date.now()}-${order}`,
-                      name: trkpt.name?.[0] || `Waypoint ${order + 1}`,
-                      latitude: lat,
-                      longitude: lon,
-                      coordinates: { latitude: lat, longitude: lon },
-                      order: order++,
-                    });
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        if (waypoints.length === 0) {
-          resolve({
-            waypoints: [],
-            error: 'No waypoints found in GPX file',
-          });
-          return;
-        }
-
-        resolve({ waypoints });
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        resolve({
-          waypoints: [],
-          error: `Error processing GPX data: ${errorMessage}`,
-        });
-      }
-    });
+      resolve({ waypoints });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      resolve({
+        waypoints: [],
+        error: `Error processing GPX data: ${errorMessage}`,
+      });
+    }
   });
 }
 
@@ -118,51 +152,40 @@ export function generateGPX(route: Route): string {
 
   const gpxObject = {
     gpx: {
-      $: {
-        version: '1.1',
-        creator: 'Lagoon 440 Sailing App',
-        xmlns: 'http://www.topografix.com/GPX/1/1',
-        'xmlns:xsi': 'http://www.w3.org/2001/XMLSchema-instance',
-        'xsi:schemaLocation':
-          'http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd',
+      [`${ATTR_PREFIX}version`]: '1.1',
+      [`${ATTR_PREFIX}creator`]: 'Lagoon 440 Sailing App',
+      [`${ATTR_PREFIX}xmlns`]: 'http://www.topografix.com/GPX/1/1',
+      [`${ATTR_PREFIX}xmlns:xsi`]: 'http://www.w3.org/2001/XMLSchema-instance',
+      [`${ATTR_PREFIX}xsi:schemaLocation`]:
+        'http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd',
+      metadata: {
+        name: escapeXml(route.name),
+        time: updatedAt.toISOString(),
       },
-      metadata: [
-        {
-          name: [route.name],
-          time: [updatedAt.toISOString()],
-        },
-      ],
-      rte: [
-        {
-          name: [route.name],
-          rtept: route.waypoints.map((wp) => {
-            // Handle arrivalTime - ensure it's a Date if present
-            let arrivalTimeStr = 'Not visited';
-            if (wp.arrived && wp.arrivalTime) {
-              const arrivalTime = wp.arrivalTime instanceof Date
-                ? wp.arrivalTime
-                : new Date(wp.arrivalTime);
-              arrivalTimeStr = `Arrived: ${arrivalTime.toISOString()}`;
-            }
-            return {
-              $: {
-                lat: wp.latitude.toString(),
-                lon: wp.longitude.toString(),
-              },
-              name: [wp.name],
-              desc: [arrivalTimeStr],
-            };
-          }),
-        },
-      ],
+      rte: {
+        name: escapeXml(route.name),
+        rtept: route.waypoints.map((wp) => {
+          // Handle arrivalTime - ensure it's a Date if present
+          let arrivalTimeStr = 'Not visited';
+          if (wp.arrived && wp.arrivalTime) {
+            const arrivalTime = wp.arrivalTime instanceof Date
+              ? wp.arrivalTime
+              : new Date(wp.arrivalTime);
+            arrivalTimeStr = `Arrived: ${arrivalTime.toISOString()}`;
+          }
+          return {
+            [`${ATTR_PREFIX}lat`]: escapeXml(wp.latitude.toString(), true),
+            [`${ATTR_PREFIX}lon`]: escapeXml(wp.longitude.toString(), true),
+            name: escapeXml(wp.name),
+            desc: arrivalTimeStr,
+          };
+        }),
+      },
     },
   };
 
-  const builder = new Builder({
-    xmldec: { version: '1.0', encoding: 'UTF-8' },
-  });
-
-  return builder.buildObject(gpxObject);
+  const xmlDeclaration = '<?xml version="1.0" encoding="UTF-8"?>';
+  return `${xmlDeclaration}\n${gpxBuilder.build(gpxObject).trimEnd()}`;
 }
 
 /**
