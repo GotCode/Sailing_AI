@@ -3,7 +3,7 @@
 Progress of the Sailing AI (Lagoon 440) project: releases, pull requests, branches and open
 work. Dates are UTC, from GitHub (when a pull request was merged, or when a commit reached `main`).
 
-**Current release:** 2.6.0 on `main` (merge commit `a6d9646`) · **Last updated:** 2026-12-04
+**Current release:** 2.6.0 on `main` (merge commit `a6d9646`) · **Last updated:** 2026-12-04 · Sessions: [Claude sessions](#claude-sessions)
 
 ## Current status
 
@@ -73,8 +73,58 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | React Navigation 7 | Next | Fixes known `query-string` / `decode-uri-component` vulnerabilities; major upgrade |
 | Shared rate-limit store | Later | Rate limits are in memory per instance (Redis needed for strict limits when scaled out) |
 
+## Claude sessions
+
+### Session `session_01VXRFAFS5DjfwBQS2o222Tj` (2026-12-04)
+
+Claude Code on the web, working on branch `claude/inspiring-goodall-lvfwa1`
+([session link](https://claude.ai/code/session_01VXRFAFS5DjfwBQS2o222Tj)). Pull requests
+#8, #9, #10, #12 and #13.
+
+**Completed**
+
+| Item | Result |
+|---|---|
+| `npm run web` on Windows | Fixed `spawn EINVAL` (run through a shell on Windows) and Node 24's `DEP0190` warning (one command string); released in 2.3.0 and PR #9 |
+| Backend configuration errors | Backend refuses to start without `JWT_SECRET` (or with the example secret in production) instead of failing inside sign-up; every API error is JSON with a readable message; sign-in and sign-up errors shown in the app form, including on Web (2.3.0) |
+| Expo SDK 58 upgrade | React Native 0.88, React 19.3, TypeScript 6; splash screen moved to the `expo-splash-screen` plugin (fixes the `npx expo-doctor` schema error); `npm audit fix` (36 → 9 known vulnerabilities) (2.3.0, PR #8) |
+| Twilio placeholder crash | Backend no longer crashes on the `.env.example` Twilio placeholders (`accountSid must start with AC`) (2.3.1 on the branch, folded into 2.4.0) |
+| Meta WhatsApp, first attempt | Built, then parked on branch `Meta-WhatsApp-shit` at your request (later done differently in 2.5.0 by another session) |
+| Zernio messaging | Twilio replaced by Zernio: SMS and WhatsApp, user picks the channels in Weather Monitor; phone number and switches saved on the profile (before, no SMS was ever sent); E.164 validation; 5 messages per hour per user; 60 backend tests (2.4.0, PR #10) |
+| Recovery of the lost 2.6.0 work | Found it on `Claude-did-silly-work-and-forgot-real-stuff`, verified every feature and document against your instructions, and fixed what blocked release (below) (PR #12) |
+| 2.6.0 release fixes | Lockfiles updated so `npm ci` works; CI workflow put in place; 8 failing tests reconciled with 2.5.0; type-check 35 → 30 app errors, test files 0; shell scripts executable; installers require Node 22; `expo-notifications` ~58.1.11; gap review, test catalogue and installation guide corrected. Front-end 142/142 and backend 155/155 tests pass; CI green including Docker image builds |
+| Deploy workflow fix | Fixed the startup failure introduced in PR #12 (PR #13); the workflow now runs install, build, tests and packaging on `main` |
+| Documentation | Deployment guide kept current for every release; architecture diagram and step-by-step deployment options (Azure, Docker, local host); this tracker |
+
+**Failures and problems**
+
+| Problem | Cause | Outcome |
+|---|---|---|
+| Azure deploy fails on every push to `main` | The `AZURE_WEBAPP_PUBLISH_PROFILE` repository secret is not set ("No credentials found") | **Open**: needs you to add the secret (see Open work) |
+| Deploy workflow failed at startup after PR #12 | Claude's mistake: job-level `env` used `${{ runner.temp }}`, which GitHub does not allow there, so the whole workflow was rejected | Fixed in PR #13 |
+| Zernio integration not tested against Zernio | zernio.com and its docs could not be reached from the session container; you declined to save the API key in the environment (correct: it belongs in `backend/.env` / App Settings) | **Open**: first real test message is the first live call. Request shapes were taken from the official `@zernio/node` SDK types |
+| Zernio API key posted in chat | Shared in the conversation | Not stored anywhere by Claude; **you should rotate it** in the Zernio dashboard |
+| First push of 2.3.x rejected | GitHub push protection flagged a made-up Twilio account SID in a test | Test value changed; protection not bypassed |
+| `expo install --check` / `expo-doctor` could not reach Expo's servers | Network limits in the container | Checked offline (`EXPO_OFFLINE=1`) and against Expo's config types |
+| Restored 2.6.0 work was not releasable | It was merged onto 2.5.0 without updating lockfiles or tests; workflow files could not be written by that session | Fixed in PR #12 (see Completed) |
+| Workflow linter (actionlint) not run | Installing it was blocked by the session's permission check | Fix verified by GitHub's own run on `main` instead |
+| Not tested in the session | No Docker daemon or PowerShell in the container; no phone | Docker images built in CI; PowerShell installers, push delivery and the compass still untested |
+
+**Pending (at the end of this session)**
+
+| Item | Who | Notes |
+|---|---|---|
+| Merge the docs update (tracker, architecture diagram, deployment options) | You | On `claude/inspiring-goodall-lvfwa1`; not in `main` yet |
+| Set `AZURE_WEBAPP_PUBLISH_PROFILE` and the App Settings, then deploy | You | `DEPLOYMENT.md`, Option A, steps 3–6 |
+| Rotate the Zernio API key; configure Meta WhatsApp, Zernio and SMTP | You | Keys only in `backend/.env`, App Settings or `deploy/.env` |
+| Test SMS, WhatsApp and email alerts end to end | You / next session | Weather Monitor → Test SMS / Test WhatsApp |
+| Decide on `claude/modest-fermat-boi86k` (backend weather agent) and `Meta-WhatsApp-shit` | You | Both unmerged |
+| Delete merged branches (optional) | You | e.g. `Claude-did-silly-work-and-forgot-real-stuff` |
+| EAS project, phone builds, device tests | Next | Push delivery and compass |
+
 ## How to update this file
 
 Add a row to **Releases** and **Pull requests** when a pull request is merged, update
 **Branches** when one is created, merged or deleted, and move items in **Open work** as they
-are done. Keep **Current status** and **Last updated** current.
+are done. At the end of each Claude session, add it under **Claude sessions** (completed,
+failures, pending). Keep **Current status** and **Last updated** current.
