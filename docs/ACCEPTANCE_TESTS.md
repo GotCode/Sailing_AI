@@ -36,7 +36,13 @@ No test sends real push/SMS traffic or calls Windy.com: Zernio and Meta WhatsApp
 | `gpx` | AT-GPX-01…07 | GPX round trip, wpt/rtept/trkpt import, malformed files, invalid coordinates, KML escaping, CSV |
 | `polar` | AT-POL-01…10 | 6 configurations, TWA 40–180°, interpolation, VMG, JSON/CSV export/import, validation. AT-POL-04…04d cover the added curves (gap G-11) |
 | `coordinates` | AT-COORD-01…04 | DD / DDM / DMS / Plus Code entry, range validation, DM display |
-| `weatherMonitoring` | AT-WXM-01…12 | Storm, high wind, high waves, squall, storm tactic, avoid-storms toggle, service errors, single delivery per alert, opt-out, daytime arrival |
+| `weatherMonitoring` | AT-WXM-01…12 | Storm, high wind, high waves, squall, storm tactic, avoid-storms toggle, service errors, single delivery per alert, opt-out, daytime arrival (judged at the destination in UTC since 2.6.1) |
+| | AT-WXM-13…16 | Arrival estimate from planned leg speeds, tacking distance, 6 kt fallback, arrival window in destination local time |
+| | AT-WXM-17…20 | Daylight at the destination, not the phone's time zone; slow-down suggestion to arrive after first light; stand off when too close; polar day and polar night |
+| | AT-WXM-21…25 | Monitoring follows the boat: position watch starts/stops with monitoring, late watch removed, no permission still monitors, waypoints reached within 0.1 nm (route not mutated), checks use the latest position |
+| `sunAndWaves` | AT-SUN-01…05 | Sunrise/sunset (London midsummer, equator equinox, Tromsø polar day/night, sunset after midnight UTC), local solar time and formatting |
+| | AT-PLANDAY-01…03 | Route planner daylight check on the shared sun module: evening after 00:00 UTC in western longitudes, polar day and night, independent of the phone's time zone |
+| | AT-WIN-01…04 | Windy wind (GFS) + waves (GFS Wave) merged by time step, `gust-surface` gusts, wind-only when the wave request fails, distant or invalid wave steps ignored |
 | `accountSecurity` | AT-SEC-01…07 | 12-character password policy (incl. 72-byte limit); passkey add / sign-in / cancel / error / list / remove client flow |
 | `routeMap` | AT-MAP-01…06 | Google Maps model: marker roles/colours, sail vs motor legs, hazard circles, camera framing, invalid-coordinate filtering |
 
@@ -53,6 +59,6 @@ No test sends real push/SMS traffic or calls Windy.com: Zernio and Meta WhatsApp
 | `notifications` | AT-NOTIF-01…08 | No device, payload validation, opt-out, invalid token filtering, SMS not configured (503), weather alert fan-out, auth required |
 | `platform` | AT-PLAT-01…04 | Health probe, JSON 404, malformed JSON → 400, no `X-Powered-By` |
 
-## Verification status (2026-12-04, 2.6.0)
+## Verification status (2026-12-04, 2.6.1)
 
-All suites were run with real Jest: front-end 142 tests in 13 suites (`npm test`) and backend 155 tests in 15 suites (`npm run test:backend`, mongodb-memory-server), all passing. CI (`.github/workflows/ci.yml`) runs both on every pull request, plus the Docker image builds. Not covered by automated tests: push delivery to a real device and the Magnetometer heading on hardware.
+All suites were run with real Jest: front-end 163 tests in 14 suites (`npm test`) and backend 155 tests in 15 suites (`npm run test:backend`, mongodb-memory-server), all passing. CI (`.github/workflows/ci.yml`) runs both on every pull request, plus the Docker image builds. Not covered by automated tests: push delivery to a real device and the Magnetometer heading on hardware.

@@ -1,6 +1,6 @@
 # Lagoon 440 Sailing App - Complete Deployment Guide
 
-**Version:** 2.6.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
+**Version:** 2.6.1 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
 
 ## Contents
 
@@ -68,10 +68,10 @@ The Lagoon 440 Sailing App has two main components (full specification: `docs/AR
 
 In the Docker HTTPS mode, Caddy sits in front of nginx and gets a Let's Encrypt certificate.
 
-### Version comparison: 1.0.0 vs latest (2.6.0)
+### Version comparison: 1.0.0 vs latest (2.6.1)
 
 Compares **1.0.0** (commit `049b7d5`, the beta-tested release) with the **latest** version,
-**2.5.0**. Screens, routes, data models and sailing calculations are unchanged, except that 2.4.0 sends SMS and WhatsApp alerts through Zernio instead of Twilio and 2.5.0 sends WhatsApp through Meta first, with Zernio as the backup. 2.0.0 changed the
+**2.6.1** (2.6.1 adds wave heights, position tracking and a destination-based daylight check to weather monitoring and route planning). Screens, routes, data models and sailing calculations are unchanged, except that 2.4.0 sends SMS and WhatsApp alerts through Zernio instead of Twilio and 2.5.0 sends WhatsApp through Meta first, with Zernio as the backup. 2.0.0 changed the
 runtime, the deployment and how the backend behaves behind Azure. 2.2.0 moves to Node 22 LTS and
 turns demo mode off by default; 2.2.1 fixes the version display and a Settings screen crash; 2.3.0 moves the app to
 Expo SDK 58 and makes the backend refuse to start without `JWT_SECRET`; 2.4.0 sends critical alerts by SMS and/or WhatsApp through Zernio instead of Twilio SMS. 2.1.0 fixes how weather alerts are
@@ -107,7 +107,7 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 | Deployment repeatability | Steps failed on new subscriptions (unregistered providers, East US capacity, failed-state Cosmos accounts) with no guidance | Provider registration, region choice, failed-account recovery and CI publish-profile setup documented, each with a troubleshooting entry |
 | Weather alert delivery | No alert ever reached push/SMS (token never passed); a storm produced dozens of duplicate alerts per check; starting a simulation crashed | Alerts reach the backend (outside demo mode); one alert per type per location, de-duplicated between checks; simulation fixed (2.1.0) |
 | CI pipeline | `actions/checkout@v3`, `setup-node@v3` (deprecated Node 16 action runtime) | `@v4` actions; builds on Node 22 |
-| Automated tests (backend) | 1 test (health endpoint) | 155 backend tests (unit and API acceptance: auth, passkeys, routes, polars, weather, notifications, rate limiting, configuration, API errors) and 142 front-end acceptance tests; CI runs both on every pull request |
+| Automated tests (backend) | 1 test (health endpoint) | 155 backend tests (unit and API acceptance: auth, passkeys, routes, polars, weather, notifications, rate limiting, configuration, API errors) and 163 front-end acceptance tests; CI runs both on every pull request |
 | Repository hygiene | Coverage reports committed | Coverage reports ignored |
 | Availability on free tier | n/a (B1, Always On) | F1 adds cold starts and a daily CPU cap; App Service stops the app when the cap is reached |
 
@@ -165,9 +165,11 @@ Backend on Azure App Service with Cosmos DB, Web app on Azure Static Web Apps. F
    email (`SMTP_*`, `MAIL_FROM`), passkeys (`WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS`, see
    `docs/PASSKEYS.md`) and `CORS_ORIGINS`.
 4. **Turn on continuous deployment:** allow publish-profile authentication, then save the
-   publish profile as the GitHub secret `AZURE_WEBAPP_PUBLISH_PROFILE` (Part 1, Step 5,
-   *Continuous deployment*). From then on, every push to `main` runs the backend tests and
-   deploys (`.github/workflows/azure-deploy.yml`).
+   publish profile as the GitHub secret `AZURE_WEBAPP_PUBLISH_PROFILE`, then set the
+   repository variable `AZURE_DEPLOY` to `true` (Part 1, Step 5, *Continuous deployment*).
+   From then on, every push to `main` runs the backend tests and deploys
+   (`.github/workflows/azure-deploy.yml`). Until `AZURE_DEPLOY` is `true`, pushes only build
+   and test the backend.
 5. **Deploy:** re-run the *Deploy to Azure* workflow from the Actions tab, or push to `main`.
    Check it: `curl https://lagoon440-api.azurewebsites.net/api/health`.
 6. **Load the default polar once** (from your machine, against the production database):
@@ -540,8 +542,9 @@ az webapp config show --resource-group lagoon440-rg --name lagoon440-api --query
 az webapp restart --resource-group lagoon440-rg --name lagoon440-api
 ```
 
-**Continuous deployment:** `.github/workflows/azure-deploy.yml` builds and deploys the
-backend on every push to `main` (docs-only changes included). One-time setup, after the Web
+**Continuous deployment:** `.github/workflows/azure-deploy.yml` builds and tests the
+backend on every push to `main` (docs-only changes included) and deploys it when the
+repository variable `AZURE_DEPLOY` is `true` (off by default). One-time setup, after the Web
 App exists:
 
 1. Allow publish-profile authentication. New Web Apps have publish-profile (basic) authentication turned off, and the workflow can't
@@ -568,7 +571,12 @@ az webapp deployment list-publishing-profiles \
 3. In GitHub: **Settings → Secrets and variables → Actions → New repository secret**, name
    `AZURE_WEBAPP_PUBLISH_PROFILE`, value: the whole XML from step 2.
 
-4. Re-run the failed *Deploy to Azure* workflow from the Actions tab, or push to `main`.
+4. Turn the deploy on: **Settings → Secrets and variables → Actions → Variables → New repository variable**, name
+   `AZURE_DEPLOY`, value `true`. The deploy runs only while this variable is `true`; unset or
+   `false` (the default), the workflow still builds and tests the backend and skips the deploy
+   step (a notice in the run says so). Set it back to `false` to pause deployments.
+
+5. Re-run the *Deploy to Azure* workflow from the Actions tab, or push to `main`.
 
 The publish profile contains deployment credentials: store it only as a GitHub secret, never
 commit it or share it. If it leaks, reset it in the Azure portal (Web App → *Overview → Reset
@@ -871,9 +879,9 @@ SMS and WhatsApp.
 | Part | App (`src/services/weatherMonitoringService.ts`) | Backend |
 |------|---|---|
 | Schedule | `setInterval` every *N* hours while the app is open | None |
-| Forecast data | Windy.com, called from the device with the user's API key (Settings) | Not involved (`WINDY_API_KEY` in `.env.example` is unused) |
-| Points checked | Current position, each unvisited waypoint, every 50 NM toward the next waypoint | None |
-| Alert rules | Wind/waves over limits, storm (> 40 kt), squall (gusts > wind + 15 kt), Lagoon 440 storm tactic (≥ 25 kt), daylight arrival | None |
+| Forecast data | Windy.com, called from the device with the user's API key (Settings): wind and gusts from the GFS model, significant wave height from the GFS Wave model (two requests per point checked; if the wave request fails, the wind forecast is still used, with waves at 0) | Not involved (`WINDY_API_KEY` in `.env.example` is unused) |
+| Points checked | Current position, each unvisited waypoint, every 50 NM toward the next waypoint. Since 2.6.1 the position follows the boat (device location, about every 60 s or 200 m, with the location permission the app already has) and a waypoint is marked reached within 0.1 NM | None |
+| Alert rules | Wind/waves over limits, storm (> 40 kt), squall (gusts > wind + 15 kt), Lagoon 440 storm tactic (≥ 25 kt), daylight arrival: the arrival estimate (planned leg speeds) must fall between 30 min after sunrise and 30 min before sunset **at the destination**, worked out in UTC, and inside the arrival window in the destination's approximate local time (from its longitude). The alert suggests a slower speed to arrive after first light, or standing off when that would be under 2 kt | None |
 | Alert history | In memory; lost on restart | `/api/weather/history` and `/accuracy` exist but the app doesn't call them yet |
 | Notifications | `POST /api/notifications/weather-alert`, one request per alert | Expo push; SMS (Zernio) and/or WhatsApp (template message; Meta first, Zernio as backup) for critical alerts only |
 
@@ -894,13 +902,17 @@ SMS and WhatsApp.
   **not sent** as push, SMS or WhatsApp. See [2.1 Shared configuration](#21-shared-configuration-all-platforms).
 - **Monitoring needs the app open and in the foreground.** iOS/Android suspend timers in the
   background, and closing the browser tab stops them.
-- **Wave height is always 0.** The Windy request asks for wind and gusts only, so high-wave
-  alerts never fire and storm tactics assume flat seas. Adding Windy's wave model fixes this.
-- **Position is frozen at the start** (`updatePosition()` isn't called), so distances and the
-  50 NM check points don't follow the boat.
-- **Start button can use stale data:** `handleToggleMonitoring` reloads the route and GPS
-  position but then reads the old React state.
-- **Daylight check** uses the phone's time zone, not the destination's, and a fixed 6 kt.
+- **Wave height is 0 where the wave model has no data** (on land, some inshore points, or when
+  the wave request fails), so high-wave alerts can't fire there.
+- **Arrival window uses approximate local time** (UTC + longitude / 15), within about an hour of
+  the civil time zone in most places; the device can't look up time zones offline. Daylight
+  itself is computed exactly from sunrise and sunset at the destination.
+- **Position tracking needs the location permission** (granted when monitoring is started); on
+  Web it uses the browser's geolocation and stops when the tab is closed.
+
+Fixed in 2.6.1: wave height was always 0 (wind-only request); the position was frozen at the
+start; the Start button could read stale route and GPS state; the daylight check used the phone's
+time zone.
 
 **Recommended next step: monitor on the backend.** Store active monitoring sessions (route,
 settings, last position) in Cosmos DB and run the checks on a schedule on the server with a
@@ -1341,9 +1353,13 @@ leaves a `Failed` account behind, so first delete it (see the entry above), then
 `az cosmosdb create` with another region in `--locations regionName=...`, e.g. `westus3` or `centralus`. Alternatively, request
 region access for your subscription via https://aka.ms/cosmosdbquota and retry later.
 
-### GitHub Actions deploy fails: "No credentials found" or 401
-The `AZURE_WEBAPP_PUBLISH_PROFILE` secret is missing, or publish-profile authentication is off on
-the Web App. Follow **Continuous deployment** in Part 1, Step 5 (enable basic auth for SCM, then
+### GitHub Actions deploy is skipped ("Azure deploy skipped")
+The repository variable `AZURE_DEPLOY` is unset or not `true`. Set it to `true` (Settings →
+Secrets and variables → Actions → Variables) and re-run the workflow.
+
+### GitHub Actions deploy fails: "Missing secret", "No credentials found" or 401
+`AZURE_DEPLOY` is `true` but the `AZURE_WEBAPP_PUBLISH_PROFILE` secret is missing ("Missing
+secret"), or publish-profile authentication is off on the Web App. Follow **Continuous deployment** in Part 1, Step 5 (enable basic auth for SCM, then
 save the publish profile as the secret), and re-run the workflow.
 
 ### Database connection fails
@@ -1394,6 +1410,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 2.6.1 | 2026-12-04 | Weather monitoring (app only): **wave heights** from Windy's GFS Wave model, merged with the GFS wind forecast by time step (wind-only if the wave request fails; doubles Windy requests per check), and gusts read from Windy's `gust-surface` series. Monitoring **follows the boat** (device location; waypoints marked reached within 0.1 NM). **Daylight arrival** judged by sunrise and sunset at the destination in UTC, not the phone's time zone; the arrival window is the destination's approximate local time; alerts suggest a slower speed or standing off until first light. Start button no longer reads stale route/GPS state. **Route planner** daylight check uses the same sun module: it no longer treats polar day as night (invalid dates) or a western-longitude evening after 00:00 UTC as night, departure/arrival shifts keep fractional hours, and waypoint daylight warnings show UTC and approximate local time instead of the phone's time zone. Ported from the `claude/modest-fermat-boi86k` prototype. No backend code changes (version bumped to stay in sync). **Azure deploy switch:** the deploy workflow deploys only when the repository variable `AZURE_DEPLOY` is `true` (off by default; build and tests still run on every push to `main`), and fails with a clear message if it is on but the publish-profile secret is missing. |
 | 2.6.0 | 2026-12-04 | Docs: Architecture Overview has the current system diagram (app modules, backend routes, MongoDB, Expo Push, Meta WhatsApp, Zernio, SMTP; Windy, Google Maps and GPS from the device) and a where-it-runs table. New **Deployment options** section with step-by-step deployment on Azure, Docker or local host. Web map note corrected (Google Maps or offline chart, not Leaflet). Implementation tracker added: `docs/TRACK.md`. Deploy workflow fixed: it failed at startup because job-level `env` used the `runner` context (PR #13). |
 | 2.6.0 | 2026-12-04 | **Passkeys** (WebAuthn, `@simplewebauthn/server` + `@simplewebauthn/browser` / `react-native-passkey`) for sign-in, and a **12-character minimum** for new passwords. **Google Maps** as the default route map (react-native-maps Google provider on iOS/Android, Maps JavaScript API on Web, offline chart fallback). **Push tokens** are now obtained and registered on sign-in (`expo-notifications`), and tokens Expo reports as `DeviceNotRegistered` are pruned. **Email weather alerts** (nodemailer, `SMTP_*`). **Mixed sailing mode** weighs speed and comfort: in uncomfortable sea states it reduces speed or adds distance. Offline-first **route sync** across devices, cloud **polar library**, forecast-accuracy history, monitoring settings synced to the profile (thresholds, push/email; SMS/WhatsApp still use their own Save button), compass heading. New `CORS_ORIGINS`, `WEBAUTHN_*`, `SMTP_*` settings (see Part 1, Step 1). Front-end and backend acceptance tests (`npm test`, `npm run test:acceptance`); Docker Compose / Caddy server deployment (`deploy/`), backend installers and front-end build scripts (`installers/`), architecture and setup docs in `docs/`. New dependencies need `npm install` (lockfiles not yet regenerated). Before release: lockfiles updated so `npm ci` works (Docker builds, CI, Azure deploy); shell scripts marked executable; installers require Node.js 22 (app build 22.13+); `expo-notifications` ~58.1.11; CI workflow (`.github/workflows/ci.yml`) and the test-gated deploy workflow put in place; tests reconciled with 2.5.0 (rate-limit, 404, passkey and email-result tests; KML test now parses the export); the app type-check skips the Jest test files and web map code no longer needs DOM types; feature gap review and test catalogue updated. |
 | 2.5.0 | 2026-12-04 | Docs: Part 5 now has a **configuration reference** for every Zernio and Meta WhatsApp setting, using the providers' own terms (Zernio: API key, SMS-enabled number, carrier registration 10DLC / toll-free, account ID, approved template, `UTILITY` category; Meta: Phone Number ID, WhatsApp Business Account ID, System User permanent access token, `whatsapp_business_management` / `whatsapp_business_messaging`). Added how to connect WhatsApp to Zernio (Embedded Signup or credentials, and the webhook-redirect warning), the template's variable rules, and the STOP opt-out (`409`). Removed statements no source backs (a `403` for unregistered US numbers, an "API Keys" menu name, Meta test-recipient and pricing details). |

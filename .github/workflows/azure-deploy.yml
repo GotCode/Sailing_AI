@@ -1,4 +1,7 @@
 # Backend deploy to Azure App Service on every push to main, gated on the backend tests.
+# The deploy step runs only when the repository variable AZURE_DEPLOY is "true"
+# (Settings -> Secrets and variables -> Actions -> Variables). Unset or "false" (the default):
+# the backend is still built and tested, and the deploy is skipped.
 # The mongodb-memory-server binary is cached outside backend/ so it is not shipped to Azure,
 # and dev dependencies are pruned before packaging.
 name: Deploy to Azure
@@ -15,6 +18,10 @@ permissions:
 concurrency:
   group: azure-deploy-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  # Off unless the repository variable says otherwise (comparison ignores case: TRUE works)
+  AZURE_DEPLOY: ${{ vars.AZURE_DEPLOY || 'false' }}
 
 jobs:
   build-and-deploy:
@@ -52,7 +59,22 @@ jobs:
           npm prune --omit=dev
           rm -rf coverage
 
+      - name: Azure deploy switched off
+        if: env.AZURE_DEPLOY != 'true'
+        run: echo "::notice title=Azure deploy skipped::Repository variable AZURE_DEPLOY is '${AZURE_DEPLOY}'. Set it to true to deploy the backend to Azure."
+
+      - name: Check the publish profile secret
+        if: env.AZURE_DEPLOY == 'true'
+        env:
+          HAS_PUBLISH_PROFILE: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE != '' }}
+        run: |
+          if [ "$HAS_PUBLISH_PROFILE" != "true" ]; then
+            echo "::error title=Missing secret::AZURE_DEPLOY is true but the AZURE_WEBAPP_PUBLISH_PROFILE secret is not set (see DEPLOYMENT.md, Option A, step 4)."
+            exit 1
+          fi
+
       - name: Deploy to Azure Web App
+        if: env.AZURE_DEPLOY == 'true'
         uses: azure/webapps-deploy@v3
         with:
           app-name: 'lagoon440-api'

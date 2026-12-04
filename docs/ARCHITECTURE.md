@@ -82,8 +82,10 @@ flowchart LR
 | `src/utils/sailingCalculations.ts` | Apparent wind, sail recommendation, preventer, storm tactics, distance/bearing/ETA, tide vector, **course to steer** |
 | `src/data/lagoon440Polar.ts` | Factory polar (6 sail configs), interpolation, VMG, reefing table |
 | `src/services/navigationService.ts` | Active route, waypoint arrival (0.1 nm), recommendation to next waypoint |
-| `src/services/routePlanningService.ts` | Auto route planning with corridor weather, daylight arrival, storm re-planning |
-| `src/services/weatherMonitoringService.ts` | Periodic Windy checks at position/waypoints/intermediate points; alert rules; delivery via backend |
+| `src/services/routePlanningService.ts` | Auto route planning with corridor weather, daylight arrival (sunrise/sunset from `src/utils/sun.ts`), storm re-planning |
+| `src/services/weatherMonitoringService.ts` | Periodic Windy checks at position/waypoints/intermediate points; follows the boat (expo-location watch, waypoints reached within 0.1 nm); alert rules incl. daylight arrival at the destination; delivery via backend |
+| `src/services/windyService.ts` | Windy Point Forecast API: wind and gusts (GFS) plus significant wave height (GFS Wave), merged by time step; wind-only if the wave request fails |
+| `src/utils/sun.ts` | Sunrise/sunset (sunrise equation, UTC), daylight status with margin, polar day/night, approximate local solar time |
 | `src/services/simulationService.ts` | Passage simulation |
 | `src/utils/gpxHandler.ts` | GPX parse; GPX / KML / CSV generation |
 | `src/components/RouteMapView.tsx` | Route map container, simulation/tracking controls, Google ⇄ offline chart |
@@ -140,4 +142,4 @@ Alternatives: native service via `installers/backend` (Linux systemd / Windows N
 ## 7. Quality
 
 * Acceptance tests: `docs/ACCEPTANCE_TESTS.md` (front-end logic suites + backend HTTP suites with an isolated database).
-* CI (`.github/workflows/ci.yml`, on every pull request and push to `main`): front-end tests, backend build + tests against a MongoDB service container, Docker image builds. Deploy (`.github/workflows/azure-deploy.yml`, on push to `main`): backend tests gate the Azure deploy.
+* CI (`.github/workflows/ci.yml`, on every pull request and push to `main`): front-end tests, backend build + tests against a MongoDB service container, Docker image builds. Deploy (`.github/workflows/azure-deploy.yml`, on push to `main`): backend tests gate the Azure deploy, which runs only when the repository variable `AZURE_DEPLOY` is `true` (off by default).

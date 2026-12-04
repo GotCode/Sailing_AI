@@ -10,6 +10,18 @@ import { WindForecast, GPSCoordinates } from '../types/sailing';
  */
 
 const WINDY_API_BASE_URL = 'https://api.windy.com/api';
+const WAVE_MATCH_WINDOW_MS = 3 * 60 * 60 * 1000;
+
+type WaveSeries = { time: number; height: number }[];
+
+function nearestWaveHeight(waves: WaveSeries, time: number): number {
+  let best: { time: number; height: number } | null = null;
+  for (const w of waves) {
+    if (!best || Math.abs(w.time - time) < Math.abs(best.time - time)) best = w;
+  }
+  if (!best || Math.abs(best.time - time) > WAVE_MATCH_WINDOW_MS) return 0;
+  return Math.round(best.height * 10) / 10;
+}
 
 export class WindyService {
   private apiKey: string;
@@ -33,28 +45,13 @@ export class WindyService {
         };
       }
 
-      // Windy Point Forecast API - key goes in request body
-      // Use gfs model for wind data (waves requires gfsWave model)
-      const response = await axios.post(
-        `${WINDY_API_BASE_URL}/point-forecast/v2`,
-        {
-          lat: coordinates.latitude,
-          lon: coordinates.longitude,
-          model: 'gfs',
-          parameters: ['wind', 'windGust'],
-          levels: ['surface'],
-          key: this.apiKey,
-        },
-        {
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          timeout: 15000,
-        }
-      );
+      // Windy Point Forecast API - key goes in request body.
+      // Wind comes from the GFS model; waves need a second request to the GFS Wave model.
+      const response = await this.request(coordinates, 'gfs', ['wind', 'windGust']);
 
       if (response.data && response.data.ts && response.data['wind_u-surface']) {
-        return this.parseWindyResponse(response.data);
+        const waves = await this.fetchWaves(coordinates);
+        return this.parseWindyResponse(response.data, waves);
       } else {
         return {
           forecasts: [],
@@ -98,17 +95,64 @@ export class WindyService {
     }
   }
 
+  private request(coordinates: GPSCoordinates, model: string, parameters: string[]) {
+    return axios.post(
+      `${WINDY_API_BASE_URL}/point-forecast/v2`,
+      {
+        lat: coordinates.latitude,
+        lon: coordinates.longitude,
+        model,
+        parameters,
+        levels: ['surface'],
+        key: this.apiKey,
+      },
+      {
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        timeout: 15000,
+      }
+    );
+  }
+
   /**
-   * Parse Windy API response into WindForecast objects
+   * Significant wave height (m) by forecast time, from Windy's GFS Wave model. Waves are
+   * optional: points on land or close inshore may have none, and a failed wave request must
+   * not stop the wind forecast, so failures give an empty series.
    */
-  private parseWindyResponse(data: any): { forecasts: WindForecast[]; error?: string } {
+  private async fetchWaves(coordinates: GPSCoordinates): Promise<WaveSeries> {
+    try {
+      const response = await this.request(coordinates, 'gfsWave', ['waves']);
+      const ts: unknown = response.data?.ts;
+      const heights: unknown = response.data?.['waves_height-surface'];
+      if (!Array.isArray(ts) || !Array.isArray(heights)) return [];
+      const series: WaveSeries = [];
+      ts.forEach((time, i) => {
+        const height = heights[i];
+        if (typeof time === 'number' && typeof height === 'number' && Number.isFinite(height) && height >= 0) {
+          series.push({ time, height });
+        }
+      });
+      return series;
+    } catch (error: any) {
+      console.warn('Wave forecast unavailable (wind only):', error?.response?.status ?? error?.message);
+      return [];
+    }
+  }
+
+  /**
+   * Parse Windy API response into WindForecast objects, adding the wave height of the nearest
+   * wave forecast step (within 3 hours; the two models use different time steps).
+   */
+  private parseWindyResponse(data: any, waves: WaveSeries = []): { forecasts: WindForecast[]; error?: string } {
     const forecasts: WindForecast[] = [];
 
     try {
       const timestamps = data.ts || [];
       const windU = data['wind_u-surface'] || [];
       const windV = data['wind_v-surface'] || [];
-      const gust = data['windGust-surface'] || [];
+      // Windy names the gust series "gust-surface"; older responses used "windGust-surface"
+      const gust = data['gust-surface'] || data['windGust-surface'] || [];
 
       for (let i = 0; i < timestamps.length; i++) {
         const u = windU[i] || 0;
@@ -132,7 +176,8 @@ export class WindyService {
           windDirection: Math.round(windDirection),
           direction: Math.round(windDirection),
           gustSpeed: Math.round(gustSpeedKnots * 10) / 10,
-          waveHeight: 0, // Wave data requires separate gfsWave model call
+          // 0 when the wave model has no data for this point/time (wave alerts then can't fire)
+          waveHeight: nearestWaveHeight(waves, timestamps[i]),
         });
       }
 

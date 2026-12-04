@@ -1,6 +1,6 @@
 # Azure Deployment Guide for Lagoon 440 Backend API
 
-**Version:** 2.6.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
+**Version:** 2.6.1 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
 
 This guide covers the backend on Azure in detail. For the whole deployment in order (backend,
 Web app, CI secret, seeding), or for Docker and local host instead, see **Deployment options**
@@ -205,8 +205,9 @@ az webapp restart --resource-group lagoon440-rg --name lagoon440-api
 
 ### Option B: Using GitHub Actions
 
-`.github/workflows/azure-deploy.yml` builds and deploys the backend on every push to `main`
-(docs-only changes included). One-time setup, after the Web App exists (Step 5):
+`.github/workflows/azure-deploy.yml` builds and tests the backend on every push to `main`
+(docs-only changes included) and deploys it when the repository variable `AZURE_DEPLOY` is
+`true` (off by default). One-time setup, after the Web App exists (Step 5):
 
 1. Allow publish-profile authentication. New Web Apps have publish-profile (basic) authentication turned off, and the workflow can't
 deploy without it: the run fails at *Deploy to Azure Web App* with `No credentials found` or a
@@ -232,7 +233,12 @@ az webapp deployment list-publishing-profiles \
 3. In GitHub: **Settings → Secrets and variables → Actions → New repository secret**, name
    `AZURE_WEBAPP_PUBLISH_PROFILE`, value: the whole XML output from step 2.
 
-4. Re-run the failed *Deploy to Azure* workflow from the Actions tab, or push to `main`.
+4. Turn the deploy on: **Settings → Secrets and variables → Actions → Variables → New repository variable**, name
+   `AZURE_DEPLOY`, value `true`. The deploy runs only while this variable is `true`; unset or
+   `false` (the default), the workflow still builds and tests the backend and skips the deploy
+   step (a notice in the run says so). Set it back to `false` to pause deployments.
+
+5. Re-run the *Deploy to Azure* workflow from the Actions tab, or push to `main`.
 
 The publish profile contains deployment credentials: store it only as a GitHub secret, never
 commit it or share it. If it leaks, reset it in the Azure portal (Web App → *Overview → Reset
@@ -404,7 +410,8 @@ leaves a `Failed` account behind, so first delete it (see the entry above), then
 region access for your subscription via https://aka.ms/cosmosdbquota and retry later.
 
 ### GitHub Actions deploy fails: "No credentials found" or 401
-The `AZURE_WEBAPP_PUBLISH_PROFILE` secret is missing, or publish-profile authentication is off on
+If the run says *Azure deploy skipped*, set the repository variable `AZURE_DEPLOY` to `true`.
+Otherwise the `AZURE_WEBAPP_PUBLISH_PROFILE` secret is missing, or publish-profile authentication is off on
 the Web App. Follow **Step 7, Option B** (enable basic auth for SCM, then save the publish
 profile as the secret), and re-run the workflow.
 
@@ -452,6 +459,7 @@ Dates are when the change reached `main`. Full history (backend and frontend): `
 
 | Version | Date | Backend changes |
 |---------|------|-----------------|
+| 2.6.1 | 2026-12-04 | No backend code or setting changes; version bumped to stay in sync with the app (weather monitoring wave heights, position tracking and daylight check, and the route planner's daylight check, all in the app). Deploy workflow: deploys only when the repository variable `AZURE_DEPLOY` is `true` (off by default; build and tests still run); fails with a clear message if it is on but `AZURE_WEBAPP_PUBLISH_PROFILE` is not set. |
 | 2.6.0 | 2026-12-04 | Docs: points to the step-by-step deployment options (Azure, Docker, local host) in `DEPLOYMENT.md`. Deploy workflow fixed: it failed at startup because job-level `env` used the `runner` context (PR #13). |
 | 2.6.0 | 2026-12-04 | Passkey (WebAuthn) routes under `/api/auth/passkeys` and `/.well-known` app-association files; 12-character minimum for new passwords; email weather alerts (nodemailer); `DeviceNotRegistered` push tokens pruned; profile sync of monitoring thresholds and alert email; route sync, cloud polars and weather history endpoints extended; `CORS_ORIGINS`. New App Settings (optional): `CORS_ORIGINS`, `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS`, `WEBAUTHN_RP_NAME`, `APPLE_TEAM_ID`, `IOS_BUNDLE_ID`, `ANDROID_PACKAGE`, `ANDROID_CERT_SHA256`, `SMTP_*`, `MAIL_FROM`. Seed the default polar once: `npm run build:seed && npm run seed`. Before release: `backend/package-lock.json` updated so `npm ci` works; the deploy workflow now runs the backend tests before deploying and prunes dev dependencies; installers require Node.js 22; backend tests reconciled with 2.5.0. |
 | 2.5.0 | 2026-12-04 | Docs: App Settings notes for Meta WhatsApp name the Phone Number ID location and the System User permanent access token, and point to the new Zernio/Meta configuration reference in `DEPLOYMENT.md` Part 5. No code changes. |

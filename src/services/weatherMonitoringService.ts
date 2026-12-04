@@ -15,6 +15,8 @@ import { sendWeatherAlert } from './notificationApi';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { formatCoordsDM } from '../utils/coordinateParser';
 import { uploadActualConditions, uploadForecast } from './weatherHistorySync';
+import * as Location from 'expo-location';
+import { daylightStatus, localSolarHour, formatHour, formatUtc } from '../utils/sun';
 
 const STORM_HANDLING_CONFIG_STORAGE = 'storm_handling_config';
 
@@ -90,6 +92,53 @@ export interface MonitoringConfig {
 }
 
 const FALLBACK_SPEED_KTS = 6;
+
+// A waypoint counts as reached within this distance: the same rule as navigationService.
+const WAYPOINT_ARRIVAL_NM = 0.1;
+
+// How far ahead to look for a daylight arrival slot, and in what steps.
+const ARRIVAL_SEARCH_HOURS = 48;
+const ARRIVAL_SEARCH_STEP_MS = 15 * 60 * 1000;
+// Below this speed, slowing down is not practical; stand off and wait for daylight instead.
+const MIN_PRACTICAL_SPEED_KTS = 2;
+
+export interface PositionSubscription {
+  remove(): void;
+}
+
+/** Starts watching the boat's position; resolves to null when tracking is not available. */
+export type PositionWatcher = (onPosition: (position: GPSCoordinates) => void) => Promise<PositionSubscription | null>;
+
+/**
+ * Default watcher: the device's location through expo-location (browser geolocation on Web).
+ * It never prompts: it uses the permission the app already has and quietly does nothing
+ * without it, so monitoring keeps working from the start position.
+ */
+export const expoPositionWatcher: PositionWatcher = async (onPosition) => {
+  try {
+    const permission = await Location.getForegroundPermissionsAsync();
+    if (permission.status !== 'granted') return null;
+    return await Location.watchPositionAsync(
+      { accuracy: Location.Accuracy.Balanced, timeInterval: 60_000, distanceInterval: 200 },
+      (location) => onPosition({ latitude: location.coords.latitude, longitude: location.coords.longitude })
+    );
+  } catch (error: any) {
+    console.warn('Position tracking unavailable during monitoring:', error?.message || error);
+    return null;
+  }
+};
+
+/** Distance still to sail (NM) from the position through the unvisited waypoints. */
+export function remainingDistanceNm(route: Route, position: GPSCoordinates): number {
+  let from = position;
+  let total = 0;
+  for (const wp of route.waypoints.filter((w) => !w.arrived)) {
+    const to = { latitude: wp.latitude, longitude: wp.longitude };
+    total += calculateDistance(from, to) * (wp.sailedDistanceFactor ?? 1);
+    from = to;
+  }
+  return total;
+}
 
 /**
  * Hours still to sail from the current position to the final unvisited waypoint, using the
@@ -169,9 +218,14 @@ export class WeatherMonitoringService {
   private onStormDetected: ((alerts: WeatherAlert[], affectedWaypoints: Waypoint[]) => void) | null = null;
   // Alerts already notified in this monitoring session, for de-duplication between checks
   private notifiedAlerts = new Map<string, { severity: number; at: number }>();
+  private positionWatcher: PositionWatcher;
+  private positionSubscription: PositionSubscription | null = null;
+  // Increases on every start/stop, so a watch that resolves late from an old session is dropped
+  private watchGeneration = 0;
 
-  constructor(config: MonitoringConfig) {
+  constructor(config: MonitoringConfig, positionWatcher: PositionWatcher = expoPositionWatcher) {
     this.config = config;
+    this.positionWatcher = positionWatcher;
   }
 
   /**
@@ -202,6 +256,9 @@ export class WeatherMonitoringService {
       clearInterval(this.monitoringInterval);
     }
 
+    // Follow the boat: checks and the arrival estimate use the latest position
+    this.startPositionWatch();
+
     // Initial check
     this.performWeatherCheck();
 
@@ -220,7 +277,40 @@ export class WeatherMonitoringService {
       clearInterval(this.monitoringInterval);
       this.monitoringInterval = null;
     }
+    this.stopPositionWatch();
     this.notifiedAlerts.clear();
+  }
+
+  private startPositionWatch() {
+    this.stopPositionWatch();
+    const generation = this.watchGeneration;
+    this.positionWatcher((position) => {
+      if (generation === this.watchGeneration) this.updatePosition(position);
+    })
+      .then((subscription) => {
+        if (generation === this.watchGeneration) {
+          this.positionSubscription = subscription;
+        } else {
+          subscription?.remove(); // monitoring stopped or restarted while the watch was starting
+        }
+      })
+      .catch((error) => console.warn('Position tracking unavailable during monitoring:', error?.message || error));
+  }
+
+  private stopPositionWatch() {
+    this.watchGeneration++;
+    this.positionSubscription?.remove();
+    this.positionSubscription = null;
+  }
+
+  /** Whether the boat's position is being followed (location permission granted). */
+  isTrackingPosition(): boolean {
+    return this.positionSubscription !== null;
+  }
+
+  /** The route being monitored, with waypoints marked arrived as the boat reaches them. */
+  getRoute(): Route | null {
+    return this.currentRoute;
   }
 
   /**
@@ -393,7 +483,9 @@ export class WeatherMonitoringService {
   }
 
   /**
-   * Check if arrival will be in daytime
+   * Check that arrival at the destination is in daylight there (sunrise and sunset at the
+   * destination, worked out in UTC so the phone's time zone does not matter) and inside the
+   * user's arrival window, read as the destination's approximate local time.
    */
   private checkDaytimeArrival(alerts: WeatherAlert[]) {
     if (!this.currentRoute || !this.currentPosition) return;
@@ -402,33 +494,64 @@ export class WeatherMonitoringService {
     if (unvisitedWaypoints.length === 0) return;
 
     const finalWaypoint = unvisitedWaypoints[unvisitedWaypoints.length - 1];
-
-    const distance = calculateDistance(this.currentPosition, {
-      latitude: finalWaypoint.latitude,
-      longitude: finalWaypoint.longitude,
-    });
+    const destination = { latitude: finalWaypoint.latitude, longitude: finalWaypoint.longitude };
+    const distance = calculateDistance(this.currentPosition, destination);
 
     // Estimate arrival from the route's planned leg speeds (gap G-17)
     const { hours: hoursToArrival } = estimateRemainingHours(this.currentRoute, this.currentPosition);
-    const arrivalTime = new Date(Date.now() + hoursToArrival * 60 * 60 * 1000);
+    if (!(hoursToArrival > 0)) return;
+    const now = Date.now();
+    const arrivalTime = new Date(now + hoursToArrival * 60 * 60 * 1000);
 
-    const arrivalHour = arrivalTime.getHours();
     const startHour = this.config.arrivalStartHour ?? 6;
     const endHour = this.config.arrivalEndHour ?? 18;
+    const acceptable = (time: Date) => {
+      if (!daylightStatus(time, destination).inDaylight) return false;
+      const hour = localSolarHour(time, destination.longitude);
+      return hour >= startHour && hour < endHour;
+    };
+    if (acceptable(arrivalTime)) return;
 
-    // Check if arrival is inside the configured daylight window
-    if (arrivalHour < startHour || arrivalHour >= endHour) {
-      alerts.push({
-        id: `alert-${Date.now()}-${Math.random()}`,
-        timestamp: new Date(),
-        type: 'daytime_arrival',
-        severity: 'medium',
-        location: { latitude: finalWaypoint.latitude, longitude: finalWaypoint.longitude },
-        distance,
-        message: `Estimated arrival at ${arrivalTime.toLocaleString()} is outside daylight hours`,
-        recommendation: `Consider adjusting speed or departure time to arrive between ${startHour}:00 and ${endHour}:00`,
-      });
+    const sun = daylightStatus(arrivalTime, destination);
+    const localHour = localSolarHour(arrivalTime, destination.longitude);
+    const arrivalText = `${formatUtc(arrivalTime)} (about ${formatHour(localHour)} local)`;
+    const message = sun.inDaylight
+      ? `Estimated arrival at ${finalWaypoint.name} around ${arrivalText} is outside your arrival window ${startHour}:00-${endHour}:00 local`
+      : `Estimated arrival at ${finalWaypoint.name} around ${arrivalText} is in darkness` +
+        (sun.sunset ? ` (sunset ${formatUtc(sun.sunset)})` : '');
+
+    // Earliest later time that is in daylight and inside the window
+    let target: Date | null = null;
+    for (let t = arrivalTime.getTime() + ARRIVAL_SEARCH_STEP_MS; t <= arrivalTime.getTime() + ARRIVAL_SEARCH_HOURS * 3600000; t += ARRIVAL_SEARCH_STEP_MS) {
+      if (acceptable(new Date(t))) {
+        target = new Date(t);
+        break;
+      }
     }
+
+    let recommendation: string;
+    if (!target) {
+      recommendation = `No daylight arrival at the destination within ${ARRIVAL_SEARCH_HOURS} hours; plan the approach with extra care or choose a lit harbour`;
+    } else {
+      const targetLocal = formatHour(localSolarHour(target, destination.longitude));
+      const hoursToTarget = (target.getTime() - now) / 3600000;
+      const slowSpeed = remainingDistanceNm(this.currentRoute, this.currentPosition) / hoursToTarget;
+      recommendation =
+        slowSpeed >= MIN_PRACTICAL_SPEED_KTS
+          ? `Slow to about ${slowSpeed.toFixed(1)} kts to arrive after ${formatUtc(target)} (about ${targetLocal} local), or adjust the departure time`
+          : `Heave to or stand off offshore and approach after ${formatUtc(target)} (about ${targetLocal} local)`;
+    }
+
+    alerts.push({
+      id: `alert-${Date.now()}-${Math.random()}`,
+      timestamp: new Date(),
+      type: 'daytime_arrival',
+      severity: 'medium',
+      location: destination,
+      distance,
+      message,
+      recommendation,
+    });
   }
 
   /**
@@ -493,6 +616,20 @@ export class WeatherMonitoringService {
    */
   updatePosition(position: GPSCoordinates) {
     this.currentPosition = position;
+    if (!this.currentRoute) return;
+
+    // Mark waypoints reached (within the app's arrival distance), in route order
+    const waypoints = this.currentRoute.waypoints;
+    let changed = false;
+    const updated = waypoints.map((wp) => ({ ...wp }));
+    for (const wp of updated) {
+      if (wp.arrived) continue;
+      if (calculateDistance(position, { latitude: wp.latitude, longitude: wp.longitude }) > WAYPOINT_ARRIVAL_NM) break;
+      wp.arrived = true;
+      changed = true;
+    }
+    // Copy rather than mutate: the route object may be shared with the screens
+    if (changed) this.currentRoute = { ...this.currentRoute, waypoints: updated };
   }
 
   /**

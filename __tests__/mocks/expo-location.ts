@@ -7,3 +7,5 @@ export enum Accuracy {
   High = 4,
   BestForNavigation = 6,
 }
+export const getForegroundPermissionsAsync = async () => ({ status: 'denied' });
+export const watchPositionAsync = async (_options: unknown, _callback: unknown) => ({ remove: () => {} });
