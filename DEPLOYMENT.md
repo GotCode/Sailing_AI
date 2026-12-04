@@ -1,6 +1,6 @@
 # Lagoon 440 Sailing App - Complete Deployment Guide
 
-**Version:** 2.2.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-03 · [Change history](#change-history)
+**Version:** 2.2.1 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
 
 ## Contents
 
@@ -48,12 +48,12 @@ The Lagoon 440 Sailing App consists of two main components:
 
 The frontend also calls the Windy.com forecast API directly from the client.
 
-### Version comparison: 1.0.0 vs latest (2.2.0)
+### Version comparison: 1.0.0 vs latest (2.2.1)
 
 Compares **1.0.0** (commit `049b7d5`, the beta-tested release) with the **latest** version,
-**2.2.0**. Screens, routes, data models and sailing calculations are unchanged. 2.0.0 changed the
+**2.2.1**. Screens, routes, data models and sailing calculations are unchanged. 2.0.0 changed the
 runtime, the deployment and how the backend behaves behind Azure. 2.2.0 moves to Node 22 LTS and
-turns demo mode off by default. 2.1.0 fixes how weather alerts are
+turns demo mode off by default; 2.2.1 fixes the version display and a Settings screen crash. 2.1.0 fixes how weather alerts are
 built and delivered (see [How weather monitoring works: app vs backend](#how-weather-monitoring-works-app-vs-backend)).
 
 **Where the computing happens (same in both versions)**
@@ -1067,6 +1067,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 2.2.1 | 2026-12-04 | Profile and Settings show the real app version (read from `app.json`) instead of a hard-coded 1.0.0. Settings screen no longer crashes on open (missing `Switch` import). |
 | 2.2.0 | 2026-12-03 | **Node.js 22 LTS** for backend, CI, App Service and frontend (`engines: >=22`; Node 20 reached end-of-life April 2026). **Demo mode off by default** (`EXPO_PUBLIC_DEMO_MODE`, see 2.1); real backend login required, and sessions from demo builds are signed out. Deployment docs dated (Last updated, change history). |
 | 2.1.0 | 2026-12-03 | Weather alerts fixed: the login token now reaches the notification API, one alert per type per location, de-duplicated between checks, simulation crash fixed. Notification routes rate-limited per user, SMS budget 5/hour per user. Login/register rate limits now per client behind Azure (`TRUST_PROXY=1`). Deployment guide: resource-provider registration, failed Cosmos DB recovery, all resources in `westus2`, free tiers by default (App Service F1, Cosmos DB free tier) with upgrade path, GitHub Actions publish-profile setup, 1.0.0 vs latest comparison, weather monitoring app-vs-backend analysis. |
 | 2.0.0 | 2026-12-02 | Node.js 20 LTS for backend, CI and frontend (`engines: >=20`); CI actions v4. Deployment guide restructured (Backend Server; Frontend App with Web as default, iOS, Android). README setup steps updated. `CLAUDE.md` project rules added. Test coverage reports no longer committed. |
