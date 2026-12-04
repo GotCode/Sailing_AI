@@ -15,7 +15,7 @@ import {
   calculateBearing,
   calculateETA,
   recommendSailConfiguration,
-  calculateCourseWithTide,
+  calculateCourseToSteer,
 } from '../utils/sailingCalculations';
 
 const WAYPOINT_ARRIVAL_THRESHOLD = 0.1; // nautical miles (approximately 185 meters)
@@ -111,6 +111,7 @@ export class NavigationService {
             name: 'Current Position',
             latitude: currentData.gpsCoordinates.latitude,
             longitude: currentData.gpsCoordinates.longitude,
+            coordinates: currentData.gpsCoordinates,
             order: -1,
           };
 
@@ -138,15 +139,17 @@ export class NavigationService {
     let recommendedHeading = bearing;
     let estimatedSpeed = sailRecommendation.expectedSpeed;
 
-    if (tideData) {
-      const adjustment = calculateCourseWithTide(
+    if (tideData && tideData.speed > 0) {
+      // Steer INTO the current so the track over ground follows the bearing to the waypoint.
+      // (Previously the current was added to the heading, which pushed the boat further off track.)
+      const cts = calculateCourseToSteer(
         bearing,
         sailRecommendation.expectedSpeed,
         tideData.speed,
         tideData.direction
       );
-      recommendedHeading = adjustment.adjustedCourse;
-      estimatedSpeed = adjustment.speedOverGround;
+      recommendedHeading = cts.courseToSteer;
+      estimatedSpeed = Math.max(cts.speedOverGround, 0);
     }
 
     // Calculate ETA

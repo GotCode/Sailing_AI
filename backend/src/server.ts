@@ -4,8 +4,11 @@ import cors from 'cors';
 import morgan from 'morgan';
 import dotenv from 'dotenv';
 
-// Load environment variables
-dotenv.config();
+// Load environment variables. Tests load .env.test via setupTests and must never pick up
+// a developer's real .env (it may hold live messaging / database credentials).
+if (process.env.NODE_ENV !== 'test') {
+  dotenv.config();
+}
 
 import authRoutes from './routes/auth';
 import routeRoutes from './routes/routes';
@@ -14,9 +17,14 @@ import notificationRoutes from './routes/notifications';
 import polarRoutes from './routes/polars';
 import { parseTrustProxy } from './config/trustProxy';
 import { findConfigProblems } from './config/env';
+import passkeyRoutes from './routes/passkeys';
+import wellKnownRoutes from './routes/wellKnown';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+// Security: don't advertise the framework
+app.disable('x-powered-by');
 
 // Trust proxy: tells Express how many reverse proxies sit in front of the app, so
 // req.ip (used by the auth rate limiters) is the real client address rather than
@@ -25,13 +33,26 @@ const PORT = process.env.PORT || 3000;
 app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
 
 // Middleware
-app.use(cors());
-app.use(morgan('combined'));
+// CORS: restrict to configured origins in production (comma-separated), allow all otherwise
+const corsOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+app.use(cors(corsOrigins.length > 0 ? { origin: corsOrigins } : undefined));
+
+// Request logging (silenced during automated tests)
+if (process.env.NODE_ENV !== 'test') {
+  app.use(morgan('combined'));
+}
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Routes
+// Passkey routes are mounted before the general auth router so their paths are explicit
+app.use('/api/auth/passkeys', passkeyRoutes);
 app.use('/api/auth', authRoutes);
+// Passkey domain association for the iOS / Android apps
+app.use('/.well-known', wellKnownRoutes);
 app.use('/api/routes', routeRoutes);
 app.use('/api/weather', weatherRoutes);
 app.use('/api/notifications', notificationRoutes);
@@ -81,6 +102,9 @@ export const startServer = async () => {
   }
 
   try {
+    if (!process.env.JWT_SECRET) {
+      throw new Error('JWT_SECRET environment variable is not set');
+    }
     const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/lagoon440';
 
     await mongoose.connect(mongoUri);

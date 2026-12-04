@@ -14,6 +14,10 @@ import SettingsScreen from './src/screens/SettingsScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import RegisterScreen from './src/screens/RegisterScreen';
 import { initializeWindyService } from './src/services/windyService';
+import { configureForegroundNotifications } from './src/services/pushNotifications';
+
+// Show weather alerts as banners with sound even while the app is open
+configureForegroundNotifications();
 
 const WINDY_API_KEY_STORAGE = 'windy_api_key';
 

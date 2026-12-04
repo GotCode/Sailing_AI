@@ -1,7 +1,7 @@
 // Login Screen for Sailing AI
 // Allows users to authenticate with email and password
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -14,6 +14,8 @@ import {
   ScrollView,
 } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
+import { DEMO_MODE } from '../config/api';
+import { isPasskeyCancellation, isPasskeySupported } from '../services/passkeyClient';
 
 interface LoginScreenProps {
   onNavigateToRegister: () => void;
@@ -25,7 +27,26 @@ export default function LoginScreen({ onNavigateToRegister }: LoginScreenProps) 
   const [isLoading, setIsLoading] = useState(false);
   // Errors are shown in the form: React Native's alert dialog does nothing on Web
   const [formError, setFormError] = useState<string | null>(null);
-  const { login } = useAuth();
+    const { login, loginWithPasskey } = useAuth();
+  const [passkeyAvailable, setPasskeyAvailable] = useState(false);
+
+  useEffect(() => {
+    if (!DEMO_MODE) isPasskeySupported().then(setPasskeyAvailable);
+  }, []);
+
+  const handlePasskeyLogin = async () => {
+    setIsLoading(true);
+    setFormError(null);
+    try {
+      await loginWithPasskey();
+    } catch (error: any) {
+      if (!isPasskeyCancellation(error)) {
+        setFormError(error.message || 'Passkey sign-in failed. Please try again or use your password.');
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleLogin = async () => {
     if (!email || !password) {
@@ -124,6 +145,19 @@ export default function LoginScreen({ onNavigateToRegister }: LoginScreenProps) 
               <Text style={styles.buttonText}>Sign In</Text>
             )}
           </TouchableOpacity>
+
+          {/* Passkey sign-in (no password) */}
+          {passkeyAvailable && (
+            <TouchableOpacity
+              style={[styles.button, styles.passkeyButton, isLoading && styles.buttonDisabled]}
+              onPress={handlePasskeyLogin}
+              disabled={isLoading}
+              accessibilityRole="button"
+              accessibilityLabel="Sign in with a passkey"
+            >
+              <Text style={styles.passkeyButtonText}>🔑 Sign in with a passkey</Text>
+            </TouchableOpacity>
+          )}
 
           {/* Register Link */}
           <View style={styles.registerContainer}>
@@ -250,6 +284,17 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: {
     backgroundColor: '#AAA',
+  },
+  passkeyButton: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#0066CC',
+    marginTop: 12,
+  },
+  passkeyButtonText: {
+    color: '#0066CC',
+    fontSize: 16,
+    fontWeight: '600',
   },
   buttonText: {
     color: '#FFFFFF',

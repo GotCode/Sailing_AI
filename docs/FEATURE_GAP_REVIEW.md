@@ -1,0 +1,88 @@
+# Feature Gap Review — README vs. Implementation
+
+**Date:** 2026-12-01, gap status updated 2026-12-04 (2.6.0) · **Scope:** root app (`App.tsx`, `src/`), `backend/`, docs. The stale nested `Sailing_AI/` duplicate has been deleted. All of its files matched the repo's committed history.
+
+Legend: ✅ implemented · 🟡 partial · ❌ missing · 🔧 fixed in this change
+
+## 1. Summary
+
+The sailing logic (sail recommendations, polars, navigation maths, GPX, weather alert rules) is largely implemented. The main gap was **integration between the app and the cloud backend**: the backend exposed auth, route sync, polar storage, weather history and notifications, but the app was hard-wired to offline demo mode and never called most of those endpoints. As of 2.6.0 every gap in section 3 is implemented and covered by acceptance tests. Two safety defects in the navigation logic were also found and fixed.
+
+## 2. Feature matrix
+
+| README feature | Status | Evidence / notes |
+|---|---|---|
+| **Sailing tab** — GPS tracking | ✅ | `expo-location` in `SailingScreenEnhanced.tsx` |
+| Manual wind speed / TWA input | ✅ | `utils/validation.ts` |
+| Windy.com forecast (wind, gusts, waves) | ✅ | `services/windyService.ts`; key entered in **Settings** (README said edit source — doc fixed) |
+| Sail configuration (main, jib, asym, spinnaker, Code Zero, storm jib) | ✅ 🔧 | `recommendSailConfiguration`; TWA > 180° defect fixed (D-01) |
+| Speed from Lagoon 440 polars | ✅ | `data/lagoon440Polar.ts` interpolation |
+| Speed / Comfort / Mixed modes | ✅ 🔧 | **Mixed** weighs speed and comfort: it sails like Speed when the ride is comfortable, and gives up speed (comfort sail plan) and adds distance (tacks at 60°, gybes at 150°) when it isn't. `assessComfort`, `planComfortRouting` in `utils/sailingCalculations.ts` (AT-MIXED-01…14) |
+| Tide/current input | ✅ 🔧 | heading correction was applied the wrong way (D-02) |
+| Navigation recommendation (distance, bearing, heading, ETA, sails) | ✅ | `services/navigationService.ts` |
+| **Route tab** — add / edit / delete / reorder waypoints | ✅ | `RouteScreenEnhanced.tsx` |
+| GPX import / export | ✅ 🔧 | also KML/CSV; invalid coordinates and unescaped KML fixed (D-03, D-04) |
+| Route activation, arrival detection (0.1 nm) | ✅ | `NavigationService.updateNavigation` |
+| **Polar tab** — 6 sail configurations, VMG, tables, JSON/CSV import/export | ✅ | |
+| "8+ wind speed curves per configuration" | ✅ 🔧 | All six configurations have 8+ curves; generated curves are flagged as estimated (G-11, AT-POL-04…04d) |
+| Polar cloud storage, browse public, clone | ✅ 🔧 | Polar tab **Cloud polars** panel (`components/CloudPolarPanel.tsx`, `services/polarCloud.ts`); route planning uses the chosen polar (G-06, AT-PCLOUD-01…05). Default polar seeded (🔧 G-09) |
+| **Weather monitoring** — interval/forecast window, storm (>40 kts), squall, high wind/waves, daytime arrival | ✅ 🔧 | `weatherMonitoringService.ts`; arrival estimate uses the planned leg speeds (G-17, AT-WXM-13…16) |
+| Push, SMS, WhatsApp & email notifications | ✅ 🔧 | Device push token obtained and registered at sign-in, removed at sign-out; tokens Expo reports as gone are pruned (G-03, `services/pushNotifications.ts`, AT-PUSHREG-01…07, AT-PUSH-01…04). SMS/WhatsApp through Zernio and Meta (2.4.0/2.5.0). Auth token passed (🔧 G-04); duplicates fixed (🔧 G-05) |
+| Weather history / forecast accuracy | ✅ 🔧 | Each checked forecast uploaded; forecast-accuracy card in Weather Monitor (G-07, `services/weatherHistorySync.ts`, `components/ForecastAccuracyCard.tsx`, AT-WHIST-01…05) |
+| **Cloud backend & accounts** — JWT auth | 🟡 🔧 | Backend complete; app had `DEMO_MODE = true` hard-coded (🔧 G-01, now `EXPO_PUBLIC_DEMO_MODE`) |
+| Multi-user support | ✅ (backend) | Per-user isolation verified by acceptance tests |
+| Route sync to cloud | ✅ 🔧 | Offline-first: saved on the device first, queued, and synced with `/api/routes` when online (G-02, `services/routeStore.ts`, AT-SYNC-01…10) |
+| Profile management (notification prefs, monitoring config) | ✅ 🔧 | Monitoring and notification settings saved to `PUT /api/auth/profile` and loaded on a new device, from Weather Monitor rather than the Profile screen (G-08, `services/profileSync.ts`, AT-PSYNC-01…05) |
+| Email notifications preference | ✅ 🔧 | High and critical alerts emailed through SMTP (`services/mailer.ts`, `SMTP_*`) (G-16, AT-EMAIL-01…04) |
+| `src/config/api.ts` (listed in project structure) | 🔧 | Did not exist; now created |
+| `expo-sensors` (compass) | ✅ 🔧 | Magnetometer heading when GPS speed < 1 kt (G-14, `hooks/useCompassHeading.ts`, AT-COMPASS-01…06) |
+| Map view ("Future Enhancements") | 🔧 | Offline SVG chart existed; **Google Maps now the default map** |
+
+## 3. Gaps (all implemented in 2.6.0)
+
+| ID | Priority | Gap | Implementation | Tests |
+|---|---|---|---|---|
+| G-02 | High | Route sync | `services/routeStore.ts`: offline-first store with a sync queue; `/api/routes` when online | AT-SYNC-01…10 |
+| G-03 | High | Device push tokens | `services/pushNotifications.ts` (`expo-notifications`, `expo-device`): permission, `getExpoPushTokenAsync({ projectId })`, `POST /api/auth/push-token` at sign-in, unregister at sign-out; backend prunes `DeviceNotRegistered` tokens | AT-PUSHREG-01…07, AT-PUSH-01…04 |
+| G-08 | Medium | Profile sync | `services/profileSync.ts`, from Weather Monitor (the Profile screen itself doesn't save to the server) | AT-PSYNC-01…05 |
+| G-06 | Medium | Polar cloud | Polar tab: save, browse public, copy (`components/CloudPolarPanel.tsx`, `services/polarCloud.ts`) | AT-PCLOUD-01…05 |
+| G-07 | Medium | Weather history | `services/weatherHistorySync.ts`; `components/ForecastAccuracyCard.tsx` | AT-WHIST-01…05 |
+| G-11 | Low | Polar data density | Curves added for all configurations, flagged as estimated | AT-POL-04…04d |
+| G-14 | Low | Compass | `hooks/useCompassHeading.ts` (Magnetometer below 1 kt) | AT-COMPASS-01…06 |
+| G-16 | Low | Email alerts | `backend/src/services/mailer.ts` (nodemailer, `SMTP_*`) | AT-EMAIL-01…04 |
+| G-17 | Low | Daytime arrival estimate | Planned leg speeds and tacking distance | AT-WXM-13…16 |
+| — | — | Mixed mode (speed vs comfort) | Reduce speed or add distance when the ride is uncomfortable | AT-MIXED-01…14 |
+| ~~G-18~~ | 🔧 Fixed | Expo SDK 54 threw when the classic file API was imported from `expo-file-system`, which broke polar and GPX export. | Imports switched to `expo-file-system/legacy` | — |
+
+Not yet verified on a device: push delivery (needs an EAS project, APNs/FCM credentials and a development or production build) and the Magnetometer heading.
+
+## 4. Defects found and fixed
+
+| ID | Severity | Defect | Fix | Test |
+|---|---|---|---|---|
+| D-01 | **Safety** | `recommendSailConfiguration` treated TWA > 180° as downwind. Route planning passes `abs(windDir − bearing)` (0–359), so wind 20° off the bow on port (TWA 340) produced a **spinnaker run** recommendation. | Normalise TWA to 0–180° inside the function. | AT-SPEED-02, AT-SPEED-03 |
+| D-02 | **Safety** | With tide/current entered, "recommended heading" was the *resulting course over ground* — it added the set to the heading, steering the boat further off track. | New `calculateCourseToSteer` (steers into the current); flags non-achievable cross-currents. | AT-NAV-05b/c, AT-NAV-11 |
+| D-03 | Medium | GPX import accepted `NaN` / out-of-range coordinates. | Invalid points dropped and re-numbered. | AT-GPX-05 |
+| D-04 | Medium | KML export didn't XML-escape names (`Miami & Bimini` produced an invalid file). | Escaped. | AT-GPX-06 |
+| D-05 | Medium | Backend returned 500 for validation errors and malformed ids. | `utils/errors.ts` → 400 / 404. | AT-ROUTE-06, AT-POLAR-02, AT-WX-02 |
+| D-06 | Medium | Activating an unknown route id deactivated the user's current active route. | Look up the route first. | AT-ROUTE-09 |
+| D-07 | Low | Forecast accuracy treated 350° vs 10° as a 340° error. | Circular difference. | AT-WX-03 |
+| D-08 | Medium (security) | Polar search built a `RegExp` from raw user input (ReDoS). | Escaped + length-limited. | AT-POLAR-06 |
+| D-09 | Low | Missing alert/message bodies caused 500s. | 400 validation. | AT-NOTIF-02/06 |
+| D-10 | Medium (security) | Tests loaded the developer's real `backend/.env` (live messaging credentials). | `.env` skipped under `NODE_ENV=test`; messaging provider vars cleared. | — |
+| D-11 | Low | No validation on routes (≥ 2 waypoints, coordinate ranges). | `express-validator`. | AT-ROUTE-02/03 |
+| D-12 | Low | API started without `JWT_SECRET` and failed only at first login. | Fail fast at startup. | — |
+| D-13 | Low | Deploy workflow used Node 18 (EOL) and deployed untested code. | Node 22 + test gate. | — |
+
+## 5. Security
+
+**Implemented**
+- 🔧 **Passkeys (WebAuthn)**: password-less, phishing-resistant sign-in on web, iOS and Android, with user verification, single-use challenges, origin/RP checks and clone detection. See `docs/PASSKEYS.md` (AT-PASSKEY-01…16, AT-SEC-03…07).
+- 🔧 **Password minimum raised from 6 to 12 characters** in the app and API; passwords over bcrypt's 72-byte limit are refused instead of silently truncated (AT-AUTH-03, AT-SEC-01/02). Existing shorter passwords still sign in.
+
+**Still open (decisions for you)**
+- Add a breached-password check (e.g. the HaveIBeenPwned k-anonymity API) and a change-password endpoint, so users with old short passwords can be prompted to update.
+- JWTs live 30 days with no revocation; the app stores them in `AsyncStorage`. Prefer `expo-secure-store` and shorter tokens with refresh.
+- CORS is open unless `CORS_ORIGINS` is set — set it in production (the Docker stack uses same-origin via nginx, so it isn't needed there).
+- `express-validator`'s `normalizeEmail()` strips dots from Gmail addresses; existing accounts depend on it, so it was left as-is.
+- `calculateETA` returns 0 when speed ≤ 0, which can read as "arrived"; the UI should show "—".

@@ -1,0 +1,99 @@
+# Sailing AI full stack: MongoDB + API + web front-end.
+#
+#   cd deploy
+#   cp .env.example .env        # then edit: JWT_SECRET, Google key, ...
+#   docker compose up -d --build
+#   open http://localhost:8080
+#
+# Mongo is only reachable inside the compose network. The API is published on
+# 127.0.0.1:3000 for mobile development; put a TLS reverse proxy in front for production.
+name: sailing-ai
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    image: sailing-ai-api:latest
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      MONGODB_URI: mongodb://mongo:27017/lagoon440
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in deploy/.env (e.g. openssl rand -hex 48)}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      # 1 = nginx only (LAN mode); 2 = Caddy HTTPS + nginx (set by server.ps1 / server.sh)
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      # Passkeys - see docs/PASSKEYS.md
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
+      WEBAUTHN_RP_NAME: ${WEBAUTHN_RP_NAME:-Sailing AI}
+      WEBAUTHN_ORIGINS: ${WEBAUTHN_ORIGINS:-http://localhost:8080}
+      ANDROID_CERT_SHA256: ${ANDROID_CERT_SHA256:-}
+      APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      WINDY_API_KEY: ${WINDY_API_KEY:-}
+      ZERNIO_API_KEY: ${ZERNIO_API_KEY:-}
+      ZERNIO_SMS_FROM: ${ZERNIO_SMS_FROM:-}
+      ZERNIO_WHATSAPP_ACCOUNT_ID: ${ZERNIO_WHATSAPP_ACCOUNT_ID:-}
+      ZERNIO_WHATSAPP_TEMPLATE: ${ZERNIO_WHATSAPP_TEMPLATE:-}
+      META_WHATSAPP_PHONE_NUMBER_ID: ${META_WHATSAPP_PHONE_NUMBER_ID:-}
+      META_WHATSAPP_ACCESS_TOKEN: ${META_WHATSAPP_ACCESS_TOKEN:-}
+      META_WHATSAPP_TEMPLATE: ${META_WHATSAPP_TEMPLATE:-}
+      SMTP_URL: ${SMTP_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      MAIL_FROM: ${MAIL_FROM:-}
+    ports:
+      - "127.0.0.1:${API_PORT:-3000}:3000"
+
+  # One-shot job: loads the factory Lagoon 440 polar (idempotent)
+  seed:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    image: sailing-ai-api:latest
+    depends_on:
+      mongo:
+        condition: service_healthy
+      api:
+        condition: service_started
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/lagoon440
+    command: ["node", "dist-seed/backend/scripts/seed-default-polar.js"]
+    restart: "no"
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+      args:
+        EXPO_PUBLIC_API_URL: /api
+        EXPO_PUBLIC_DEMO_MODE: "false"
+        EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${EXPO_PUBLIC_GOOGLE_MAPS_API_KEY:-}
+        EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID: ${EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID:-}
+    image: sailing-ai-web:latest
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      # WEB_BIND=0.0.0.0 lets other devices on the network connect; 127.0.0.1 = this machine only
+      - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-8080}:80"
+
+volumes:
+  mongo-data:

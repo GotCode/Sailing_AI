@@ -1,6 +1,6 @@
 # Lagoon 440 Sailing App - Complete Deployment Guide
 
-**Version:** 2.5.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
+**Version:** 2.6.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
 
 ## Contents
 
@@ -49,7 +49,7 @@ The Lagoon 440 Sailing App consists of two main components:
 
 The frontend also calls the Windy.com forecast API directly from the client.
 
-### Version comparison: 1.0.0 vs latest (2.5.0)
+### Version comparison: 1.0.0 vs latest (2.6.0)
 
 Compares **1.0.0** (commit `049b7d5`, the beta-tested release) with the **latest** version,
 **2.5.0**. Screens, routes, data models and sailing calculations are unchanged, except that 2.4.0 sends SMS and WhatsApp alerts through Zernio instead of Twilio and 2.5.0 sends WhatsApp through Meta first, with Zernio as the backup. 2.0.0 changed the
@@ -88,7 +88,7 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 | Deployment repeatability | Steps failed on new subscriptions (unregistered providers, East US capacity, failed-state Cosmos accounts) with no guidance | Provider registration, region choice, failed-account recovery and CI publish-profile setup documented, each with a troubleshooting entry |
 | Weather alert delivery | No alert ever reached push/SMS (token never passed); a storm produced dozens of duplicate alerts per check; starting a simulation crashed | Alerts reach the backend (outside demo mode); one alert per type per location, de-duplicated between checks; simulation fixed (2.1.0) |
 | CI pipeline | `actions/checkout@v3`, `setup-node@v3` (deprecated Node 16 action runtime) | `@v4` actions; builds on Node 22 |
-| Automated tests (backend) | 1 test (health endpoint) | 60 tests: health, per-client rate limiting, proxy-setting parsing, port stripping, notifications, startup configuration check, API error replies |
+| Automated tests (backend) | 1 test (health endpoint) | 155 backend tests (unit and API acceptance: auth, passkeys, routes, polars, weather, notifications, rate limiting, configuration, API errors) and 142 front-end acceptance tests; CI runs both on every pull request |
 | Repository hygiene | Coverage reports committed | Coverage reports ignored |
 | Availability on free tier | n/a (B1, Always On) | F1 adds cold starts and a daily CPU cap; App Service stops the app when the cap is reached |
 
@@ -198,6 +198,29 @@ WhatsApp can go through **Meta's WhatsApp Cloud API** (primary, `META_WHATSAPP_*
 to Zernio only if the Meta send fails. Unusable `META_WHATSAPP_*` settings log
 `Meta WhatsApp disabled: ...` and leave Zernio in use. See
 [WhatsApp through Meta (primary channel)](#whatsapp-through-meta-primary-channel).
+
+**Added in 2.6.0** (all optional):
+
+| Variable | Required | Purpose |
+|----------|----------|---------|
+| `CORS_ORIGINS` | Recommended in production | Comma-separated Web origins allowed to call the API (e.g. `https://sailing.example.com`). Unset = all origins (local development). |
+| `SMTP_URL` *or* `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` | Only for email alerts | SMTP server for **email weather alerts** (high and critical), sent with nodemailer to the user's alert email or account email. Unset = no email. `SMTP_PASS` is a secret. |
+| `MAIL_FROM` | With SMTP | Sender, e.g. `"Sailing AI <alerts@example.com>"`. |
+| `WEBAUTHN_RP_ID` | For passkeys | Passkey domain: the Web app's host name, no scheme or port (e.g. `sailing.example.com`; `localhost` locally). Must equal the app's `EXPO_PUBLIC_PASSKEY_RP_ID`. |
+| `WEBAUTHN_RP_NAME` | No (default `Sailing AI`) | Name shown in the passkey prompt. |
+| `WEBAUTHN_ORIGINS` | For passkeys | Comma-separated origins allowed to use passkeys (e.g. `https://sailing.example.com`). |
+| `APPLE_TEAM_ID`, `IOS_BUNDLE_ID` | iOS passkeys | Served in `/.well-known/apple-app-site-association`. |
+| `ANDROID_PACKAGE`, `ANDROID_CERT_SHA256` | Android passkeys | Served in `/.well-known/assetlinks.json`. |
+
+Passwords for **new** accounts and password changes now need **at least 12 characters**
+(existing accounts still sign in). See `docs/PASSKEYS.md` for the passkey setup, including the
+`.well-known` files that must be served from the `WEBAUTHN_RP_ID` domain.
+
+**Seed the default polar** (once per database, after the first deploy):
+
+```bash
+cd backend && npm run build:seed && npm run seed
+```
 
 Generate a strong JWT secret:
 
@@ -459,7 +482,9 @@ az webapp cors add \
 ```
 
 For local development, `http://localhost:8081` (the Expo web dev server) also needs access;
-the backend's default `cors()` middleware already allows it when running locally.
+the backend allows all origins when `CORS_ORIGINS` is unset. In production, also set the
+`CORS_ORIGINS` App Setting to the same origin(s), so the API itself refuses other sites
+(since 2.6.0).
 
 ### Step 7: Monitor the backend
 
@@ -511,6 +536,17 @@ and register through the backend, so the backend must be deployed and `EXPO_PUBL
 Never set it to `true` for builds you give to testers or users. Anyone who signed in with an
 earlier demo build is signed out on first launch of a non-demo build and must register (or log in)
 for real.
+
+**Google Maps (default map, since 2.6.0)** — the route map uses Google Maps on all platforms and
+falls back to the offline chart when no key is set. Web reads `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`
+(Maps JavaScript API, restricted by HTTP referrer; optional `EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID`);
+iOS and Android read `GOOGLE_MAPS_IOS_API_KEY` / `GOOGLE_MAPS_ANDROID_API_KEY` at build time
+through `app.config.js`. See `docs/GOOGLE_MAPS_SETUP.md`.
+
+**Passkeys** — `EXPO_PUBLIC_PASSKEY_RP_ID` (= backend `WEBAUTHN_RP_ID`) turns on passkey sign-in
+in the iOS/Android builds; on Web the browser's passkey support is used. See `docs/PASSKEYS.md`.
+
+All front-end settings are listed in the root `.env.example`.
 
 **App identity** — `app.json` holds shared metadata: `name` (`Lagoon 440 Sailing`),
 `slug`, `version` and icon. Bump `version` for each release. The native splash screen is set in the
@@ -1253,6 +1289,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 2.6.0 | 2026-12-04 | **Passkeys** (WebAuthn, `@simplewebauthn/server` + `@simplewebauthn/browser` / `react-native-passkey`) for sign-in, and a **12-character minimum** for new passwords. **Google Maps** as the default route map (react-native-maps Google provider on iOS/Android, Maps JavaScript API on Web, offline chart fallback). **Push tokens** are now obtained and registered on sign-in (`expo-notifications`), and tokens Expo reports as `DeviceNotRegistered` are pruned. **Email weather alerts** (nodemailer, `SMTP_*`). **Mixed sailing mode** weighs speed and comfort: in uncomfortable sea states it reduces speed or adds distance. Offline-first **route sync** across devices, cloud **polar library**, forecast-accuracy history, monitoring settings synced to the profile (thresholds, push/email; SMS/WhatsApp still use their own Save button), compass heading. New `CORS_ORIGINS`, `WEBAUTHN_*`, `SMTP_*` settings (see Part 1, Step 1). Front-end and backend acceptance tests (`npm test`, `npm run test:acceptance`); Docker Compose / Caddy server deployment (`deploy/`), backend installers and front-end build scripts (`installers/`), architecture and setup docs in `docs/`. New dependencies need `npm install` (lockfiles not yet regenerated). Before release: lockfiles updated so `npm ci` works (Docker builds, CI, Azure deploy); shell scripts marked executable; installers require Node.js 22 (app build 22.13+); `expo-notifications` ~58.1.11; CI workflow (`.github/workflows/ci.yml`) and the test-gated deploy workflow put in place; tests reconciled with 2.5.0 (rate-limit, 404, passkey and email-result tests; KML test now parses the export); the app type-check skips the Jest test files and web map code no longer needs DOM types; feature gap review and test catalogue updated. |
 | 2.5.0 | 2026-12-04 | Docs: Part 5 now has a **configuration reference** for every Zernio and Meta WhatsApp setting, using the providers' own terms (Zernio: API key, SMS-enabled number, carrier registration 10DLC / toll-free, account ID, approved template, `UTILITY` category; Meta: Phone Number ID, WhatsApp Business Account ID, System User permanent access token, `whatsapp_business_management` / `whatsapp_business_messaging`). Added how to connect WhatsApp to Zernio (Embedded Signup or credentials, and the webhook-redirect warning), the template's variable rules, and the STOP opt-out (`409`). Removed statements no source backs (a `403` for unregistered US numbers, an "API Keys" menu name, Meta test-recipient and pricing details). |
 | 2.5.0 | 2026-12-04 | **WhatsApp through Meta's WhatsApp Cloud API as the primary channel, Zernio kept as the secondary one** (approach from the open-source [wacrm](https://github.com/ArnasDon/wacrm) project, MIT). New optional settings `META_WHATSAPP_PHONE_NUMBER_ID`, `META_WHATSAPP_ACCESS_TOKEN` (secret), `META_WHATSAPP_TEMPLATE`, `META_WHATSAPP_TEMPLATE_LANGUAGE`; same `weather_alert` template as Zernio. With both configured, WhatsApp goes to Meta and falls back to Zernio if Meta fails; a fallback counts as one message in the 5 / hour budget. SMS still goes through Zernio only. Replies and alert results include `provider` (`meta` / `zernio`); Weather Monitor shows it after **Test WhatsApp**. Unusable `META_WHATSAPP_*` settings log `Meta WhatsApp disabled: ...` and leave Zernio in use. No new dependencies. |
 | 2.4.0 | 2026-12-04 | **Zernio replaces Twilio** for SMS alerts and adds **WhatsApp**: critical weather alerts go by SMS and/or WhatsApp (approved message template) through Zernio, as each user chooses (`ZERNIO_*` settings, see Part 5; `twilio` package and `TWILIO_*` settings removed). `POST /api/notifications/sms` and new `POST /api/notifications/whatsapp` send a test message; the per-user budget (5 / hour) is shared by SMS and WhatsApp; new `notificationPreferences.whatsapp`. Weather Monitor: SMS and WhatsApp switches, number, **Save**, **Test SMS** / **Test WhatsApp**, with results shown on screen; the number and switches are now saved on the profile (before, the SMS number and switch never left the app, so no SMS was ever sent). Profile updates check the number (E.164) and update only the notification channels sent. Missing, placeholder or invalid `ZERNIO_*` settings turn the channel off with a `... disabled: ...` log line instead of failing; this also fixes the startup crash (`accountSid must start with AC`) with the Twilio placeholders from `.env.example` (released on the branch as 2.3.1). App type-check no longer includes the backend (`tsconfig.json` excludes `backend/`), and app code uses `globalThis` and portable timer types instead of Node-only ones. `npm run web` on Windows no longer prints Node 24's `DEP0190` deprecation warning. |

@@ -6,6 +6,9 @@ Guidance for Claude Code when working in this repository.
 
 - **Frontend**: Expo / React Native app in the repo root (`App.tsx`, `src/`, `app.json`, `package.json`). Targets Web, iOS and Android.
 - **Backend**: Node.js/Express API in `backend/` (`backend/src/`, `backend/package.json`), deployed to Azure App Service.
+- **Architecture**: read `docs/ARCHITECTURE.md` first (system diagram, dependent services, modules, API). Other docs: `docs/INSTALLATION.md`, `docs/ACCEPTANCE_TESTS.md`, `docs/FEATURE_GAP_REVIEW.md`, `docs/PASSKEYS.md`, `docs/GOOGLE_MAPS_SETUP.md`.
+- **Tests**: front-end acceptance tests in `__tests__/acceptance/` (Jest + ts-jest in Node; native modules mocked through `jest.config.js` → `__tests__/mocks/`). API acceptance tests in `backend/src/__tests__/acceptance/` (supertest + mongodb-memory-server, or `MONGODB_URI_TEST`).
+- **Deployment tooling**: `deploy/` (Docker Compose stack, `server.ps1` / `server.sh`, Caddy HTTPS, nginx), `installers/` (backend service installers, front-end build scripts), `eas.json` (mobile builds). CI: `.github/workflows/ci.yml` (pull requests and `main`) and `azure-deploy.yml` (deploy on push to `main`).
 
 ## Rules
 
@@ -25,6 +28,15 @@ Guidance for Claude Code when working in this repository.
 - Frontend (Web): `npm run web`
 - Backend dev: `cd backend && npm run dev`
 - Backend build/test: `npm run build:backend`, `npm run test:backend`
+- Front-end tests: `npm test`; all acceptance suites: `npm run test:acceptance`
+- Multi-user server in Docker: `deploy/server.ps1` (Windows) or `deploy/server.sh`
+
+## Conventions
+
+- Every new feature gets acceptance tests named `AT-<AREA>-NN` and an entry in `docs/ACCEPTANCE_TESTS.md`.
+- Keep `docs/ARCHITECTURE.md` (architecture spec and technology) current when adding modules, services or dependencies.
+- Offline-first: on-device logic must work without a network; cloud calls go through `src/services/apiClient.ts` and `src/services/session.ts` and degrade quietly (demo mode / offline).
+- Safety-relevant sailing maths (TWA normalisation, course to steer, comfort routing) must keep their regression tests.
 
 ## Deployment note
 

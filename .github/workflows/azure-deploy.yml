@@ -1,3 +1,6 @@
+# Backend deploy to Azure App Service on every push to main, gated on the backend tests.
+# The mongodb-memory-server binary is cached outside backend/ so it is not shipped to Azure,
+# and dev dependencies are pruned before packaging.
 name: Deploy to Azure
 
 on:
@@ -6,9 +9,18 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: azure-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    env:
+      MONGOMS_DOWNLOAD_DIR: ${{ runner.temp }}/mongodb-binaries
 
     steps:
       - uses: actions/checkout@v4
@@ -17,19 +29,30 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
 
       - name: Install backend dependencies
-        run: |
-          cd backend
-          npm ci
+        working-directory: backend
+        run: npm ci
 
       - name: Build backend
+        working-directory: backend
+        run: npm run build
+
+      # Gate deployment on the unit + acceptance suite (in-memory MongoDB)
+      - name: Test backend
+        working-directory: backend
+        run: npm test -- --ci
+
+      - name: Prune dev dependencies and test artefacts
+        working-directory: backend
         run: |
-          cd backend
-          npm run build
+          npm prune --omit=dev
+          rm -rf coverage
 
       - name: Deploy to Azure Web App
-        uses: azure/webapps-deploy@v2
+        uses: azure/webapps-deploy@v3
         with:
           app-name: 'lagoon440-api'
           publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}

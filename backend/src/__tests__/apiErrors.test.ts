@@ -24,7 +24,7 @@ function loadApp(): Express {
   return app;
 }
 
-const newUser = { name: 'Sailor', email: 'sailor@example.com', password: 'secret123' };
+const newUser = { name: 'Sailor', email: 'sailor@example.com', password: 'secret123-sail' };
 
 describe('API errors the app can show', () => {
   let errorSpy: jest.SpyInstance;
@@ -46,7 +46,7 @@ describe('API errors the app can show', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('Please enter a valid email address.');
-    expect(res.body.error).toContain('Password must be at least 6 characters long.');
+    expect(res.body.error).toContain('Password must be at least 12 characters long.');
     expect(Array.isArray(res.body.errors)).toBe(true);
   });
 

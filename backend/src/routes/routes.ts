@@ -1,6 +1,8 @@
 import express from 'express';
+import { body, validationResult } from 'express-validator';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
 import Route from '../models/Route';
+import { handleRouteError } from '../utils/errors';
 
 const router = express.Router();
 
@@ -32,8 +34,7 @@ router.get('/', authMiddleware, async (req: AuthRequest, res) => {
       },
     });
   } catch (error) {
-    console.error('Fetch routes error:', error);
-    res.status(500).json({ error: 'Failed to fetch routes' });
+    handleRouteError(res, error, 'Failed to fetch routes');
   }
 });
 
@@ -47,34 +48,75 @@ router.get('/:id', authMiddleware, async (req: AuthRequest, res) => {
 
     res.json({ route });
   } catch (error) {
-    console.error('Fetch route error:', error);
-    res.status(500).json({ error: 'Failed to fetch route' });
+    handleRouteError(res, error, 'Failed to fetch route');
   }
 });
 
+const waypointCoordinateValidators = [
+  body('waypoints.*.latitude').optional().isFloat({ min: -90, max: 90 }),
+  body('waypoints.*.longitude').optional().isFloat({ min: -180, max: 180 }),
+];
+
+const createRouteValidators = [
+  body('name').isString().trim().isLength({ min: 1, max: 200 }),
+  body('clientId').optional().isString().isLength({ min: 1, max: 100 }),
+  body('startDate').optional({ values: 'null' }).isISO8601(),
+  body('waypoints').isArray({ min: 2 }).withMessage('A route needs at least 2 waypoints'),
+  ...waypointCoordinateValidators,
+];
+
+const updateRouteValidators = [
+  body('name').optional().isString().trim().isLength({ min: 1, max: 200 }),
+  body('startDate').optional({ values: 'null' }).isISO8601(),
+  body('waypoints').optional().isArray({ min: 2 }).withMessage('A route needs at least 2 waypoints'),
+  ...waypointCoordinateValidators,
+];
+
 // Create route
-router.post('/', authMiddleware, async (req: AuthRequest, res) => {
+router.post('/', authMiddleware, createRouteValidators, async (req: AuthRequest, res: express.Response) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ errors: errors.array() });
+  }
   try {
-    const { name, waypoints } = req.body;
+    const { name, waypoints, clientId, startDate } = req.body;
+
+    // Idempotent upload: retrying a create (e.g. after a dropped connection at sea) with the
+    // same clientId updates the existing route instead of creating a duplicate.
+    if (clientId) {
+      const existing = await Route.findOne({ userId: req.userId, clientId });
+      if (existing) {
+        existing.name = name;
+        existing.waypoints = waypoints;
+        if (startDate !== undefined) existing.startDate = startDate || undefined;
+        await existing.save();
+        return res.status(200).json({ route: existing });
+      }
+    }
 
     const route = new Route({
       userId: req.userId,
+      clientId,
       name,
       waypoints,
+      startDate: startDate || undefined,
     });
 
     await route.save();
     res.status(201).json({ route });
   } catch (error) {
-    console.error('Create route error:', error);
-    res.status(500).json({ error: 'Failed to create route' });
+    handleRouteError(res, error, 'Failed to create route');
   }
 });
 
 // Update route
-router.put('/:id', authMiddleware, async (req: AuthRequest, res) => {
+router.put('/:id', authMiddleware, updateRouteValidators, async (req: AuthRequest, res: express.Response) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ errors: errors.array() });
+  }
   try {
-    const { name, waypoints, active, completed } = req.body;
+    const { name, waypoints, active, completed, startDate } = req.body;
 
     const route = await Route.findOne({ _id: req.params.id, userId: req.userId });
     if (!route) {
@@ -85,12 +127,12 @@ router.put('/:id', authMiddleware, async (req: AuthRequest, res) => {
     if (waypoints !== undefined) route.waypoints = waypoints;
     if (active !== undefined) route.active = active;
     if (completed !== undefined) route.completed = completed;
+    if (startDate !== undefined) route.startDate = startDate || undefined;
 
     await route.save();
     res.json({ route });
   } catch (error) {
-    console.error('Update route error:', error);
-    res.status(500).json({ error: 'Failed to update route' });
+    handleRouteError(res, error, 'Failed to update route');
   }
 });
 
@@ -104,30 +146,27 @@ router.delete('/:id', authMiddleware, async (req: AuthRequest, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    console.error('Delete route error:', error);
-    res.status(500).json({ error: 'Failed to delete route' });
+    handleRouteError(res, error, 'Failed to delete route');
   }
 });
 
 // Activate route (set as active, deactivate others)
 router.post('/:id/activate', authMiddleware, async (req: AuthRequest, res) => {
   try {
-    // Deactivate all routes
-    await Route.updateMany({ userId: req.userId }, { active: false });
-
-    // Activate selected route
+    // Look up the target first so an invalid id doesn't deactivate the user's current route
     const route = await Route.findOne({ _id: req.params.id, userId: req.userId });
     if (!route) {
       return res.status(404).json({ error: 'Route not found' });
     }
 
+    // Deactivate all other routes, then activate the selected one
+    await Route.updateMany({ userId: req.userId, _id: { $ne: route._id } }, { active: false });
     route.active = true;
     await route.save();
 
     res.json({ route });
   } catch (error) {
-    console.error('Activate route error:', error);
-    res.status(500).json({ error: 'Failed to activate route' });
+    handleRouteError(res, error, 'Failed to activate route');
   }
 });
 

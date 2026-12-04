@@ -1,6 +1,7 @@
 import express from 'express';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
 import PolarDiagram from '../models/PolarDiagram';
+import { handleRouteError, escapeRegExp } from '../utils/errors';
 
 const router = express.Router();
 
@@ -17,8 +18,7 @@ router.get('/', authMiddleware, async (req: AuthRequest, res) => {
       publicPolars,
     });
   } catch (error) {
-    console.error('Fetch polars error:', error);
-    res.status(500).json({ error: 'Failed to fetch polar diagrams' });
+    handleRouteError(res, error, 'Failed to fetch polar diagrams');
   }
 });
 
@@ -36,8 +36,7 @@ router.get('/:id', authMiddleware, async (req: AuthRequest, res) => {
 
     res.json({ polar });
   } catch (error) {
-    console.error('Fetch polar error:', error);
-    res.status(500).json({ error: 'Failed to fetch polar diagram' });
+    handleRouteError(res, error, 'Failed to fetch polar diagram');
   }
 });
 
@@ -52,8 +51,7 @@ router.get('/default/lagoon440', async (req, res) => {
 
     res.json({ polar });
   } catch (error) {
-    console.error('Fetch default polar error:', error);
-    res.status(500).json({ error: 'Failed to fetch default polar' });
+    handleRouteError(res, error, 'Failed to fetch default polar');
   }
 });
 
@@ -91,8 +89,7 @@ router.post('/', authMiddleware, async (req: AuthRequest, res) => {
     await polar.save();
     res.status(201).json({ polar });
   } catch (error) {
-    console.error('Create polar error:', error);
-    res.status(500).json({ error: 'Failed to create polar diagram' });
+    handleRouteError(res, error, 'Failed to create polar diagram');
   }
 });
 
@@ -136,8 +133,7 @@ router.put('/:id', authMiddleware, async (req: AuthRequest, res) => {
     await polar.save();
     res.json({ polar });
   } catch (error) {
-    console.error('Update polar error:', error);
-    res.status(500).json({ error: 'Failed to update polar diagram' });
+    handleRouteError(res, error, 'Failed to update polar diagram');
   }
 });
 
@@ -155,8 +151,7 @@ router.delete('/:id', authMiddleware, async (req: AuthRequest, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    console.error('Delete polar error:', error);
-    res.status(500).json({ error: 'Failed to delete polar diagram' });
+    handleRouteError(res, error, 'Failed to delete polar diagram');
   }
 });
 
@@ -191,8 +186,7 @@ router.post('/:id/clone', authMiddleware, async (req: AuthRequest, res) => {
     await newPolar.save();
     res.status(201).json({ polar: newPolar });
   } catch (error) {
-    console.error('Clone polar error:', error);
-    res.status(500).json({ error: 'Failed to clone polar diagram' });
+    handleRouteError(res, error, 'Failed to clone polar diagram');
   }
 });
 
@@ -201,14 +195,13 @@ router.get('/search/:boatModel', authMiddleware, async (req, res) => {
   try {
     const { boatModel } = req.params;
     const polars = await PolarDiagram.find({
-      boatModel: new RegExp(boatModel, 'i'),
+      boatModel: new RegExp(escapeRegExp(boatModel.slice(0, 100)), 'i'),
       isPublic: true,
     }).limit(20);
 
     res.json({ polars });
   } catch (error) {
-    console.error('Search polars error:', error);
-    res.status(500).json({ error: 'Failed to search polar diagrams' });
+    handleRouteError(res, error, 'Failed to search polar diagrams');
   }
 });
 

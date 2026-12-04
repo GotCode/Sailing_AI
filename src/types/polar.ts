@@ -8,6 +8,8 @@ export interface PolarPoint {
 
 export interface PolarCurve {
   tws: number; // True Wind Speed for this curve
+  /** true = derived (see densifyPolarCurves), false/undefined = published/measured data */
+  estimated?: boolean;
   points: {
     twa: number; // True Wind Angle
     speed: number; // Boat speed at this TWA

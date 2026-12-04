@@ -46,6 +46,24 @@ export interface SailRecommendation {
   description: string;
   confidence: number; // 0-100
   reefingAdvice?: string; // Human-readable reefing recommendation
+  comfort?: ComfortAssessment; // Ride comfort for these conditions
+  effectiveMode?: SailingMode; // Mode actually applied (Mixed resolves to Speed / balanced / Comfort)
+}
+
+/** Ride-comfort assessment for a catamaran in given wind / sea / point of sail */
+export interface ComfortAssessment {
+  score: number; // 0 (very rough) - 100 (very comfortable)
+  level: 'comfortable' | 'moderate' | 'uncomfortable';
+  factors: string[]; // human-readable reasons that reduced comfort
+}
+
+/** How a leg is actually sailed when the rhumb line is too close to the wind for comfort/pointing */
+export interface ComfortRouting {
+  courseTWA: number; // TWA of the rhumb line (0-180)
+  sailedTWA: number; // TWA actually sailed
+  tactic: 'direct' | 'tack' | 'gybe';
+  distanceFactor: number; // sailed distance / rhumb-line distance (>= 1)
+  note?: string;
 }
 
 export enum SailingMode {
@@ -82,6 +100,10 @@ export interface Waypoint {
   throttledSpeed?: number; // Reduced speed in knots (original speed in sog before throttle)
   isHeaveTo?: boolean; // Heave-to waypoint: boat stops and waits for daylight
   heaveToWaitHours?: number; // Hours spent waiting at heave-to position
+  comfortLevel?: 'comfortable' | 'moderate' | 'uncomfortable'; // Expected ride on this leg
+  routingTactic?: 'direct' | 'tack' | 'gybe'; // How this leg is sailed
+  sailedDistanceFactor?: number; // Extra distance sailed vs. rhumb line (1 = direct)
+  routingNote?: string; // e.g. "Mixed: tacking at 60° for comfort (+38% distance)"
 }
 
 export interface Route {
@@ -91,6 +113,9 @@ export interface Route {
   createdAt: Date;
   updatedAt: Date;
   startDate?: Date; // Planned departure date
+  serverId?: string; // Cloud id once synced (see services/routeStore.ts)
+  syncedAt?: string; // Server updatedAt of the last synced copy
+  localRevision?: number; // Incremented on every local save (sync conflict detection)
 }
 
 export interface NavigationRecommendation {
@@ -128,6 +153,7 @@ export interface RoutePlanningConfig {
   maxDailyDistance: number; // nautical miles
   preferredWaypointInterval: number; // nautical miles
   startDate?: Date;
+  polar?: import('./polar').PolarDiagram; // polar to plan with (default: factory Lagoon 440)
 }
 
 // ── Storm Handling ──────────────────────────────────────────────

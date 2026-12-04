@@ -250,7 +250,7 @@ describe('SMS and WhatsApp routes', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ alert: { type: 'high_wind', severity: 'high', message: 'Wind 30 kn' } });
 
-    expect(res.body.results).toEqual({ push: null, sms: null, whatsapp: null });
+    expect(res.body.results).toEqual({ push: null, sms: null, whatsapp: null, email: null });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

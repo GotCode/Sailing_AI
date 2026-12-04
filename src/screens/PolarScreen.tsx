@@ -14,6 +14,8 @@ import { LAGOON_440_POLAR } from '../data/lagoon440Polar';
 import { PolarDiagram } from '../types/polar';
 import PolarChart from '../components/PolarChart';
 import ErrorPanel from '../components/ErrorPanel';
+import CloudPolarPanel from '../components/CloudPolarPanel';
+import { getActivePolar } from '../services/polarCloud';
 
 const PolarScreen: React.FC = () => {
   const [currentPolar, setCurrentPolar] = useState<PolarDiagram>(LAGOON_440_POLAR);
@@ -30,9 +32,12 @@ const PolarScreen: React.FC = () => {
   const twaNum = parseFloat(currentTWA) || 90;
   const speedNum = parseFloat(currentSpeed) || 0;
 
-  // Load engine threshold on mount
+  // Load engine threshold and the selected polar on mount
   useEffect(() => {
     loadEngineThreshold();
+    getActivePolar().then((polar) => {
+      if (polar) setCurrentPolar(polar);
+    });
   }, []);
 
   const loadEngineThreshold = async () => {
@@ -172,6 +177,12 @@ const PolarScreen: React.FC = () => {
           windSpeed={windSpeedNum}
           currentTWA={twaNum}
           currentSpeed={speedNum}
+        />
+
+        {/* Cloud polar library: save / browse / copy / choose the polar in use */}
+        <CloudPolarPanel
+          currentPolar={currentPolar}
+          onUsePolar={(polar) => setCurrentPolar(polar ?? LAGOON_440_POLAR)}
         />
 
         {/* Quick Reference */}

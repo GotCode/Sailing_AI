@@ -1,7 +1,7 @@
 // Weather Monitor Screen
 // Allows users to configure and monitor weather conditions along their route
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -24,6 +24,8 @@ import {
 } from '../services/notificationApi';
 import { Route, GPSCoordinates } from '../types/sailing';
 import { ARRIVAL_TIME_WINDOW_STORAGE } from './SettingsScreen';
+import { loadMonitoringSettings, saveMonitoringSettings, MonitoringSettings } from '../services/profileSync';
+import ForecastAccuracyCard from '../components/ForecastAccuracyCard';
 
 interface MonitoringConfig {
   enabled: boolean;
@@ -82,8 +84,9 @@ export default function WeatherMonitorScreen() {
     // Load active route, current position, and saved settings on mount
     loadActiveRoute();
     getCurrentPosition();
-    loadEnsureDaylightArrivalSetting();
-    loadMessagingSettings();
+    // Thresholds and email sync first; the SMS/WhatsApp settings (saved with their own
+    // button below) are loaded last so they always reflect the account.
+    loadEnsureDaylightArrivalSetting().then(loadSyncedSettings).then(loadMessagingSettings);
   }, []);
 
   const loadMessagingSettings = async () => {
@@ -135,6 +138,38 @@ export default function WeatherMonitorScreen() {
         : { ok: false, text: result.error || `Could not send the test ${name}.` }
     );
   };
+
+  // ---- Settings sync with the account profile (thresholds, channels, phone, email) ----
+  const settingsLoaded = useRef(false);
+  const toSettings = (c: MonitoringConfig): MonitoringSettings => {
+    const { enabled, ...settings } = c;
+    return settings;
+  };
+
+  const loadSyncedSettings = async () => {
+    try {
+      const { enabled, ...defaults } = config;
+      const settings = await loadMonitoringSettings(defaults);
+      setConfig((prev) => ({ ...prev, ...settings }));
+      await saveEnsureDaylightArrivalSetting(settings.ensureDaytimeArrival);
+    } catch (err) {
+      console.error('Failed to load monitoring settings:', err);
+    } finally {
+      settingsLoaded.current = true;
+    }
+  };
+
+  // Save (debounced) whenever a setting changes - on the device and to the account
+  const settingsKey = JSON.stringify(toSettings(config));
+  useEffect(() => {
+    if (!settingsLoaded.current) return;
+    const timer = setTimeout(async () => {
+      const result = await saveMonitoringSettings(toSettings(config));
+      if (result.error) Alert.alert('Settings not saved to your account', result.error);
+    }, 1200);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsKey]);
 
   const loadEnsureDaylightArrivalSetting = async () => {
     try {
@@ -228,9 +263,12 @@ export default function WeatherMonitorScreen() {
         maxWaveHeight: config.maxWaveHeight,
         avoidStorms: config.avoidStorms,
         ensureDaytimeArrival: config.ensureDaytimeArrival,
+        arrivalStartHour: config.arrivalStartHour,
+        arrivalEndHour: config.arrivalEndHour,
         notifyViaPush: config.notifyViaPush,
         notifyViaSMS: config.notifyViaSMS,
         notifyViaWhatsApp: config.notifyViaWhatsApp,
+        phoneNumber: config.phoneNumber,
       });
 
       weatherService.startMonitoring(activeRoute, currentPosition);
@@ -640,6 +678,9 @@ export default function WeatherMonitorScreen() {
           ))
         )}
       </View>
+
+      {/* Forecast accuracy (from the cloud weather history) */}
+      <ForecastAccuracyCard />
 
       {/* Sailing AI Agent Parameters (moved to bottom) */}
       <View style={styles.section}>

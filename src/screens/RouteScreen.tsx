@@ -11,7 +11,7 @@ import {
   FlatList,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy'; // SDK 54+: the classic API lives in /legacy
 import { Waypoint, Route } from '../types/sailing';
 import { formatCoordsDM } from '../utils/coordinateParser';
 import { parseGPX, generateGPX } from '../utils/gpxHandler';
