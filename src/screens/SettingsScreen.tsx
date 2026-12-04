@@ -245,7 +245,7 @@ const SettingsScreen: React.FC = () => {
             </View>
           )}
 
-          {savedApiKey && (
+          {!!savedApiKey && (
             <Text style={styles.savedIndicator}>
               API key saved ({savedApiKey.substring(0, 8)}...)
             </Text>
@@ -279,7 +279,7 @@ const SettingsScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
 
-        {savedApiKey && (
+        {!!savedApiKey && (
           <TouchableOpacity style={styles.clearButton} onPress={clearApiKey}>
             <Text style={styles.clearButtonText}>Clear Saved API Key</Text>
           </TouchableOpacity>

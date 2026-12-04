@@ -15,7 +15,9 @@ export const EXAMPLE_JWT_SECRET = 'your-super-secret-jwt-key-change-this-in-prod
  * Returns one message per configuration problem; an empty list means the
  * configuration is usable.
  */
-export function findConfigProblems(env: NodeJS.ProcessEnv = process.env): string[] {
+export function findConfigProblems(
+  env: Record<string, string | undefined> = process.env
+): string[] {
   const problems: string[] = [];
 
   for (const name of REQUIRED_ENV_VARS) {

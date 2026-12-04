@@ -1,6 +1,6 @@
 # Lagoon 440 Sailing App - Complete Deployment Guide
 
-**Version:** 2.2.2 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
+**Version:** 2.3.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
 
 ## Contents
 
@@ -48,12 +48,13 @@ The Lagoon 440 Sailing App consists of two main components:
 
 The frontend also calls the Windy.com forecast API directly from the client.
 
-### Version comparison: 1.0.0 vs latest (2.2.1)
+### Version comparison: 1.0.0 vs latest (2.3.0)
 
 Compares **1.0.0** (commit `049b7d5`, the beta-tested release) with the **latest** version,
-**2.2.1**. Screens, routes, data models and sailing calculations are unchanged. 2.0.0 changed the
+**2.3.0**. Screens, routes, data models and sailing calculations are unchanged. 2.0.0 changed the
 runtime, the deployment and how the backend behaves behind Azure. 2.2.0 moves to Node 22 LTS and
-turns demo mode off by default; 2.2.1 fixes the version display and a Settings screen crash. 2.1.0 fixes how weather alerts are
+turns demo mode off by default; 2.2.1 fixes the version display and a Settings screen crash; 2.3.0 moves the app to
+Expo SDK 58 and makes the backend refuse to start without `JWT_SECRET`. 2.1.0 fixes how weather alerts are
 built and delivered (see [How weather monitoring works: app vs backend](#how-weather-monitoring-works-app-vs-backend)).
 
 **Where the computing happens (same in both versions)**
@@ -71,6 +72,7 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 
 | Aspect | 1.0.0 | Latest | Effect |
 |--------|-------|--------|--------|
+| App framework | Expo SDK 54, React Native 0.81, React 19.1 | Expo SDK 58, React Native 0.88, React 19.3, TypeScript 6 (2.3.0) | Current Expo SDK with security fixes; 36 → 9 known vulnerabilities in app dependencies (remaining: React Navigation 6 and Expo internals) |
 | Node.js runtime | 18 LTS (CI and App Service) | 22 LTS (CI, App Service, `engines: >=22`); 2.0.0 had moved to 20 | Main gain is security support (Node 18 and 20 are end-of-life); newer V8 engine; no app-level speed change measured |
 | App Service plan (docs default) | `B1`: dedicated 1 core, 1.75 GB, Always On (~$13/month) | `F1`: shared, 1 GB, 60 CPU-min/day, sleeps after ~20 min idle ($0) | **Less capacity** for testing, in exchange for no cost. One command back to `B1` (see [Upgrading from the free tiers](#upgrading-from-the-free-tiers)) |
 | Cosmos DB throughput (docs default) | 400 RU/s, billed (~$24/month) | 1000 RU/s shared database on the free tier ($0) | **More headroom** at lower cost; all 4 collections share it |
@@ -85,7 +87,7 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 | Deployment repeatability | Steps failed on new subscriptions (unregistered providers, East US capacity, failed-state Cosmos accounts) with no guidance | Provider registration, region choice, failed-account recovery and CI publish-profile setup documented, each with a troubleshooting entry |
 | Weather alert delivery | No alert ever reached push/SMS (token never passed); a storm produced dozens of duplicate alerts per check; starting a simulation crashed | Alerts reach the backend (outside demo mode); one alert per type per location, de-duplicated between checks; simulation fixed (2.1.0) |
 | CI pipeline | `actions/checkout@v3`, `setup-node@v3` (deprecated Node 16 action runtime) | `@v4` actions; builds on Node 22 |
-| Automated tests (backend) | 1 test (health endpoint) | 21 tests: health, per-client rate limiting, proxy-setting parsing, port stripping |
+| Automated tests (backend) | 1 test (health endpoint) | 36 tests: health, per-client rate limiting, proxy-setting parsing, port stripping, notifications, startup configuration check, API error replies |
 | Repository hygiene | Coverage reports committed | Coverage reports ignored |
 | Availability on free tier | n/a (B1, Always On) | F1 adds cold starts and a daily CPU cap; App Service stops the app when the cap is reached |
 
@@ -98,12 +100,16 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 | Source port in forwarded address | n/a | `IP:port` is normalized, so a changing port can't create a fresh rate-limit bucket per request |
 | IPv6 clients | Grouped per /56 subnet (library default) | Same; the custom key keeps the /56 grouping |
 | Push/SMS abuse | Any signed-in user could send unlimited push and SMS (Twilio cost) | 30 notification requests / 15 min per user; 5 SMS / hour per user; alert payload validated (2.1.0) |
-| Config validation | None for proxy settings | Invalid hop counts (>10) rejected at startup |
+| Config validation | None for proxy settings | Invalid hop counts (>10) rejected at startup; missing `JWT_SECRET` (or the example secret in production) stops startup with a clear log message (2.3.0) |
+| Error reporting to the app | Sign-in/sign-up errors invisible on Web (native alert dialog); validation errors returned without a readable message | Errors shown in the form on every platform, including "cannot reach the server"; every API error is JSON with a readable `error` message (2.3.0) |
 
 #### Open risks (both versions, not yet addressed)
 
 - **Node 22 support ends April 2027.** Plan the move to the next LTS (Node 24) before then,
   as one cross-cutting change (CI, App Service, `engines`).
+- **React Navigation 6 has known vulnerabilities** (`query-string` / `decode-uri-component`); the
+  fix is React Navigation 7, a major upgrade with code changes. Expo's own build tooling
+  (`@expo/fingerprint`, `minimatch`) also has audit findings with no fix inside SDK 58.
 - **Rate-limit counters are in memory** (login/register limits, notification limits and the SMS
   budget). They reset whenever the app restarts, including every F1 cold start, and each instance keeps its own count if you scale out. A shared store (e.g.
   Redis) is needed for strict limits.
@@ -482,7 +488,20 @@ earlier demo build is signed out on first launch of a non-demo build and must re
 for real.
 
 **App identity** — `app.json` holds shared metadata: `name` (`Lagoon 440 Sailing`),
-`slug`, `version`, icon and splash. Bump `version` for each release.
+`slug`, `version` and icon. Bump `version` for each release. The native splash screen is set in the
+`expo-splash-screen` entry under `plugins`: since Expo SDK 58 a top-level `splash` key is rejected
+by `npx expo-doctor` (`Additional property "splash" is not allowed`).
+
+**Expo SDK** — the app is on **Expo SDK 58** (React Native 0.88, React 19.3) since 2.3.0, which
+needs **Node 22.13+ or 24.3+**. Keep Expo packages on the versions the SDK expects:
+
+```bash
+npx expo install --check
+```
+
+```bash
+npx expo-doctor
+```
 
 **Install dependencies** (once, from the repository root):
 
@@ -1067,7 +1086,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
-| 2.2.2 | 2026-12-04 | Backend checks its configuration at startup and refuses to start without `JWT_SECRET` (or with the example secret in production), instead of failing inside sign-up and leaving a half-created account. Sign-up issues the login token before saving the user. Removed the duplicate `email` index declaration (Mongoose warning). API errors are always JSON with a readable `error` message (validation, malformed JSON, unknown paths). App: sign-in and sign-up errors, including "cannot reach the server", are shown in the form, so they appear on Web too. `npm run web` works on Windows with Node ≥ 18.20.2 (no more `spawn EINVAL`). |
+| 2.3.0 | 2026-12-04 | **Expo SDK 58** (React Native 0.88, React 19.3, TypeScript 6; app `engines: >=22.13.0`). Native splash screen moved from the top-level `splash` key to the `expo-splash-screen` plugin (fixes `npx expo-doctor` schema error). Removed the SDK 54 `@expo/image-utils` / `jimp-compact` overrides; non-breaking `npm audit fix` (known vulnerabilities in app dependencies 36 → 9). Settings screen no longer renders a bare empty string when no Windy key is saved. Backend checks its configuration at startup and refuses to start without `JWT_SECRET` (or with the example secret in production), instead of failing inside sign-up and leaving a half-created account. Sign-up issues the login token before saving the user. Removed the duplicate `email` index declaration (Mongoose warning). API errors are always JSON with a readable `error` message (validation, malformed JSON, unknown paths). App: sign-in and sign-up errors, including "cannot reach the server", are shown in the form, so they appear on Web too. `npm run web` works on Windows with Node ≥ 18.20.2 (no more `spawn EINVAL`). |
 | 2.2.1 | 2026-12-04 | Profile and Settings show the real app version (read from `app.json`) instead of a hard-coded 1.0.0. Settings screen no longer crashes on open (missing `Switch` import). GPX import/export uses `fast-xml-parser` instead of `xml2js`, so the app bundles for iOS/Android (`npm run test:gpx`). Project skill `run-sailing-ai` to launch and drive the app locally. |
 | 2.2.0 | 2026-12-03 | **Node.js 22 LTS** for backend, CI, App Service and frontend (`engines: >=22`; Node 20 reached end-of-life April 2026). **Demo mode off by default** (`EXPO_PUBLIC_DEMO_MODE`, see 2.1); real backend login required, and sessions from demo builds are signed out. Deployment docs dated (Last updated, change history). |
 | 2.1.0 | 2026-12-03 | Weather alerts fixed: the login token now reaches the notification API, one alert per type per location, de-duplicated between checks, simulation crash fixed. Notification routes rate-limited per user, SMS budget 5/hour per user. Login/register rate limits now per client behind Azure (`TRUST_PROXY=1`). Deployment guide: resource-provider registration, failed Cosmos DB recovery, all resources in `westus2`, free tiers by default (App Service F1, Cosmos DB free tier) with upgrade path, GitHub Actions publish-profile setup, 1.0.0 vs latest comparison, weather monitoring app-vs-backend analysis. |

@@ -2,15 +2,10 @@
   "expo": {
     "name": "Lagoon 440 Sailing",
     "slug": "lagoon440-sailing",
-    "version": "2.2.2",
+    "version": "2.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -40,6 +35,15 @@
         "expo-location",
         {
           "locationAlwaysAndWhenInUsePermission": "Allow Lagoon 440 Sailing to use your location for navigation."
+        }
+      ],
+      "expo-sharing",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
         }
       ]
     ]
