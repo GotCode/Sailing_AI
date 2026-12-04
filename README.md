@@ -11,7 +11,7 @@ A comprehensive cloud-based mobile application designed for Lagoon 440 catamaran
 - **High Wind/Wave Warnings**: Customizable thresholds
 - **Daytime Arrival Planning**: Ensures arrival during daylight hours (6 AM - 6 PM)
 - **Route Weather Analysis**: Checks weather at waypoints and intermediate points
-- **Push & SMS Notifications**: Critical alerts via push notifications and SMS
+- **Push, SMS & WhatsApp Notifications**: Critical alerts via push notifications, SMS and WhatsApp
 - **Weather History**: Track and compare forecast accuracy vs actual conditions
 
 ### Cloud Backend & User Accounts
@@ -23,9 +23,9 @@ A comprehensive cloud-based mobile application designed for Lagoon 440 catamaran
 
 ### Notifications
 - **Push Notifications**: Real-time alerts via Expo notifications
-- **SMS Alerts**: Critical weather alerts via SMS (Twilio integration)
-- **Configurable**: Enable/disable by notification type
-- **Smart Routing**: Only sends critical alerts via SMS to save costs
+- **SMS & WhatsApp Alerts**: Critical weather alerts by SMS and/or WhatsApp through [Zernio](https://zernio.com) (WhatsApp uses an approved message template)
+- **Configurable**: Each user picks push, SMS and/or WhatsApp; phone number and test messages in Weather Monitor
+- **Smart Routing**: Only sends critical alerts via SMS/WhatsApp to save costs
 
 ## Features
 
@@ -131,7 +131,7 @@ npm run test:backend
 ```bash
 cp backend/.env.example backend/.env
 ```
-   Edit `backend/.env` and set at least `MONGODB_URI` and `JWT_SECRET` (use a long random value). Twilio settings are only needed for SMS alerts. See [DEPLOYMENT.md](DEPLOYMENT.md#part-1-backend-server) for all variables.
+   Edit `backend/.env` and set at least `MONGODB_URI` and `JWT_SECRET` (use a long random value). The `ZERNIO_*` settings are only needed for SMS/WhatsApp alerts. See [DEPLOYMENT.md](DEPLOYMENT.md#part-1-backend-server) for all variables.
 
 4. **Start the backend** (terminal 1):
 ```bash

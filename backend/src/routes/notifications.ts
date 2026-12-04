@@ -2,17 +2,25 @@ import express from 'express';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
 import User from '../models/User';
 import { Expo, ExpoPushMessage } from 'expo-server-sdk';
-import twilio from 'twilio';
 import rateLimit from 'express-rate-limit';
-import { tryConsumeSms } from '../utils/smsBudget';
-import { getTwilioConfig } from '../config/env';
+import { tryConsumeMessage } from '../utils/messageBudget';
+import {
+  alertContent,
+  getZernioConfig,
+  MessagingChannel,
+  sendSms,
+  sendWhatsAppTemplate,
+  ZernioConfig,
+  ZernioError,
+} from '../services/zernio';
 
 const router = express.Router();
 const expo = new Expo();
 
 // All notification routes need a signed-in user, and are rate-limited per user
-// (not per IP) so one account can't flood push/SMS. SMS additionally has a
-// per-user hourly budget (utils/smsBudget) because Twilio charges per message.
+// (not per IP) so one account can't flood push/SMS/WhatsApp. SMS and WhatsApp
+// additionally share a per-user hourly budget (utils/messageBudget) because each
+// message is charged.
 export const NOTIFICATION_LIMIT = 30; // requests per user per window
 const notificationLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -27,26 +35,26 @@ router.use(authMiddleware, notificationLimiter);
 
 const ALERT_SEVERITIES = ['low', 'medium', 'high', 'critical'];
 
-// Twilio configuration. SMS is optional: missing, placeholder or invalid settings
-// turn it off with a warning instead of crashing the server at startup.
-const createTwilioClient = () => {
-  const { config, warning } = getTwilioConfig();
-  if (warning) {
-    console.warn(warning);
-  }
-  if (!config) {
-    return null;
-  }
-  try {
-    return twilio(config.accountSid, config.authToken);
-  } catch (error) {
-    console.warn(`SMS disabled: Twilio rejected its settings (${(error as Error).message}).`);
-    return null;
-  }
-};
+// Zernio (SMS and WhatsApp) configuration. Messaging is optional: missing,
+// placeholder or invalid settings turn a channel off with a warning instead of
+// failing at startup.
+const zernio = getZernioConfig();
+zernio.warnings.forEach((warning) => console.warn(warning));
+const zernioConfig: ZernioConfig | null = zernio.config;
 
-const twilioClient = createTwilioClient();
-const TWILIO_PHONE_NUMBER = process.env.TWILIO_PHONE_NUMBER?.trim();
+const CHANNEL_NAMES: Record<MessagingChannel, string> = { sms: 'SMS', whatsapp: 'WhatsApp' };
+
+function channelConfigured(channel: MessagingChannel): boolean {
+  return channel === 'sms' ? !!zernioConfig?.sms : !!zernioConfig?.whatsapp;
+}
+
+/** Sends one alert on `channel`; the caller checked that the channel is configured. */
+function sendOnChannel(channel: MessagingChannel, to: string, content: ReturnType<typeof alertContent>) {
+  const config = zernioConfig as ZernioConfig;
+  return channel === 'sms'
+    ? sendSms(config, to, content.smsText)
+    : sendWhatsAppTemplate(config, to, content.templateParams);
+}
 
 // Send push notification
 router.post('/push', async (req: AuthRequest, res) => {
@@ -91,42 +99,45 @@ router.post('/push', async (req: AuthRequest, res) => {
   }
 });
 
-// Send SMS notification
-router.post('/sms', async (req: AuthRequest, res) => {
+// Send a test message on one channel (SMS or WhatsApp) to the user's saved number,
+// so they can check the number (and, for WhatsApp, the template) before a real alert.
+const testMessageRoute = (channel: MessagingChannel) => async (req: AuthRequest, res: express.Response) => {
+  const name = CHANNEL_NAMES[channel];
   try {
-    const { message } = req.body;
-
-    if (!twilioClient) {
-      return res.status(503).json({ error: 'SMS service not configured' });
+    if (!channelConfigured(channel)) {
+      return res.status(503).json({ error: `${name} is not configured on the server` });
     }
 
     const user = await User.findById(req.userId);
     if (!user || !user.phoneNumber) {
-      return res.status(400).json({ error: 'No phone number registered for user' });
+      return res.status(400).json({ error: 'No phone number saved for this account' });
     }
 
-    if (!user.notificationPreferences.sms) {
-      return res.status(400).json({ error: 'SMS notifications disabled for user' });
+    if (!user.notificationPreferences[channel]) {
+      return res.status(400).json({ error: `${name} alerts are turned off for this account` });
     }
 
-    if (!tryConsumeSms(req.userId as string)) {
-      return res.status(429).json({ error: 'SMS limit reached. Please try again later.' });
+    if (!tryConsumeMessage(req.userId as string)) {
+      return res.status(429).json({ error: 'Message limit reached (5 per hour). Please try again later.' });
     }
 
-    const result = await twilioClient.messages.create({
-      body: message,
-      from: TWILIO_PHONE_NUMBER,
-      to: user.phoneNumber,
-    });
+    const content = alertContent('TEST', `${name} weather alerts are set up for Lagoon 440 Sailing.`);
+    const messageId = await sendOnChannel(channel, user.phoneNumber, content);
 
-    res.json({ success: true, messageId: result.sid });
+    res.json({ success: true, messageId });
   } catch (error) {
-    console.error('Send SMS error:', error);
-    res.status(500).json({ error: 'Failed to send SMS' });
+    console.error(`Send ${name} error:`, error);
+    if (error instanceof ZernioError) {
+      return res.status(502).json({ error: `Could not send the ${name} message. ${error.message}` });
+    }
+    res.status(500).json({ error: `Failed to send ${name} message` });
   }
-});
+};
 
-// Send weather alert (push + SMS if enabled)
+router.post('/sms', testMessageRoute('sms'));
+router.post('/whatsapp', testMessageRoute('whatsapp'));
+
+// Send weather alert (push, plus SMS and/or WhatsApp for critical alerts if enabled)
 router.post('/weather-alert', async (req: AuthRequest, res) => {
   try {
     const { alert, channels } = req.body ?? {};
@@ -143,7 +154,10 @@ router.post('/weather-alert', async (req: AuthRequest, res) => {
 
     // The app may restrict channels; the user's saved preferences still apply.
     const allowPush = channels?.push !== false;
-    const allowSms = channels?.sms !== false;
+    const allowed: Record<MessagingChannel, boolean> = {
+      sms: channels?.sms !== false,
+      whatsapp: channels?.whatsapp !== false,
+    };
     const alertType = alert.type.slice(0, 40);
 
     const user = await User.findById(req.userId);
@@ -151,7 +165,7 @@ router.post('/weather-alert', async (req: AuthRequest, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    const results: any = { push: null, sms: null };
+    const results: any = { push: null, sms: null, whatsapp: null };
 
     // Send push notification
     if (allowPush && user.notificationPreferences.push && user.pushTokens.length > 0) {
@@ -178,28 +192,24 @@ router.post('/weather-alert', async (req: AuthRequest, res) => {
       }
     }
 
-    // Send SMS for critical alerts
-    if (
-      allowSms &&
-      alert.severity === 'critical' &&
-      user.notificationPreferences.sms &&
-      user.phoneNumber &&
-      twilioClient
-    ) {
-      if (!tryConsumeSms(req.userId as string)) {
-        // Over budget: the push (above) still goes out
-        results.sms = { success: false, error: 'SMS limit reached' };
-      } else {
+    // Send SMS and/or WhatsApp for critical alerts, on each channel the user turned on
+    if (alert.severity === 'critical' && user.phoneNumber) {
+      const content = alertContent(alertType, alert.message, alert.recommendation);
+      for (const channel of ['sms', 'whatsapp'] as const) {
+        if (!allowed[channel] || !user.notificationPreferences[channel] || !channelConfigured(channel)) {
+          continue;
+        }
+        if (!tryConsumeMessage(req.userId as string)) {
+          // Over budget: the push (above) still goes out
+          results[channel] = { success: false, error: 'Message limit reached' };
+          continue;
+        }
         try {
-          const result = await twilioClient.messages.create({
-            body: `CRITICAL WEATHER ALERT: ${alert.message}. ${alert.recommendation || ''}`,
-            from: TWILIO_PHONE_NUMBER,
-            to: user.phoneNumber,
-          });
-          results.sms = { success: true, messageId: result.sid };
+          const messageId = await sendOnChannel(channel, user.phoneNumber, content);
+          results[channel] = { success: true, messageId };
         } catch (error) {
-          console.error('SMS error:', error);
-          results.sms = { success: false, error: String(error) };
+          console.error(`${CHANNEL_NAMES[channel]} error:`, error);
+          results[channel] = { success: false, error: (error as Error).message ?? String(error) };
         }
       }
     }

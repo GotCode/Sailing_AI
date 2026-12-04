@@ -12,7 +12,7 @@ interface SimulationState {
   onWeatherUpdate: ((weather: SimulatedWeather) => void) | null;
   onStormAlert: ((alert: StormAlert) => void) | null;
   onRouteDeviation: ((newRoute: Route) => void) | null;
-  intervalId: NodeJS.Timeout | null;
+  intervalId: ReturnType<typeof setInterval> | null;
 }
 
 export interface SimulatedWeather {
