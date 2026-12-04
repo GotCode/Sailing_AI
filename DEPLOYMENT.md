@@ -1,6 +1,6 @@
 # Lagoon 440 Sailing App - Complete Deployment Guide
 
-**Version:** 2.3.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
+**Version:** 2.4.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
 
 ## Contents
 
@@ -42,19 +42,19 @@ The Lagoon 440 Sailing App consists of two main components:
           └────────┬─────────┘
                    │
                    ├─► MongoDB (Cosmos DB / Atlas)
-                   ├─► Twilio (SMS)
+                   ├─► Zernio (SMS and WhatsApp)
                    └─► Expo Push Service
 ```
 
 The frontend also calls the Windy.com forecast API directly from the client.
 
-### Version comparison: 1.0.0 vs latest (2.3.0)
+### Version comparison: 1.0.0 vs latest (2.4.0)
 
 Compares **1.0.0** (commit `049b7d5`, the beta-tested release) with the **latest** version,
-**2.3.0**. Screens, routes, data models and sailing calculations are unchanged. 2.0.0 changed the
+**2.4.0**. Screens, routes, data models and sailing calculations are unchanged, except that 2.4.0 sends SMS and WhatsApp alerts through Zernio instead of Twilio. 2.0.0 changed the
 runtime, the deployment and how the backend behaves behind Azure. 2.2.0 moves to Node 22 LTS and
 turns demo mode off by default; 2.2.1 fixes the version display and a Settings screen crash; 2.3.0 moves the app to
-Expo SDK 58 and makes the backend refuse to start without `JWT_SECRET`. 2.1.0 fixes how weather alerts are
+Expo SDK 58 and makes the backend refuse to start without `JWT_SECRET`; 2.4.0 sends critical alerts by SMS and/or WhatsApp through Zernio instead of Twilio SMS. 2.1.0 fixes how weather alerts are
 built and delivered (see [How weather monitoring works: app vs backend](#how-weather-monitoring-works-app-vs-backend)).
 
 **Where the computing happens (same in both versions)**
@@ -64,7 +64,7 @@ built and delivered (see [How weather monitoring works: app vs backend](#how-wea
 | Polar/VMG calculations, route planning, simulation | Client (Web/iOS/Android) | `src/utils`, `src/services`; no server cost, works offline once loaded |
 | Weather forecasts | Client → Windy.com | Direct from the app; the backend isn't involved |
 | Weather monitoring loop | Client (`setInterval` in `weatherMonitoringService`) | Runs only while the app or browser tab is open |
-| Auth, saved routes, weather history, polars, push/SMS | Backend (Express) → MongoDB/Cosmos DB | Stateless request/response; no background jobs |
+| Auth, saved routes, weather history, polars, push/SMS/WhatsApp | Backend (Express) → MongoDB/Cosmos DB | Stateless request/response; no background jobs |
 
 The backend is a thin, stateless API, so a small App Service plan is enough for testing.
 
@@ -87,7 +87,7 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 | Deployment repeatability | Steps failed on new subscriptions (unregistered providers, East US capacity, failed-state Cosmos accounts) with no guidance | Provider registration, region choice, failed-account recovery and CI publish-profile setup documented, each with a troubleshooting entry |
 | Weather alert delivery | No alert ever reached push/SMS (token never passed); a storm produced dozens of duplicate alerts per check; starting a simulation crashed | Alerts reach the backend (outside demo mode); one alert per type per location, de-duplicated between checks; simulation fixed (2.1.0) |
 | CI pipeline | `actions/checkout@v3`, `setup-node@v3` (deprecated Node 16 action runtime) | `@v4` actions; builds on Node 22 |
-| Automated tests (backend) | 1 test (health endpoint) | 36 tests: health, per-client rate limiting, proxy-setting parsing, port stripping, notifications, startup configuration check, API error replies |
+| Automated tests (backend) | 1 test (health endpoint) | 60 tests: health, per-client rate limiting, proxy-setting parsing, port stripping, notifications, startup configuration check, API error replies |
 | Repository hygiene | Coverage reports committed | Coverage reports ignored |
 | Availability on free tier | n/a (B1, Always On) | F1 adds cold starts and a daily CPU cap; App Service stops the app when the cap is reached |
 
@@ -99,7 +99,7 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 | Unsafe proxy setting | n/a | `TRUST_PROXY=true` refused at startup, so it can't be enabled by mistake |
 | Source port in forwarded address | n/a | `IP:port` is normalized, so a changing port can't create a fresh rate-limit bucket per request |
 | IPv6 clients | Grouped per /56 subnet (library default) | Same; the custom key keeps the /56 grouping |
-| Push/SMS abuse | Any signed-in user could send unlimited push and SMS (Twilio cost) | 30 notification requests / 15 min per user; 5 SMS / hour per user; alert payload validated (2.1.0) |
+| Push/message abuse | Any signed-in user could send unlimited push and SMS (Twilio cost) | 30 notification requests / 15 min per user; 5 SMS/WhatsApp messages / hour per user; alert payload validated (2.1.0) |
 | Config validation | None for proxy settings | Invalid hop counts (>10) rejected at startup; missing `JWT_SECRET` (or the example secret in production) stops startup with a clear log message (2.3.0) |
 | Error reporting to the app | Sign-in/sign-up errors invisible on Web (native alert dialog); validation errors returned without a readable message | Errors shown in the form on every platform, including "cannot reach the server"; every API error is JSON with a readable `error` message (2.3.0) |
 
@@ -110,7 +110,7 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 - **React Navigation 6 has known vulnerabilities** (`query-string` / `decode-uri-component`); the
   fix is React Navigation 7, a major upgrade with code changes. Expo's own build tooling
   (`@expo/fingerprint`, `minimatch`) also has audit findings with no fix inside SDK 58.
-- **Rate-limit counters are in memory** (login/register limits, notification limits and the SMS
+- **Rate-limit counters are in memory** (login/register limits, notification limits and the SMS/WhatsApp
   budget). They reset whenever the app restarts, including every F1 cold start, and each instance keeps its own count if you scale out. A shared store (e.g.
   Redis) is needed for strict limits.
 - **Health check always returns HTTP 200,** even when the database is down (`status: "degraded"`),
@@ -174,9 +174,19 @@ in Azure from App Settings). A template is in `backend/.env.example`.
 | `TRUST_PROXY` | **Yes on Azure** (`1`) | Express `trust proxy` hop count, so login/register rate limits apply per client IP rather than to the App Service front end. Unset (`false`) locally. `true` is refused because it lets clients spoof their IP. Add 1 per extra proxy (Front Door, Application Gateway). |
 | `MONGODB_URI` | Yes | MongoDB / Cosmos DB connection string (default `mongodb://localhost:27017/lagoon440`). Include the database name (`/lagoon440`) after the host/port. |
 | `JWT_SECRET` | **Yes** | Secret used to sign login tokens. Use a long random value; never the example value. The backend refuses to start without it (and, with `NODE_ENV=production`, with the `.env.example` value) and logs `Cannot start server: configuration problem(s)`. |
-| `TWILIO_ACCOUNT_SID` | Only for SMS | Twilio account SID. |
-| `TWILIO_AUTH_TOKEN` | Only for SMS | Twilio auth token. |
-| `TWILIO_PHONE_NUMBER` | Only for SMS | Sending number in E.164 format, e.g. `+1234567890`. |
+| `ZERNIO_API_KEY` | Only for SMS/WhatsApp | Zernio API key (dashboard → API Keys, starts with `sk_`). A secret: App Settings / Key Vault only, never in the app or the repository. |
+| `ZERNIO_SMS_FROM` | Only for SMS | One of your Zernio SMS-enabled numbers, E.164 (e.g. `+15551234567`). |
+| `ZERNIO_WHATSAPP_ACCOUNT_ID` | Only for WhatsApp | Zernio account ID of your connected WhatsApp number. |
+| `ZERNIO_WHATSAPP_TEMPLATE` | No (default `weather_alert`) | Name of the approved WhatsApp message template used for alerts. |
+| `ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE` | No (default `en_US`) | Language code the template was approved in. |
+| `ZERNIO_API_URL` | No (default `https://zernio.com/api`) | Zernio API base URL; must be `https://`. |
+
+SMS and WhatsApp are optional. Leave the `ZERNIO_*` settings out (they are commented out in
+`.env.example`) to run without them. Set `ZERNIO_API_KEY` plus `ZERNIO_SMS_FROM` for SMS,
+`ZERNIO_WHATSAPP_ACCOUNT_ID` for WhatsApp, or both. If they are set but unusable (the
+`.env.example` placeholders, a number not in E.164 format, an invalid template name), the backend
+still starts with that channel off and logs `SMS disabled: ...`, `WhatsApp disabled: ...` or
+`SMS and WhatsApp disabled: ...` with the reason. See [Part 5: SMS and WhatsApp alerts (Zernio)](#part-5-sms-and-whatsapp-alerts-zernio).
 
 Generate a strong JWT secret:
 
@@ -301,11 +311,11 @@ az cosmosdb keys list \
 2. Create a free cluster
 3. Get connection string from Atlas dashboard
 
-### Step 4: Set up Twilio for SMS (Optional)
+### Step 4: Set up SMS and WhatsApp alerts (Optional)
 
-1. Sign up at https://www.twilio.com/
-2. Get Account SID, Auth Token, and Phone Number
-3. Add credits for SMS sending
+Critical weather alerts can be sent by SMS and/or WhatsApp through Zernio (zernio.com); each user
+picks the channels in the app. You need a Zernio API key, plus a Zernio SMS number for SMS and/or a
+connected WhatsApp number with an approved message template for WhatsApp. See [Part 5: SMS and WhatsApp alerts (Zernio)](#part-5-sms-and-whatsapp-alerts-zernio).
 
 ### Step 5: Deploy the backend to Azure
 
@@ -339,9 +349,9 @@ az webapp config appsettings set \
     TRUST_PROXY=1 \
     MONGODB_URI="<your-mongodb-connection-string>" \
     JWT_SECRET="<generate-random-secret-key>" \
-    TWILIO_ACCOUNT_SID="<your-twilio-sid>" \
-    TWILIO_AUTH_TOKEN="<your-twilio-token>" \
-    TWILIO_PHONE_NUMBER="<your-twilio-number>"
+    ZERNIO_API_KEY="<your-zernio-api-key>" \
+    ZERNIO_SMS_FROM="<your-zernio-sms-number>" \
+    ZERNIO_WHATSAPP_ACCOUNT_ID="<your-zernio-whatsapp-account-id>"
 
 # Enforce HTTPS
 az webapp update \
@@ -473,15 +483,15 @@ echo "EXPO_PUBLIC_API_URL=https://lagoon440-api.azurewebsites.net/api" > .env
 ```
 
 > `EXPO_PUBLIC_*` values are embedded in the shipped app and visible to anyone.
-> Never put secrets (JWT secret, Twilio credentials, DB strings) in them — those belong on the backend only.
+> Never put secrets (JWT secret, Zernio API key, DB strings) in them — those belong on the backend only.
 
 **Demo mode** (`EXPO_PUBLIC_DEMO_MODE`) — **off by default** (since 2.2.0, 2026-12-03). Users sign in
 and register through the backend, so the backend must be deployed and `EXPO_PUBLIC_API_URL` set.
 
 | `EXPO_PUBLIC_DEMO_MODE` | Behaviour |
 |-------------------------|-----------|
-| unset or `false` (default) | Real login against the backend; routes and settings saved there; push/SMS weather alerts sent |
-| `true` | Any email/password is accepted and the user is signed in locally only; nothing is saved to the backend and **no push/SMS alerts are sent**. For UI testing without a backend only |
+| unset or `false` (default) | Real login against the backend; routes and settings saved there; push/SMS/WhatsApp weather alerts sent |
+| `true` | Any email/password is accepted and the user is signed in locally only; nothing is saved to the backend and **no push/SMS/WhatsApp alerts are sent**. For UI testing without a backend only |
 
 Never set it to `true` for builds you give to testers or users. Anyone who signed in with an
 earlier demo build is signed out on first launch of a non-demo build and must register (or log in)
@@ -570,7 +580,7 @@ SPA fallback to `index.html`.
 **After deploying:** add the Web app's URL to the backend CORS list (Part 1, Step 6).
 
 **Web limitations:**
-- Push notifications (Expo push) are not available on Web — use SMS alerts instead.
+- Push notifications (Expo push) are not available on Web — use SMS or WhatsApp alerts instead (Weather Monitor → Notifications).
 - Device sensors (compass/motion via `expo-sensors`) depend on browser support and are limited on desktop.
 
 ### 2.3 iOS
@@ -683,7 +693,8 @@ const monitoringConfig = {
   avoidStorms: true,       // Detect and avoid storms
   ensureDaytimeArrival: true, // Plan for daylight arrival
   notifyViaPush: true,     // Enable push notifications
-  notifyViaSMS: false,     // Enable SMS (costs apply)
+  notifyViaSMS: false,     // SMS for critical alerts (through Zernio, charged per message)
+  notifyViaWhatsApp: false, // WhatsApp for critical alerts (through Zernio, charged per message)
 };
 ```
 
@@ -698,8 +709,8 @@ monitoringService.startMonitoring(currentRoute, currentGPSPosition);
 
 ### How weather monitoring works: app vs backend
 
-Weather monitoring runs **in the app**. The backend only relays the alerts it receives to push
-and SMS.
+Weather monitoring runs **in the app**. The backend only relays the alerts it receives to push,
+SMS and WhatsApp.
 
 | Part | App (`src/services/weatherMonitoringService.ts`) | Backend |
 |------|---|---|
@@ -708,7 +719,7 @@ and SMS.
 | Points checked | Current position, each unvisited waypoint, every 50 NM toward the next waypoint | None |
 | Alert rules | Wind/waves over limits, storm (> 40 kt), squall (gusts > wind + 15 kt), Lagoon 440 storm tactic (≥ 25 kt), daylight arrival | None |
 | Alert history | In memory; lost on restart | `/api/weather/history` and `/accuracy` exist but the app doesn't call them yet |
-| Notifications | `POST /api/notifications/weather-alert`, one request per alert | Expo push; Twilio SMS for critical alerts only |
+| Notifications | `POST /api/notifications/weather-alert`, one request per alert | Expo push; SMS and/or WhatsApp (template message) through Zernio for critical alerts only |
 
 **Fixed in this version**
 
@@ -718,13 +729,13 @@ and SMS.
 | `isMonitoring()` didn't exist but was called when starting a simulation | Starting a simulation threw a `TypeError` | Added to the monitoring service |
 | One alert per forecast time step, Windy's whole range used (`forecastDays` ignored) | A stormy stretch produced dozens of alerts (e.g. 10 stormy steps → 40 alerts) per check | One alert per type per location, describing the worst step and when; forecasts limited to `forecastDays` |
 | Same alerts re-sent every check; push and SMS each sent the same request; simulated alerts added twice | Repeated and duplicated notifications | Notified only when new, more severe, or still active after 12 hours; one request per alert, with the enabled channels; simulated alerts added once |
-| `/api/notifications/*` had no rate limit and no input checks | Any signed-in user could send unlimited push/SMS (Twilio charges per SMS) | Per-user limit (30 requests / 15 min) on all notification routes; per-user SMS budget (5 / hour) shared by `/sms` and weather alerts (push still goes out when the SMS budget is used up); alert payload validated |
+| `/api/notifications/*` had no rate limit and no input checks | Any signed-in user could send unlimited push/SMS (Twilio charges per SMS) | Per-user limit (30 requests / 15 min) on all notification routes; per-user SMS budget (5 / hour) shared by `/sms` and weather alerts (push still goes out when the SMS budget is used up); alert payload validated. Since 2.4.0 the budget is shared by SMS and WhatsApp (`/sms`, `/whatsapp`, weather alerts) |
 
 **Still open**
 
 - **Demo mode** (only if a build sets `EXPO_PUBLIC_DEMO_MODE=true`; off by default since 2.2.0):
   users get a local demo token that the backend doesn't accept, so alerts are shown in the app but
-  **not sent** as push or SMS. See [2.1 Shared configuration](#21-shared-configuration-all-platforms).
+  **not sent** as push, SMS or WhatsApp. See [2.1 Shared configuration](#21-shared-configuration-all-platforms).
 - **Monitoring needs the app open and in the foreground.** iOS/Android suspend timers in the
   background, and closing the browser tab stops them.
 - **Wave height is always 0.** The Windy request asks for wind and gusts only, so high-wave
@@ -791,25 +802,73 @@ Notifications.setNotificationHandler({
 });
 ```
 
-## Part 5: SMS Notifications Setup
+## Part 5: SMS and WhatsApp alerts (Zernio)
 
-### Configure Twilio
+Since 2.4.0, critical weather alerts can go out by **SMS**, **WhatsApp**, or both, through
+**Zernio** (zernio.com), one API for both channels (until 2.4.0, SMS went through Twilio). Each user
+chooses the channels in Weather Monitor. Push notifications are unchanged.
 
-1. Sign up at https://www.twilio.com/
-2. Get phone number ($1/month)
-3. Add $20 credit for SMS
-4. Cost: ~$0.0075 per SMS
+**Why a message template (WhatsApp only):** WhatsApp only lets a business message someone who
+hasn't written to it in the last 24 hours with a **pre-approved message template**. Weather alerts
+are sent unprompted, so every WhatsApp message the backend sends (alerts and the test message)
+uses one template. SMS has no template; the backend sends plain text (at most 612 characters).
 
-### Send Test SMS
+### Configure Zernio
+
+1. **API key.** In the Zernio dashboard, create an API key (starts with `sk_`). Put it in
+   `ZERNIO_API_KEY` in `backend/.env` (local) or the Azure App Settings. Treat it as a secret:
+   never put it in the app, the repository or a chat; if it was ever shared, revoke it in Zernio
+   and create a new one.
+2. **SMS (optional).** Get an SMS-enabled number in Zernio and put it, in E.164 format, in
+   `ZERNIO_SMS_FROM`. US numbers need an approved carrier registration (10DLC / toll-free
+   verification) before they can send; until then Zernio refuses the message (`403`).
+3. **WhatsApp (optional).** Connect a WhatsApp Business number in Zernio and put its Zernio
+   **account ID** in `ZERNIO_WHATSAPP_ACCOUNT_ID`. Then create a message template:
+   - Name: `weather_alert` (or set `ZERNIO_WHATSAPP_TEMPLATE`)
+   - Category: **Utility** (an alert the user asked for)
+   - Language: English (US) `en_US` (or set `ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE`)
+   - Body with exactly **two variables**, for example:
+     `⚠️ Lagoon 440 weather alert ({{1}}): {{2}}`
+     with sample values `CRITICAL storm` and `Storm with gusts of 50 kn ahead. Reef and head for shelter.`
+
+   Wait until the template is **Approved**. The backend fills `{{1}}` with the alert level and
+   type and `{{2}}` with the message and recommendation. WhatsApp rejects variables with line
+   breaks, tabs or more than 4 spaces in a row, so the backend replaces those with single spaces.
+4. **Restart the backend.** A startup log line `SMS disabled: ...`, `WhatsApp disabled: ...` or
+   `SMS and WhatsApp disabled: ...` means a setting is wrong; it names the setting.
+5. **In the app.** Weather Monitor → Notifications: turn on **SMS (critical alerts)** and/or
+   **WhatsApp (critical alerts)**, enter the number with `+` and country code, **Save**, then
+   **Test SMS** / **Test WhatsApp**. Errors (for example an unregistered SMS number or an
+   unapproved template) are shown under the buttons. Turning a channel on and saving is the
+   user's opt-in, which SMS and WhatsApp rules require before a business messages someone.
+
+**Cost:** Zernio charges per message, by channel and the recipient's country; see Zernio's
+pricing page. The backend caps SMS and WhatsApp together at 5 messages per user per hour.
+
+### Send a test message
+
+The test goes to the number saved on the signed-in user's profile:
+
+```bash
+curl -X PUT https://lagoon440-api.azurewebsites.net/api/auth/profile \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <your-jwt-token>" \
+  -d '{ "phoneNumber": "+15551234567", "notificationPreferences": { "sms": true, "whatsapp": true } }'
+```
 
 ```bash
 curl -X POST https://lagoon440-api.azurewebsites.net/api/notifications/sms \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <your-jwt-token>" \
-  -d '{
-    "message": "Test weather alert: High winds forecast"
-  }'
+  -H "Authorization: Bearer <your-jwt-token>"
 ```
+
+```bash
+curl -X POST https://lagoon440-api.azurewebsites.net/api/notifications/whatsapp \
+  -H "Authorization: Bearer <your-jwt-token>"
+```
+
+Replies: `200` sent; `503` the channel isn't configured on the server; `400` no number saved or
+the channel is off for the user; `429` the 5-per-hour limit is reached; `502` Zernio refused the
+message, with Zernio's error (for example, an unregistered US number or an unapproved template).
 
 ## Part 6: User Authentication Flow
 
@@ -822,7 +881,7 @@ curl -X POST https://lagoon440-api.azurewebsites.net/api/auth/register \
     "email": "sailor@example.com",
     "password": "SecurePass123!",
     "name": "Captain Jack",
-    "phoneNumber": "+1234567890"
+    "phoneNumber": "+15551234567"
   }'
 ```
 
@@ -976,7 +1035,7 @@ before upgrading.
 - Azure App Service F1: free
 - Cosmos DB free tier (1000 RU/s, 25 GB): free
 - Static Web Apps Free: free
-- **Total: ~$0/month** (Twilio SMS billed separately if used)
+- **Total: ~$0/month** (SMS/WhatsApp messages billed separately by Zernio if used)
 
 ### Monthly Costs (Development)
 - Azure App Service B1: $13/month
@@ -986,7 +1045,7 @@ before upgrading.
 ### Monthly Costs (Production)
 - Azure App Service P1V2: $75/month
 - Cosmos DB (2000 RU/s; first 1000 free on the free tier): $58/month
-- Twilio SMS (100 msgs): $0.75
+- SMS and WhatsApp messages: billed by Zernio per message, by country (see Zernio's pricing page)
 - Storage & Bandwidth: $5/month
 - **Total: ~$140/month**
 
@@ -999,7 +1058,7 @@ before upgrading.
 - [ ] Set up Azure Key Vault for secrets
 - [ ] Configure CORS for your Web app domain only (no `*` in production)
 - [ ] Enable Azure AD authentication
-- [x] Rate limiting (login/register per client IP; notifications and SMS per user)
+- [x] Rate limiting (login/register per client IP; notifications and SMS/WhatsApp messages per user)
 - [ ] Enable database encryption
 - [ ] Regular security updates
 - [ ] Monitor logs for suspicious activity
@@ -1054,10 +1113,16 @@ save the publish profile as the secret), and re-run the workflow.
 - Check notification permissions in app
 - Test with Expo push notification tool
 
-### SMS not sending
-- Verify Twilio credentials
-- Check phone number format (+1234567890)
-- Ensure Twilio account has credits
+### SMS or WhatsApp messages not sending
+- Startup log says `SMS disabled: ...`, `WhatsApp disabled: ...` or `SMS and WhatsApp disabled: ...`:
+  fix the setting it names (Part 5).
+- Use **Test SMS** / **Test WhatsApp** in Weather Monitor; they show Zernio's error. Common ones:
+  an invalid or revoked `ZERNIO_API_KEY`; a US SMS number without approved carrier registration
+  (`403`); a recipient who opted out by replying STOP (`409`); a WhatsApp template that isn't
+  approved yet, or whose name/language doesn't match `ZERNIO_WHATSAPP_TEMPLATE` /
+  `ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE`.
+- The number must include `+` and the country code (E.164, e.g. `+15551234567`).
+- Only **critical** alerts go to SMS/WhatsApp; others are push only.
 
 ## Support
 
@@ -1074,7 +1139,7 @@ For issues:
 3. ✅ Test all API endpoints
 4. ✅ Deploy the Web app (default), then iOS/Android if needed
 5. ✅ Set up push notifications
-6. ✅ Configure SMS alerts
+6. ✅ Configure SMS/WhatsApp alerts (Zernio)
 7. ✅ Test weather monitoring
 8. ✅ Monitor usage and costs
 9. ⬜ Scale as needed
@@ -1086,6 +1151,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 2.4.0 | 2026-12-04 | **Zernio replaces Twilio** for SMS alerts and adds **WhatsApp**: critical weather alerts go by SMS and/or WhatsApp (approved message template) through Zernio, as each user chooses (`ZERNIO_*` settings, see Part 5; `twilio` package and `TWILIO_*` settings removed). `POST /api/notifications/sms` and new `POST /api/notifications/whatsapp` send a test message; the per-user budget (5 / hour) is shared by SMS and WhatsApp; new `notificationPreferences.whatsapp`. Weather Monitor: SMS and WhatsApp switches, number, **Save**, **Test SMS** / **Test WhatsApp**, with results shown on screen; the number and switches are now saved on the profile (before, the SMS number and switch never left the app, so no SMS was ever sent). Profile updates check the number (E.164) and update only the notification channels sent. Missing, placeholder or invalid `ZERNIO_*` settings turn the channel off with a `... disabled: ...` log line instead of failing; this also fixes the startup crash (`accountSid must start with AC`) with the Twilio placeholders from `.env.example` (released on the branch as 2.3.1). App type-check no longer includes the backend (`tsconfig.json` excludes `backend/`), and app code uses `globalThis` and portable timer types instead of Node-only ones. `npm run web` on Windows no longer prints Node 24's `DEP0190` deprecation warning. |
 | 2.3.0 | 2026-12-04 | **Expo SDK 58** (React Native 0.88, React 19.3, TypeScript 6; app `engines: >=22.13.0`). Native splash screen moved from the top-level `splash` key to the `expo-splash-screen` plugin (fixes `npx expo-doctor` schema error). Removed the SDK 54 `@expo/image-utils` / `jimp-compact` overrides; non-breaking `npm audit fix` (known vulnerabilities in app dependencies 36 → 9). Settings screen no longer renders a bare empty string when no Windy key is saved. Backend checks its configuration at startup and refuses to start without `JWT_SECRET` (or with the example secret in production), instead of failing inside sign-up and leaving a half-created account. Sign-up issues the login token before saving the user. Removed the duplicate `email` index declaration (Mongoose warning). API errors are always JSON with a readable `error` message (validation, malformed JSON, unknown paths). App: sign-in and sign-up errors, including "cannot reach the server", are shown in the form, so they appear on Web too. `npm run web` works on Windows with Node ≥ 18.20.2 (no more `spawn EINVAL`). |
 | 2.2.1 | 2026-12-04 | Profile and Settings show the real app version (read from `app.json`) instead of a hard-coded 1.0.0. Settings screen no longer crashes on open (missing `Switch` import). GPX import/export uses `fast-xml-parser` instead of `xml2js`, so the app bundles for iOS/Android (`npm run test:gpx`). Project skill `run-sailing-ai` to launch and drive the app locally. |
 | 2.2.0 | 2026-12-03 | **Node.js 22 LTS** for backend, CI, App Service and frontend (`engines: >=22`; Node 20 reached end-of-life April 2026). **Demo mode off by default** (`EXPO_PUBLIC_DEMO_MODE`, see 2.1); real backend login required, and sessions from demo builds are signed out. Deployment docs dated (Last updated, change history). |

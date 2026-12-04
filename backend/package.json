@@ -1,6 +1,6 @@
 {
   "name": "lagoon440-backend",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Backend API for Lagoon 440 Sailing App",
   "main": "dist/server.js",
   "scripts": {
@@ -23,7 +23,6 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.0.3",
     "morgan": "^1.10.1",
-    "twilio": "^4.19.0",
     "xml2js": "^0.6.2"
   },
   "devDependencies": {

@@ -4,10 +4,12 @@ export interface IUser extends Document {
   email: string;
   password: string;
   name: string;
+  /** Phone number for SMS/WhatsApp alerts, E.164 format, e.g. +15551234567 */
   phoneNumber?: string;
   notificationPreferences: {
     push: boolean;
     sms: boolean;
+    whatsapp: boolean;
     email: boolean;
   };
   weatherMonitoringConfig: {
@@ -46,6 +48,7 @@ const UserSchema = new Schema<IUser>(
     notificationPreferences: {
       push: { type: Boolean, default: true },
       sms: { type: Boolean, default: false },
+      whatsapp: { type: Boolean, default: false },
       email: { type: Boolean, default: true },
     },
     weatherMonitoringConfig: {

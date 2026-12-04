@@ -2,7 +2,7 @@ import request from 'supertest';
 import app from '../server';
 import { generateToken } from '../middleware/auth';
 import { NOTIFICATION_LIMIT } from '../routes/notifications';
-import { tryConsumeSms, resetSmsBudget, SMS_LIMIT_PER_HOUR } from '../utils/smsBudget';
+import { tryConsumeMessage, resetMessageBudget, MESSAGE_LIMIT_PER_HOUR } from '../utils/messageBudget';
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
 
@@ -44,21 +44,21 @@ describe('notification routes', () => {
   });
 });
 
-describe('SMS budget', () => {
-  beforeEach(() => resetSmsBudget());
+describe('WhatsApp message budget', () => {
+  beforeEach(() => resetMessageBudget());
 
-  it('allows a limited number of SMS per user per hour', () => {
+  it('allows a limited number of WhatsApp messages per user per hour', () => {
     const now = Date.now();
-    for (let i = 0; i < SMS_LIMIT_PER_HOUR; i++) {
-      expect(tryConsumeSms('u1', now + i)).toBe(true);
+    for (let i = 0; i < MESSAGE_LIMIT_PER_HOUR; i++) {
+      expect(tryConsumeMessage('u1', now + i)).toBe(true);
     }
-    expect(tryConsumeSms('u1', now + SMS_LIMIT_PER_HOUR)).toBe(false);
-    expect(tryConsumeSms('u2', now)).toBe(true);
+    expect(tryConsumeMessage('u1', now + MESSAGE_LIMIT_PER_HOUR)).toBe(false);
+    expect(tryConsumeMessage('u2', now)).toBe(true);
   });
 
   it('frees budget after the hour has passed', () => {
     const now = Date.now();
-    for (let i = 0; i < SMS_LIMIT_PER_HOUR; i++) tryConsumeSms('u1', now);
-    expect(tryConsumeSms('u1', now + 60 * 60 * 1000)).toBe(true);
+    for (let i = 0; i < MESSAGE_LIMIT_PER_HOUR; i++) tryConsumeMessage('u1', now);
+    expect(tryConsumeMessage('u1', now + 60 * 60 * 1000)).toBe(true);
   });
 });

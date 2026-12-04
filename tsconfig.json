@@ -5,9 +5,15 @@
     "jsx": "react-native",
     "target": "es2020",
     "module": "preserve",
-    "lib": ["es2020"],
+    "lib": [
+      "es2020"
+    ],
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
     "skipLibCheck": true
-  }
+  },
+  "exclude": [
+    "node_modules",
+    "backend"
+  ]
 }
