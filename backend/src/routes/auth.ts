@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import User from '../models/User';
 import { generateToken, authMiddleware, AuthRequest } from '../middleware/auth';
 import { clientIpKey } from '../config/trustProxy';
+import { E164_PATTERN } from '../services/whatsapp';
 
 const router = express.Router();
 
@@ -60,6 +61,10 @@ router.post(
       .isLength({ min: 6 })
       .withMessage('Password must be at least 6 characters long.'),
     body('name').trim().isLength({ min: 1 }).withMessage('Please enter your name.'),
+    body('phoneNumber')
+      .optional({ values: 'falsy' })
+      .matches(E164_PATTERN)
+      .withMessage('Enter the WhatsApp number with + and country code, e.g. +15551234567.'),
   ],
   async (req: Request, res: Response) => {
     if (rejectInvalid(req, res)) {
@@ -170,14 +175,35 @@ router.put('/profile', authMiddleware, async (req: AuthRequest, res) => {
   try {
     const { name, phoneNumber, notificationPreferences, weatherMonitoringConfig } = req.body;
 
+    // WhatsApp number: E.164 (e.g. +15551234567), or empty to remove it
+    let normalizedPhone: string | undefined;
+    if (phoneNumber !== undefined) {
+      normalizedPhone = typeof phoneNumber === 'string' ? phoneNumber.replace(/[\s()-]/g, '') : '';
+      if (normalizedPhone && !E164_PATTERN.test(normalizedPhone)) {
+        return res.status(400).json({
+          error: 'Enter the WhatsApp number with + and country code, e.g. +15551234567.',
+        });
+      }
+    }
+
     const user = await User.findById(req.userId);
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
 
     if (name) user.name = name;
-    if (phoneNumber !== undefined) user.phoneNumber = phoneNumber;
-    if (notificationPreferences) user.notificationPreferences = notificationPreferences;
+    if (normalizedPhone !== undefined) user.phoneNumber = normalizedPhone || undefined;
+    if (notificationPreferences && typeof notificationPreferences === 'object') {
+      // Update only the channels sent, so one setting doesn't reset the others
+      for (const channel of ['push', 'whatsapp', 'email'] as const) {
+        if (typeof notificationPreferences[channel] === 'boolean') {
+          user.notificationPreferences[channel] = notificationPreferences[channel];
+        }
+      }
+    }
+    if (user.notificationPreferences.whatsapp && !user.phoneNumber) {
+      return res.status(400).json({ error: 'Add a WhatsApp number to turn on WhatsApp alerts.' });
+    }
     if (weatherMonitoringConfig) user.weatherMonitoringConfig = weatherMonitoringConfig;
 
     await user.save();

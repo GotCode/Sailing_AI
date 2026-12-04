@@ -15,6 +15,11 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import { getWeatherMonitoringService } from '../services/weatherMonitoringService';
+import {
+  getWhatsAppSettings,
+  saveWhatsAppSettings,
+  sendWhatsAppTestMessage,
+} from '../services/notificationApi';
 import { Route, GPSCoordinates } from '../types/sailing';
 import { ARRIVAL_TIME_WINDOW_STORAGE } from './SettingsScreen';
 
@@ -29,7 +34,7 @@ interface MonitoringConfig {
   arrivalStartHour: number; // Earliest arrival hour (e.g., 6 for 6 AM)
   arrivalEndHour: number; // Latest arrival hour (e.g., 17 for 5 PM)
   notifyViaPush: boolean;
-  notifyViaSMS: boolean;
+  notifyViaWhatsApp: boolean;
   notifyViaEmail: boolean;
   phoneNumber: string;
   email: string;
@@ -48,7 +53,7 @@ export default function WeatherMonitorScreen() {
     arrivalStartHour: 6, // 6 AM
     arrivalEndHour: 17, // 5 PM
     notifyViaPush: true,
-    notifyViaSMS: false,
+    notifyViaWhatsApp: false,
     notifyViaEmail: false,
     phoneNumber: '',
     email: '',
@@ -61,6 +66,11 @@ export default function WeatherMonitorScreen() {
   const [activeRoute, setActiveRoute] = useState<Route | null>(null);
   const [currentPosition, setCurrentPosition] = useState<GPSCoordinates | null>(null);
 
+  // WhatsApp settings live on the backend profile. The result of saving or testing
+  // is shown on screen, because React Native's alert dialog does nothing on Web.
+  const [whatsAppStatus, setWhatsAppStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [whatsAppBusy, setWhatsAppBusy] = useState(false);
+
   const weatherService = getWeatherMonitoringService();
 
   useEffect(() => {
@@ -68,7 +78,52 @@ export default function WeatherMonitorScreen() {
     loadActiveRoute();
     getCurrentPosition();
     loadEnsureDaylightArrivalSetting();
+    loadWhatsAppSettings();
   }, []);
+
+  const loadWhatsAppSettings = async () => {
+    const result = await getWhatsAppSettings();
+    if (result.success) {
+      setConfig((current) => ({
+        ...current,
+        notifyViaWhatsApp: result.settings.enabled,
+        phoneNumber: result.settings.phoneNumber,
+      }));
+    }
+  };
+
+  /** Saves the WhatsApp number and switch to the profile; returns false on failure. */
+  const saveWhatsApp = async (): Promise<boolean> => {
+    setWhatsAppBusy(true);
+    const result = await saveWhatsAppSettings({
+      phoneNumber: config.phoneNumber,
+      enabled: config.notifyViaWhatsApp,
+    });
+    setWhatsAppBusy(false);
+    setWhatsAppStatus(
+      result.success
+        ? {
+            ok: true,
+            text: config.notifyViaWhatsApp
+              ? 'WhatsApp alerts are on for this number.'
+              : 'WhatsApp alerts are off.',
+          }
+        : { ok: false, text: result.error || 'Could not save the WhatsApp settings.' }
+    );
+    return result.success;
+  };
+
+  const sendWhatsAppTest = async () => {
+    if (!(await saveWhatsApp())) return;
+    setWhatsAppBusy(true);
+    const result = await sendWhatsAppTestMessage();
+    setWhatsAppBusy(false);
+    setWhatsAppStatus(
+      result.success
+        ? { ok: true, text: `Test message sent to ${config.phoneNumber}. Check WhatsApp.` }
+        : { ok: false, text: result.error || 'Could not send the test message.' }
+    );
+  };
 
   const loadEnsureDaylightArrivalSetting = async () => {
     try {
@@ -126,6 +181,11 @@ export default function WeatherMonitorScreen() {
   const handleToggleMonitoring = async () => {
     if (!config.enabled) {
       // Start monitoring
+      // Save the WhatsApp settings first: the backend sends alerts only to the saved number
+      if (config.notifyViaWhatsApp && !(await saveWhatsApp())) {
+        return;
+      }
+
       // Reload active route in case it was updated
       await loadActiveRoute();
 
@@ -158,7 +218,7 @@ export default function WeatherMonitorScreen() {
         avoidStorms: config.avoidStorms,
         ensureDaytimeArrival: config.ensureDaytimeArrival,
         notifyViaPush: config.notifyViaPush,
-        notifyViaSMS: config.notifyViaSMS,
+        notifyViaWhatsApp: config.notifyViaWhatsApp,
       });
 
       weatherService.startMonitoring(activeRoute, currentPosition);
@@ -419,27 +479,63 @@ export default function WeatherMonitorScreen() {
         </View>
 
         <View style={styles.toggleRow}>
-          <Text style={styles.label}>SMS Notifications</Text>
+          <Text style={styles.label}>WhatsApp (critical alerts)</Text>
           <Switch
-            value={config.notifyViaSMS}
-            onValueChange={(value) =>
-              setConfig({ ...config, notifyViaSMS: value })
-            }
-            disabled={config.enabled}
+            value={config.notifyViaWhatsApp}
+            onValueChange={(value) => {
+              setConfig({ ...config, notifyViaWhatsApp: value });
+              setWhatsAppStatus(null);
+            }}
+            disabled={config.enabled || whatsAppBusy}
           />
         </View>
 
-        {config.notifyViaSMS && (
-          <View style={styles.configRow}>
-            <Text style={styles.label}>Phone Number</Text>
-            <TextInput
-              style={[styles.input, styles.flexInput]}
-              value={config.phoneNumber}
-              onChangeText={(text) => setConfig({ ...config, phoneNumber: text })}
-              placeholder="+1234567890"
-              keyboardType="phone-pad"
-              editable={!config.enabled}
-            />
+        {config.notifyViaWhatsApp && (
+          <View>
+            <View style={styles.configRow}>
+              <Text style={styles.label}>WhatsApp Number</Text>
+              <TextInput
+                style={[styles.input, styles.flexInput]}
+                value={config.phoneNumber}
+                onChangeText={(text) => {
+                  setConfig({ ...config, phoneNumber: text });
+                  setWhatsAppStatus(null);
+                }}
+                placeholder="+15551234567"
+                keyboardType="phone-pad"
+                editable={!config.enabled && !whatsAppBusy}
+              />
+            </View>
+            <Text style={styles.whatsAppHint}>
+              Include + and the country code. Critical weather alerts are sent to this number.
+            </Text>
+            <View style={styles.whatsAppButtons}>
+              <TouchableOpacity
+                style={[styles.whatsAppButton, (config.enabled || whatsAppBusy) && styles.whatsAppButtonDisabled]}
+                onPress={saveWhatsApp}
+                disabled={config.enabled || whatsAppBusy}
+              >
+                <Text style={styles.whatsAppButtonText}>Save</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.whatsAppButton, (config.enabled || whatsAppBusy) && styles.whatsAppButtonDisabled]}
+                onPress={sendWhatsAppTest}
+                disabled={config.enabled || whatsAppBusy}
+              >
+                <Text style={styles.whatsAppButtonText}>Send test message</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {whatsAppStatus && (
+          <View
+            style={[styles.whatsAppStatus, whatsAppStatus.ok ? styles.whatsAppStatusOk : styles.whatsAppStatusError]}
+            accessibilityRole="alert"
+          >
+            <Text style={whatsAppStatus.ok ? styles.whatsAppStatusOkText : styles.whatsAppStatusErrorText}>
+              {whatsAppStatus.text}
+            </Text>
           </View>
         )}
 
@@ -619,6 +715,50 @@ const styles = StyleSheet.create({
     color: '#F57C00',
     marginTop: 8,
     fontStyle: 'italic',
+  },
+  whatsAppHint: {
+    fontSize: 12,
+    color: '#666',
+    marginBottom: 10,
+  },
+  whatsAppButtons: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 12,
+  },
+  whatsAppButton: {
+    flex: 1,
+    backgroundColor: '#25D366',
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  whatsAppButtonDisabled: {
+    opacity: 0.5,
+  },
+  whatsAppButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
+  whatsAppStatus: {
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 12,
+  },
+  whatsAppStatusOk: {
+    backgroundColor: '#E8F5E9',
+    borderColor: '#A5D6A7',
+  },
+  whatsAppStatusError: {
+    backgroundColor: '#FDECEA',
+    borderColor: '#F5C2C0',
+  },
+  whatsAppStatusOkText: {
+    color: '#1B5E20',
+  },
+  whatsAppStatusErrorText: {
+    color: '#B3261E',
   },
   configRow: {
     flexDirection: 'row',

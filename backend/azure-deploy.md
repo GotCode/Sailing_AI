@@ -1,6 +1,6 @@
 # Azure Deployment Guide for Lagoon 440 Backend API
 
-**Version:** 2.3.1 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
+**Version:** 2.4.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
 
 ## Prerequisites
 
@@ -130,13 +130,15 @@ az webapp config appsettings set \
     MONGODB_URI="<your-cosmos-db-connection-string>" \
     JWT_SECRET="<generate-strong-secret>" \
     WINDY_API_KEY="<your-windy-api-key>" \
-    TWILIO_ACCOUNT_SID="<your-twilio-sid>" \
-    TWILIO_AUTH_TOKEN="<your-twilio-token>" \
-    TWILIO_PHONE_NUMBER="<your-twilio-number>"
+    WHATSAPP_ACCESS_TOKEN="<your-system-user-access-token>" \
+    WHATSAPP_PHONE_NUMBER_ID="<your-phone-number-id>"
 ```
 
-**Twilio is optional.** Leave out the three `TWILIO_*` settings to run without SMS. If they are set
-but unusable, the app starts with SMS off and the log stream shows `SMS disabled: ...` with the reason.
+**WhatsApp is optional.** Leave out the `WHATSAPP_*` settings to run without WhatsApp alerts. If they
+are set but unusable, the app starts with WhatsApp off and the log stream shows
+`WhatsApp disabled: ...` with the reason. Setting up the Meta app, the access token and the
+`weather_alert` message template is described in Part 5 of `DEPLOYMENT.md`. If you upgraded from an
+earlier version, remove the old `TWILIO_*` App Settings; they are no longer used.
 
 **`JWT_SECRET` is required.** Without it, or with the example value from `.env.example` while
 `NODE_ENV=production`, the app stops at startup and the log stream shows
@@ -412,8 +414,8 @@ Once deployed, your API will be available at:
 - **Auth**: `/api/auth/*` (login 5 / 15 min, register 3 / hour, per client IP; needs `TRUST_PROXY=1`)
 - **Routes**: `/api/routes/*`
 - **Weather**: `/api/weather/*`
-- **Notifications**: `/api/notifications/*` (signed in; 30 requests / 15 min per user; SMS budget
-  5 / hour per user, shared by `/sms` and critical weather alerts)
+- **Notifications**: `/api/notifications/*` (signed in; 30 requests / 15 min per user; WhatsApp
+  budget 5 / hour per user, shared by `/whatsapp` and critical weather alerts)
 
 Weather monitoring itself runs in the app, which sends alerts to `/api/notifications/weather-alert`;
 see "How weather monitoring works: app vs backend" in `DEPLOYMENT.md` (Part 3).
@@ -422,7 +424,7 @@ see "How weather monitoring works: app vs backend" in `DEPLOYMENT.md` (Part 3).
 
 1. Update mobile app API endpoint
 2. Configure push notifications (Expo)
-3. Set up Twilio for SMS
+3. Set up WhatsApp alerts (Part 5 of `DEPLOYMENT.md`)
 4. Test all features
 5. Monitor usage and costs
 
@@ -432,7 +434,7 @@ Dates are when the change reached `main`. Full history (backend and frontend): `
 
 | Version | Date | Backend changes |
 |---------|------|-----------------|
-| 2.3.1 | 2026-12-04 | Missing, placeholder or invalid `TWILIO_*` settings turn SMS off with a `SMS disabled: ...` log line instead of crashing the app at startup (`accountSid must start with AC`). `.env.example` has the Twilio lines commented out. |
+| 2.4.0 | 2026-12-04 | **WhatsApp replaces Twilio SMS**: critical weather alerts are sent as an approved template through Meta's WhatsApp Cloud API (`WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, optional `WHATSAPP_TEMPLATE_NAME` / `_LANGUAGE` / `_API_VERSION`); `twilio` package and `TWILIO_*` settings removed. `/api/notifications/sms` → `/api/notifications/whatsapp`. Unusable `WHATSAPP_*` settings turn WhatsApp off with a `WhatsApp disabled: ...` log line instead of failing (also fixes the 2.3.0 startup crash with the Twilio placeholders). Profile updates validate the number (E.164) and merge notification preferences. |
 | 2.3.0 | 2026-12-04 | Startup configuration check: the app refuses to start without `JWT_SECRET` (or with the `.env.example` secret when `NODE_ENV=production`); see the log line `Cannot start server: configuration problem(s)`. Sign-up issues the token before saving the user. Duplicate `email` index declaration removed. API errors are always JSON with a readable `error` message. No backend dependency changes for the app's Expo SDK 58 upgrade (the backend doesn't use Expo or React Native; it stays on `engines: >=22`). |
 | 2.2.1 | 2026-12-04 | No backend changes (app fixes: version display, Settings screen crash). |
 | 2.2.0 | 2026-12-03 | Node.js 22 LTS (App Service `NODE:22-lts`, CI, `engines: >=22`, `@types/node` 22). The app now logs in through the backend by default (demo mode off). |
