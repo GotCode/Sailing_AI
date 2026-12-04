@@ -1,6 +1,6 @@
 # Lagoon 440 Sailing App - Complete Deployment Guide
 
-**Version:** 2.3.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
+**Version:** 2.4.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
 
 ## Contents
 
@@ -43,18 +43,19 @@ The Lagoon 440 Sailing App consists of two main components:
                    │
                    ├─► MongoDB (Cosmos DB / Atlas)
                    ├─► Twilio (SMS)
+                   ├─► Meta WhatsApp Cloud API (WhatsApp)
                    └─► Expo Push Service
 ```
 
 The frontend also calls the Windy.com forecast API directly from the client.
 
-### Version comparison: 1.0.0 vs latest (2.3.0)
+### Version comparison: 1.0.0 vs latest (2.4.0)
 
 Compares **1.0.0** (commit `049b7d5`, the beta-tested release) with the **latest** version,
-**2.3.0**. Screens, routes, data models and sailing calculations are unchanged. 2.0.0 changed the
+**2.4.0**. Screens, routes, data models and sailing calculations are unchanged. 2.0.0 changed the
 runtime, the deployment and how the backend behaves behind Azure. 2.2.0 moves to Node 22 LTS and
 turns demo mode off by default; 2.2.1 fixes the version display and a Settings screen crash; 2.3.0 moves the app to
-Expo SDK 58 and makes the backend refuse to start without `JWT_SECRET`. 2.1.0 fixes how weather alerts are
+Expo SDK 58 and makes the backend refuse to start without `JWT_SECRET`; 2.4.0 adds WhatsApp alerts. 2.1.0 fixes how weather alerts are
 built and delivered (see [How weather monitoring works: app vs backend](#how-weather-monitoring-works-app-vs-backend)).
 
 **Where the computing happens (same in both versions)**
@@ -100,6 +101,7 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 | Source port in forwarded address | n/a | `IP:port` is normalized, so a changing port can't create a fresh rate-limit bucket per request |
 | IPv6 clients | Grouped per /56 subnet (library default) | Same; the custom key keeps the /56 grouping |
 | Push/SMS abuse | Any signed-in user could send unlimited push and SMS (Twilio cost) | 30 notification requests / 15 min per user; 5 SMS / hour per user; alert payload validated (2.1.0) |
+| WhatsApp alerts | Not available | Opt-in WhatsApp messages through Meta's Cloud API, for critical weather alerts and `POST /api/notifications/whatsapp`; 5 / hour per user (2.4.0) |
 | Config validation | None for proxy settings | Invalid hop counts (>10) rejected at startup; missing `JWT_SECRET` (or the example secret in production) stops startup with a clear log message (2.3.0) |
 | Error reporting to the app | Sign-in/sign-up errors invisible on Web (native alert dialog); validation errors returned without a readable message | Errors shown in the form on every platform, including "cannot reach the server"; every API error is JSON with a readable `error` message (2.3.0) |
 
@@ -111,7 +113,7 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
   fix is React Navigation 7, a major upgrade with code changes. Expo's own build tooling
   (`@expo/fingerprint`, `minimatch`) also has audit findings with no fix inside SDK 58.
 - **Rate-limit counters are in memory** (login/register limits, notification limits and the SMS
-  budget). They reset whenever the app restarts, including every F1 cold start, and each instance keeps its own count if you scale out. A shared store (e.g.
+  and WhatsApp budgets). They reset whenever the app restarts, including every F1 cold start, and each instance keeps its own count if you scale out. A shared store (e.g.
   Redis) is needed for strict limits.
 - **Health check always returns HTTP 200,** even when the database is down (`status: "degraded"`),
   so an App Service health check wouldn't take an unhealthy instance out of rotation.
@@ -177,6 +179,10 @@ in Azure from App Settings). A template is in `backend/.env.example`.
 | `TWILIO_ACCOUNT_SID` | Only for SMS | Twilio account SID. |
 | `TWILIO_AUTH_TOKEN` | Only for SMS | Twilio auth token. |
 | `TWILIO_PHONE_NUMBER` | Only for SMS | Sending number in E.164 format, e.g. `+1234567890`. |
+| `WHATSAPP_PHONE_NUMBER_ID` | Only for WhatsApp | Phone Number ID of the WhatsApp Business number (Meta App → WhatsApp → API Setup). WhatsApp is off unless this and the token are set. |
+| `WHATSAPP_ACCESS_TOKEN` | Only for WhatsApp | **Secret.** Permanent System User token with `whatsapp_business_messaging` permission. |
+| `WHATSAPP_TEMPLATE_NAME` | **Yes in production** for WhatsApp | Approved message template with one body variable `{{1}}` (the alert text). Without it, free-form text is sent, which Meta delivers only within 24 hours of the user's last message to your number. |
+| `WHATSAPP_TEMPLATE_LANGUAGE` | No (default `en_US`) | Language code the template was approved in. |
 
 Generate a strong JWT secret:
 
@@ -307,6 +313,13 @@ az cosmosdb keys list \
 2. Get Account SID, Auth Token, and Phone Number
 3. Add credits for SMS sending
 
+### Step 4b: Set up WhatsApp (Optional)
+
+WhatsApp uses Meta's official WhatsApp Cloud API (no third-party gateway). See
+[Part 5](#whatsapp-meta-cloud-api) for the full setup; in short: create a Meta app with the
+WhatsApp product, note the Phone Number ID, create a permanent System User token, get a
+message template approved, and set the `WHATSAPP_*` variables from Step 1.
+
 ### Step 5: Deploy the backend to Azure
 
 ```bash
@@ -341,7 +354,10 @@ az webapp config appsettings set \
     JWT_SECRET="<generate-random-secret-key>" \
     TWILIO_ACCOUNT_SID="<your-twilio-sid>" \
     TWILIO_AUTH_TOKEN="<your-twilio-token>" \
-    TWILIO_PHONE_NUMBER="<your-twilio-number>"
+    TWILIO_PHONE_NUMBER="<your-twilio-number>" \
+    WHATSAPP_PHONE_NUMBER_ID="<your-whatsapp-phone-number-id>" \
+    WHATSAPP_ACCESS_TOKEN="<your-whatsapp-system-user-token>" \
+    WHATSAPP_TEMPLATE_NAME="<your-approved-template-name>"
 
 # Enforce HTTPS
 az webapp update \
@@ -570,7 +586,7 @@ SPA fallback to `index.html`.
 **After deploying:** add the Web app's URL to the backend CORS list (Part 1, Step 6).
 
 **Web limitations:**
-- Push notifications (Expo push) are not available on Web — use SMS alerts instead.
+- Push notifications (Expo push) are not available on Web — use SMS or WhatsApp alerts instead.
 - Device sensors (compass/motion via `expo-sensors`) depend on browser support and are limited on desktop.
 
 ### 2.3 iOS
@@ -810,6 +826,51 @@ curl -X POST https://lagoon440-api.azurewebsites.net/api/notifications/sms \
     "message": "Test weather alert: High winds forecast"
   }'
 ```
+
+### WhatsApp (Meta Cloud API)
+
+WhatsApp messages go to the phone number on the user's profile, only if the user turned
+**WhatsApp Notifications** on (Weather Monitor screen; saved to the profile when monitoring starts).
+Critical weather alerts are sent on WhatsApp as well as SMS.
+
+1. In [Meta for Developers](https://developers.facebook.com/), create an app (type *Business*) and
+   add the **WhatsApp** product. Under WhatsApp → API Setup, add your business phone number
+   (or use Meta's test number) and note its **Phone Number ID**.
+2. In Meta Business Settings → System Users, create a system user, give it the app and the
+   WhatsApp Business Account, and **generate a permanent token** with the
+   `whatsapp_business_messaging` permission. Store it only in App Settings / Key Vault.
+3. In WhatsApp Manager → Message templates, create a *Utility* template with one body
+   variable, for example `Lagoon 440 alert: {{1}}`, and wait for approval. Set its name in
+   `WHATSAPP_TEMPLATE_NAME` (and `WHATSAPP_TEMPLATE_LANGUAGE` if not `en_US`).
+4. While the app is in development mode, Meta delivers only to numbers on the test-recipient
+   list (API Setup → *To*); add your own number there to test.
+5. Cost: Meta charges per conversation (utility rates vary by country). The backend allows
+   5 WhatsApp messages per user per hour.
+
+Without a template, free-form text is sent instead; Meta delivers it only within 24 hours of
+the user's last message to your WhatsApp number, so business-initiated alerts need the template.
+
+### Send Test WhatsApp Message
+
+The user must have a phone number and `notificationPreferences.whatsapp: true` on their profile:
+
+```bash
+curl -X PUT https://lagoon440-api.azurewebsites.net/api/auth/profile \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <your-jwt-token>" \
+  -d '{ "phoneNumber": "+447700900123", "notificationPreferences": { "whatsapp": true } }'
+```
+
+```bash
+curl -X POST https://lagoon440-api.azurewebsites.net/api/notifications/whatsapp \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <your-jwt-token>" \
+  -d '{ "message": "Test weather alert: High winds forecast" }'
+```
+
+Replies: `200` with `messageId`; `400` no phone number, not opted in, or bad message;
+`429` hourly budget used up; `502` Meta refused the message (the error includes Meta's code and
+`fbtrace_id`); `503` WhatsApp not configured.
 
 ## Part 6: User Authentication Flow
 
@@ -1086,6 +1147,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 2.4.0 | 2026-12-04 | **WhatsApp notifications** through Meta's official WhatsApp Cloud API (approach taken from the open-source [wacrm](https://github.com/ArnasDon/wacrm) project, MIT). New `POST /api/notifications/whatsapp` sends a message to the signed-in user's registered phone number; critical weather alerts also go out on WhatsApp. Opt-in per user (`notificationPreferences.whatsapp`, default off); separate budget of 5 WhatsApp messages / hour per user; configured with `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN` and (for business-initiated alerts) `WHATSAPP_TEMPLATE_NAME` / `WHATSAPP_TEMPLATE_LANGUAGE`; off when unset. `PUT /api/auth/profile` now stores the phone number in E.164 form (rejects other formats with 400) and merges notification preferences per channel instead of replacing them. App: Weather Monitor has a WhatsApp toggle and, when SMS or WhatsApp is on, saves the phone number and opt-ins to the profile on Start (before, the phone number stayed on the device, so SMS alerts never had a number to go to). |
 | 2.3.0 | 2026-12-04 | **Expo SDK 58** (React Native 0.88, React 19.3, TypeScript 6; app `engines: >=22.13.0`). Native splash screen moved from the top-level `splash` key to the `expo-splash-screen` plugin (fixes `npx expo-doctor` schema error). Removed the SDK 54 `@expo/image-utils` / `jimp-compact` overrides; non-breaking `npm audit fix` (known vulnerabilities in app dependencies 36 → 9). Settings screen no longer renders a bare empty string when no Windy key is saved. Backend checks its configuration at startup and refuses to start without `JWT_SECRET` (or with the example secret in production), instead of failing inside sign-up and leaving a half-created account. Sign-up issues the login token before saving the user. Removed the duplicate `email` index declaration (Mongoose warning). API errors are always JSON with a readable `error` message (validation, malformed JSON, unknown paths). App: sign-in and sign-up errors, including "cannot reach the server", are shown in the form, so they appear on Web too. `npm run web` works on Windows with Node ≥ 18.20.2 (no more `spawn EINVAL`). |
 | 2.2.1 | 2026-12-04 | Profile and Settings show the real app version (read from `app.json`) instead of a hard-coded 1.0.0. Settings screen no longer crashes on open (missing `Switch` import). GPX import/export uses `fast-xml-parser` instead of `xml2js`, so the app bundles for iOS/Android (`npm run test:gpx`). Project skill `run-sailing-ai` to launch and drive the app locally. |
 | 2.2.0 | 2026-12-03 | **Node.js 22 LTS** for backend, CI, App Service and frontend (`engines: >=22`; Node 20 reached end-of-life April 2026). **Demo mode off by default** (`EXPO_PUBLIC_DEMO_MODE`, see 2.1); real backend login required, and sessions from demo builds are signed out. Deployment docs dated (Last updated, change history). |

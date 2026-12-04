@@ -8,6 +8,7 @@ export interface IUser extends Document {
   notificationPreferences: {
     push: boolean;
     sms: boolean;
+    whatsapp: boolean;
     email: boolean;
   };
   weatherMonitoringConfig: {
@@ -46,6 +47,8 @@ const UserSchema = new Schema<IUser>(
     notificationPreferences: {
       push: { type: Boolean, default: true },
       sms: { type: Boolean, default: false },
+      // WhatsApp is opt-in: Meta requires the user's consent before messaging them
+      whatsapp: { type: Boolean, default: false },
       email: { type: Boolean, default: true },
     },
     weatherMonitoringConfig: {

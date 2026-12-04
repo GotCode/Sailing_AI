@@ -82,6 +82,7 @@ export interface MonitoringConfig {
   ensureDaytimeArrival: boolean; // Try to arrive in daylight
   notifyViaPush: boolean;
   notifyViaSMS: boolean;
+  notifyViaWhatsApp?: boolean;
   phoneNumber?: string;
 }
 
@@ -371,19 +372,27 @@ export class WeatherMonitoringService {
 
   /**
    * Send notifications for alerts.
-   * One backend request per alert: the backend sends push and/or SMS (SMS for critical
-   * alerts only), limited to the channels enabled here and in the user's preferences.
+   * One backend request per alert: the backend sends push, SMS and/or WhatsApp (SMS and
+   * WhatsApp for critical alerts only), limited to the channels enabled here and in the
+   * user's preferences.
    */
   private sendNotifications(alerts: WeatherAlert[]) {
-    const channels = { push: this.config.notifyViaPush, sms: this.config.notifyViaSMS };
-    if (!channels.push && !channels.sms) return;
+    const channels = {
+      push: this.config.notifyViaPush,
+      sms: this.config.notifyViaSMS,
+      whatsapp: !!this.config.notifyViaWhatsApp,
+    };
+    if (!channels.push && !channels.sms && !channels.whatsapp) return;
 
     for (const alert of alerts) {
       this.sendAlert(alert, channels);
     }
   }
 
-  private async sendAlert(alert: WeatherAlert, channels: { push: boolean; sms: boolean }) {
+  private async sendAlert(
+    alert: WeatherAlert,
+    channels: { push: boolean; sms: boolean; whatsapp: boolean }
+  ) {
     try {
       const result = await sendWeatherAlert(alert, channels);
       if (!result.success) {
@@ -457,7 +466,7 @@ export class WeatherMonitoringService {
     this.alerts.push(weatherAlert);
 
     // Send notifications
-    if (this.config.notifyViaPush || this.config.notifyViaSMS) {
+    if (this.config.notifyViaPush || this.config.notifyViaSMS || this.config.notifyViaWhatsApp) {
       this.sendNotifications([weatherAlert]);
     }
   }
@@ -616,6 +625,7 @@ export function getWeatherMonitoringService(config?: MonitoringConfig): WeatherM
         ensureDaytimeArrival: true,
         notifyViaPush: true,
         notifyViaSMS: false,
+        notifyViaWhatsApp: false,
       }
     );
   }

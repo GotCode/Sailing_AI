@@ -5,6 +5,9 @@ import rateLimit from 'express-rate-limit';
 import User from '../models/User';
 import { generateToken, authMiddleware, AuthRequest } from '../middleware/auth';
 import { clientIpKey } from '../config/trustProxy';
+import { toWhatsAppNumber } from '../services/whatsapp';
+
+const NOTIFICATION_CHANNELS = ['push', 'sms', 'whatsapp', 'email'] as const;
 
 const router = express.Router();
 
@@ -175,9 +178,34 @@ router.put('/profile', authMiddleware, async (req: AuthRequest, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
+    if (phoneNumber !== undefined && phoneNumber !== null) {
+      // Stored in E.164 form (+ and digits) as Twilio and WhatsApp need it; '' clears it
+      if (typeof phoneNumber !== 'string') {
+        return res.status(400).json({ error: 'Phone number must be text.' });
+      }
+      if (phoneNumber.trim() === '') {
+        user.phoneNumber = undefined;
+      } else {
+        const digits = toWhatsAppNumber(phoneNumber);
+        if (!digits) {
+          return res.status(400).json({
+            error: 'Please enter the phone number in international format, e.g. +447700900123.',
+          });
+        }
+        user.phoneNumber = `+${digits}`;
+      }
+    }
+
     if (name) user.name = name;
-    if (phoneNumber !== undefined) user.phoneNumber = phoneNumber;
-    if (notificationPreferences) user.notificationPreferences = notificationPreferences;
+    if (notificationPreferences && typeof notificationPreferences === 'object') {
+      // Merge known channels one by one, so a client that does not know a
+      // channel (e.g. an older app without WhatsApp) cannot reset it
+      for (const channel of NOTIFICATION_CHANNELS) {
+        const value = notificationPreferences[channel];
+        if (typeof value === 'boolean') user.notificationPreferences[channel] = value;
+      }
+      user.markModified('notificationPreferences');
+    }
     if (weatherMonitoringConfig) user.weatherMonitoringConfig = weatherMonitoringConfig;
 
     await user.save();

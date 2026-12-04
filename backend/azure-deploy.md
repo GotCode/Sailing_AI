@@ -1,6 +1,6 @@
 # Azure Deployment Guide for Lagoon 440 Backend API
 
-**Version:** 2.3.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
+**Version:** 2.4.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
 
 ## Prerequisites
 
@@ -132,8 +132,16 @@ az webapp config appsettings set \
     WINDY_API_KEY="<your-windy-api-key>" \
     TWILIO_ACCOUNT_SID="<your-twilio-sid>" \
     TWILIO_AUTH_TOKEN="<your-twilio-token>" \
-    TWILIO_PHONE_NUMBER="<your-twilio-number>"
+    TWILIO_PHONE_NUMBER="<your-twilio-number>" \
+    WHATSAPP_PHONE_NUMBER_ID="<your-whatsapp-phone-number-id>" \
+    WHATSAPP_ACCESS_TOKEN="<your-whatsapp-system-user-token>" \
+    WHATSAPP_TEMPLATE_NAME="<your-approved-template-name>"
 ```
+
+**WhatsApp is optional.** It is off unless `WHATSAPP_PHONE_NUMBER_ID` and
+`WHATSAPP_ACCESS_TOKEN` are both set. Set `WHATSAPP_TEMPLATE_NAME` to an approved template with
+one body variable (`{{1}}`) so alerts are delivered at any time; see "WhatsApp (Meta Cloud API)"
+in `DEPLOYMENT.md` (Part 5).
 
 **`JWT_SECRET` is required.** Without it, or with the example value from `.env.example` while
 `NODE_ENV=production`, the app stops at startup and the log stream shows
@@ -410,7 +418,8 @@ Once deployed, your API will be available at:
 - **Routes**: `/api/routes/*`
 - **Weather**: `/api/weather/*`
 - **Notifications**: `/api/notifications/*` (signed in; 30 requests / 15 min per user; SMS budget
-  5 / hour per user, shared by `/sms` and critical weather alerts)
+  5 / hour per user, shared by `/sms` and critical weather alerts; separate WhatsApp budget
+  5 / hour per user, shared by `/whatsapp` and critical weather alerts)
 
 Weather monitoring itself runs in the app, which sends alerts to `/api/notifications/weather-alert`;
 see "How weather monitoring works: app vs backend" in `DEPLOYMENT.md` (Part 3).
@@ -429,6 +438,7 @@ Dates are when the change reached `main`. Full history (backend and frontend): `
 
 | Version | Date | Backend changes |
 |---------|------|-----------------|
+| 2.4.0 | 2026-12-04 | WhatsApp notifications through Meta's WhatsApp Cloud API (`services/whatsapp.ts`, no new dependency; uses Node's built-in `fetch` with a 10 s timeout). New `POST /api/notifications/whatsapp`; critical weather alerts also sent on WhatsApp. Per-user opt-in `notificationPreferences.whatsapp` (default off) and a 5 / hour per-user WhatsApp budget. New optional App Settings `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN` (secret), `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANGUAGE`. `PUT /api/auth/profile` stores phone numbers in E.164 form (400 for other formats) and merges notification preferences per channel. |
 | 2.3.0 | 2026-12-04 | Startup configuration check: the app refuses to start without `JWT_SECRET` (or with the `.env.example` secret when `NODE_ENV=production`); see the log line `Cannot start server: configuration problem(s)`. Sign-up issues the token before saving the user. Duplicate `email` index declaration removed. API errors are always JSON with a readable `error` message. No backend dependency changes for the app's Expo SDK 58 upgrade (the backend doesn't use Expo or React Native; it stays on `engines: >=22`). |
 | 2.2.1 | 2026-12-04 | No backend changes (app fixes: version display, Settings screen crash). |
 | 2.2.0 | 2026-12-03 | Node.js 22 LTS (App Service `NODE:22-lts`, CI, `engines: >=22`, `@types/node` 22). The app now logs in through the backend by default (demo mode off). |

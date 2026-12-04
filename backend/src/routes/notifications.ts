@@ -4,14 +4,21 @@ import User from '../models/User';
 import { Expo, ExpoPushMessage } from 'expo-server-sdk';
 import twilio from 'twilio';
 import rateLimit from 'express-rate-limit';
-import { tryConsumeSms } from '../utils/smsBudget';
+import { tryConsumeSms, tryConsumeWhatsApp } from '../utils/smsBudget';
+import {
+  isWhatsAppConfigured,
+  sendWhatsAppMessage,
+  describeWhatsAppError,
+  WHATSAPP_MAX_MESSAGE_LENGTH,
+} from '../services/whatsapp';
 
 const router = express.Router();
 const expo = new Expo();
 
 // All notification routes need a signed-in user, and are rate-limited per user
-// (not per IP) so one account can't flood push/SMS. SMS additionally has a
-// per-user hourly budget (utils/smsBudget) because Twilio charges per message.
+// (not per IP) so one account can't flood push/SMS/WhatsApp. SMS and WhatsApp
+// additionally have per-user hourly budgets (utils/smsBudget) because Twilio and
+// Meta charge per message.
 export const NOTIFICATION_LIMIT = 30; // requests per user per window
 const notificationLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -111,7 +118,53 @@ router.post('/sms', async (req: AuthRequest, res) => {
   }
 });
 
-// Send weather alert (push + SMS if enabled)
+// Send a WhatsApp message to the signed-in user's registered phone number.
+// Requires the user to have opted in (notificationPreferences.whatsapp).
+router.post('/whatsapp', async (req: AuthRequest, res) => {
+  try {
+    const { message } = req.body ?? {};
+
+    if (typeof message !== 'string' || !message.trim()) {
+      return res.status(400).json({ error: 'Message is required' });
+    }
+    if (message.length > WHATSAPP_MAX_MESSAGE_LENGTH) {
+      return res
+        .status(400)
+        .json({ error: `Message is too long (max ${WHATSAPP_MAX_MESSAGE_LENGTH} characters)` });
+    }
+
+    if (!isWhatsAppConfigured()) {
+      return res.status(503).json({ error: 'WhatsApp service not configured' });
+    }
+
+    const user = await User.findById(req.userId);
+    if (!user || !user.phoneNumber) {
+      return res.status(400).json({ error: 'No phone number registered for user' });
+    }
+
+    if (!user.notificationPreferences.whatsapp) {
+      return res.status(400).json({ error: 'WhatsApp notifications disabled for user' });
+    }
+
+    if (!tryConsumeWhatsApp(req.userId as string)) {
+      return res.status(429).json({ error: 'WhatsApp limit reached. Please try again later.' });
+    }
+
+    try {
+      const result = await sendWhatsAppMessage({ to: user.phoneNumber, text: message });
+      res.json({ success: true, messageId: result.messageId, kind: result.kind });
+    } catch (error) {
+      const reason = describeWhatsAppError(error);
+      console.error('Send WhatsApp error:', reason);
+      res.status(502).json({ error: `Failed to send WhatsApp message: ${reason}` });
+    }
+  } catch (error) {
+    console.error('Send WhatsApp error:', error);
+    res.status(500).json({ error: 'Failed to send WhatsApp message' });
+  }
+});
+
+// Send weather alert (push, plus SMS and WhatsApp for critical alerts if enabled)
 router.post('/weather-alert', async (req: AuthRequest, res) => {
   try {
     const { alert, channels } = req.body ?? {};
@@ -129,6 +182,7 @@ router.post('/weather-alert', async (req: AuthRequest, res) => {
     // The app may restrict channels; the user's saved preferences still apply.
     const allowPush = channels?.push !== false;
     const allowSms = channels?.sms !== false;
+    const allowWhatsApp = channels?.whatsapp !== false;
     const alertType = alert.type.slice(0, 40);
 
     const user = await User.findById(req.userId);
@@ -136,7 +190,7 @@ router.post('/weather-alert', async (req: AuthRequest, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    const results: any = { push: null, sms: null };
+    const results: any = { push: null, sms: null, whatsapp: null };
 
     // Send push notification
     if (allowPush && user.notificationPreferences.push && user.pushTokens.length > 0) {
@@ -185,6 +239,34 @@ router.post('/weather-alert', async (req: AuthRequest, res) => {
         } catch (error) {
           console.error('SMS error:', error);
           results.sms = { success: false, error: String(error) };
+        }
+      }
+    }
+
+    // Send WhatsApp for critical alerts
+    if (
+      allowWhatsApp &&
+      alert.severity === 'critical' &&
+      user.notificationPreferences.whatsapp &&
+      user.phoneNumber &&
+      isWhatsAppConfigured()
+    ) {
+      if (!tryConsumeWhatsApp(req.userId as string)) {
+        // Over budget: the other channels still go out
+        results.whatsapp = { success: false, error: 'WhatsApp limit reached' };
+      } else {
+        try {
+          const recommendation =
+            typeof alert.recommendation === 'string' ? ` ${alert.recommendation}` : '';
+          const result = await sendWhatsAppMessage({
+            to: user.phoneNumber,
+            text: `CRITICAL WEATHER ALERT: ${alert.message}.${recommendation}`,
+          });
+          results.whatsapp = { success: true, messageId: result.messageId };
+        } catch (error) {
+          const reason = describeWhatsAppError(error);
+          console.error('WhatsApp error:', reason);
+          results.whatsapp = { success: false, error: reason };
         }
       }
     }

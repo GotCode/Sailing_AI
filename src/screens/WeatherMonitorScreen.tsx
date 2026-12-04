@@ -15,6 +15,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import { getWeatherMonitoringService } from '../services/weatherMonitoringService';
+import { saveNotificationSettings } from '../services/notificationApi';
 import { Route, GPSCoordinates } from '../types/sailing';
 import { ARRIVAL_TIME_WINDOW_STORAGE } from './SettingsScreen';
 
@@ -30,6 +31,7 @@ interface MonitoringConfig {
   arrivalEndHour: number; // Latest arrival hour (e.g., 17 for 5 PM)
   notifyViaPush: boolean;
   notifyViaSMS: boolean;
+  notifyViaWhatsApp: boolean;
   notifyViaEmail: boolean;
   phoneNumber: string;
   email: string;
@@ -49,6 +51,7 @@ export default function WeatherMonitorScreen() {
     arrivalEndHour: 17, // 5 PM
     notifyViaPush: true,
     notifyViaSMS: false,
+    notifyViaWhatsApp: false,
     notifyViaEmail: false,
     phoneNumber: '',
     email: '',
@@ -149,6 +152,29 @@ export default function WeatherMonitorScreen() {
         }
       }
 
+      // SMS and WhatsApp go to the phone number saved on the user's profile, and only
+      // for the channels the user opted in to, so save both before monitoring starts.
+      // Push still works if this fails, so monitoring starts either way.
+      let notificationWarning = '';
+      const wantsPhoneAlerts = config.notifyViaSMS || config.notifyViaWhatsApp;
+      if (wantsPhoneAlerts && !config.phoneNumber.trim()) {
+        Alert.alert(
+          'Phone Number Needed',
+          'Enter your phone number in international format (e.g. +447700900123) for SMS or WhatsApp alerts.'
+        );
+        return;
+      }
+      if (wantsPhoneAlerts) {
+        const saved = await saveNotificationSettings({
+          phoneNumber: config.phoneNumber,
+          sms: config.notifyViaSMS,
+          whatsapp: config.notifyViaWhatsApp,
+        });
+        if (!saved.success) {
+          notificationWarning = `\n\nSMS/WhatsApp settings were not saved: ${saved.error}`;
+        }
+      }
+
       // Update weather service config
       weatherService.updateConfig({
         intervalHours: config.intervalHours,
@@ -159,6 +185,7 @@ export default function WeatherMonitorScreen() {
         ensureDaytimeArrival: config.ensureDaytimeArrival,
         notifyViaPush: config.notifyViaPush,
         notifyViaSMS: config.notifyViaSMS,
+        notifyViaWhatsApp: config.notifyViaWhatsApp,
       });
 
       weatherService.startMonitoring(activeRoute, currentPosition);
@@ -167,7 +194,7 @@ export default function WeatherMonitorScreen() {
       setLastCheckTime(new Date());
       Alert.alert(
         'Monitoring Started',
-        `Weather monitoring is now active for route:\n"${activeRoute.name}"\n\n${activeRoute.waypoints.length} waypoints being monitored.`
+        `Weather monitoring is now active for route:\n"${activeRoute.name}"\n\n${activeRoute.waypoints.length} waypoints being monitored.${notificationWarning}`
       );
     } else {
       // Stop monitoring
@@ -429,7 +456,18 @@ export default function WeatherMonitorScreen() {
           />
         </View>
 
-        {config.notifyViaSMS && (
+        <View style={styles.toggleRow}>
+          <Text style={styles.label}>WhatsApp Notifications</Text>
+          <Switch
+            value={config.notifyViaWhatsApp}
+            onValueChange={(value) =>
+              setConfig({ ...config, notifyViaWhatsApp: value })
+            }
+            disabled={config.enabled}
+          />
+        </View>
+
+        {(config.notifyViaSMS || config.notifyViaWhatsApp) && (
           <View style={styles.configRow}>
             <Text style={styles.label}>Phone Number</Text>
             <TextInput
