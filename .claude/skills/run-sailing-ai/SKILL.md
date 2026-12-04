@@ -73,7 +73,7 @@ Stop everything (this also deletes the Mongo container, so data is lost):
 npm run test:backend
 ```
 
-There are 26 tests in 3 suites, and they need no MongoDB. The frontend has no test suite.
+There are 36 tests in 5 suites, and they need no MongoDB. The frontend has no test suite.
 
 ## Run (human path)
 

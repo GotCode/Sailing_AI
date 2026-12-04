@@ -9,7 +9,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -26,39 +25,39 @@ export default function RegisterScreen({ onNavigateToLogin }: RegisterScreenProp
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  // Errors are shown in the form: React Native's alert dialog does nothing on Web
+  const [formError, setFormError] = useState<string | null>(null);
   const { register } = useAuth();
 
   const handleRegister = async () => {
     // Validation
     if (!name || !email || !password || !confirmPassword) {
-      Alert.alert('Validation Error', 'Please fill in all fields');
+      setFormError('Please fill in all fields');
       return;
     }
 
     if (!validateEmail(email)) {
-      Alert.alert('Validation Error', 'Please enter a valid email address');
+      setFormError('Please enter a valid email address');
       return;
     }
 
     if (password.length < 6) {
-      Alert.alert('Validation Error', 'Password must be at least 6 characters long');
+      setFormError('Password must be at least 6 characters long');
       return;
     }
 
     if (password !== confirmPassword) {
-      Alert.alert('Validation Error', 'Passwords do not match');
+      setFormError('Passwords do not match');
       return;
     }
 
+    setFormError(null);
     setIsLoading(true);
     try {
       await register(name, email, password);
       // Navigation will happen automatically when auth state changes
     } catch (error: any) {
-      Alert.alert(
-        'Registration Failed',
-        error.message || 'Unable to create account. Please try again.'
-      );
+      setFormError(error.message || 'Unable to create account. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -149,6 +148,13 @@ export default function RegisterScreen({ onNavigateToLogin }: RegisterScreenProp
               editable={!isLoading}
             />
           </View>
+
+          {/* Error message (validation or from the server) */}
+          {formError && (
+            <View style={styles.errorBox} accessibilityRole="alert">
+              <Text style={styles.errorText}>{formError}</Text>
+            </View>
+          )}
 
           {/* Register Button */}
           <TouchableOpacity
@@ -274,6 +280,18 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     marginBottom: 24,
+  },
+  errorBox: {
+    backgroundColor: '#FDECEA',
+    borderColor: '#F5C2C0',
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 16,
+  },
+  errorText: {
+    color: '#B3261E',
+    fontSize: 14,
   },
   inputGroup: {
     marginBottom: 16,

@@ -1,6 +1,6 @@
 # Lagoon 440 Sailing App - Complete Deployment Guide
 
-**Version:** 2.2.1 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
+**Version:** 2.2.2 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
 
 ## Contents
 
@@ -167,7 +167,7 @@ in Azure from App Settings). A template is in `backend/.env.example`.
 | `NODE_ENV` | Yes in production | Set to `production` in Azure. |
 | `TRUST_PROXY` | **Yes on Azure** (`1`) | Express `trust proxy` hop count, so login/register rate limits apply per client IP rather than to the App Service front end. Unset (`false`) locally. `true` is refused because it lets clients spoof their IP. Add 1 per extra proxy (Front Door, Application Gateway). |
 | `MONGODB_URI` | Yes | MongoDB / Cosmos DB connection string (default `mongodb://localhost:27017/lagoon440`). Include the database name (`/lagoon440`) after the host/port. |
-| `JWT_SECRET` | **Yes** | Secret used to sign login tokens. Use a long random value; never the example value. |
+| `JWT_SECRET` | **Yes** | Secret used to sign login tokens. Use a long random value; never the example value. The backend refuses to start without it (and, with `NODE_ENV=production`, with the `.env.example` value) and logs `Cannot start server: configuration problem(s)`. |
 | `TWILIO_ACCOUNT_SID` | Only for SMS | Twilio account SID. |
 | `TWILIO_AUTH_TOKEN` | Only for SMS | Twilio auth token. |
 | `TWILIO_PHONE_NUMBER` | Only for SMS | Sending number in E.164 format, e.g. `+1234567890`. |
@@ -1067,6 +1067,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 2.2.2 | 2026-12-04 | Backend checks its configuration at startup and refuses to start without `JWT_SECRET` (or with the example secret in production), instead of failing inside sign-up and leaving a half-created account. Sign-up issues the login token before saving the user. Removed the duplicate `email` index declaration (Mongoose warning). API errors are always JSON with a readable `error` message (validation, malformed JSON, unknown paths). App: sign-in and sign-up errors, including "cannot reach the server", are shown in the form, so they appear on Web too. `npm run web` works on Windows with Node ≥ 18.20.2 (no more `spawn EINVAL`). |
 | 2.2.1 | 2026-12-04 | Profile and Settings show the real app version (read from `app.json`) instead of a hard-coded 1.0.0. Settings screen no longer crashes on open (missing `Switch` import). GPX import/export uses `fast-xml-parser` instead of `xml2js`, so the app bundles for iOS/Android (`npm run test:gpx`). Project skill `run-sailing-ai` to launch and drive the app locally. |
 | 2.2.0 | 2026-12-03 | **Node.js 22 LTS** for backend, CI, App Service and frontend (`engines: >=22`; Node 20 reached end-of-life April 2026). **Demo mode off by default** (`EXPO_PUBLIC_DEMO_MODE`, see 2.1); real backend login required, and sessions from demo builds are signed out. Deployment docs dated (Last updated, change history). |
 | 2.1.0 | 2026-12-03 | Weather alerts fixed: the login token now reaches the notification API, one alert per type per location, de-duplicated between checks, simulation crash fixed. Notification routes rate-limited per user, SMS budget 5/hour per user. Login/register rate limits now per client behind Azure (`TRUST_PROXY=1`). Deployment guide: resource-provider registration, failed Cosmos DB recovery, all resources in `westus2`, free tiers by default (App Service F1, Cosmos DB free tier) with upgrade path, GitHub Actions publish-profile setup, 1.0.0 vs latest comparison, weather monitoring app-vs-backend analysis. |

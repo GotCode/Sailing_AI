@@ -9,7 +9,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -24,28 +23,28 @@ export default function LoginScreen({ onNavigateToRegister }: LoginScreenProps) 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  // Errors are shown in the form: React Native's alert dialog does nothing on Web
+  const [formError, setFormError] = useState<string | null>(null);
   const { login } = useAuth();
 
   const handleLogin = async () => {
     if (!email || !password) {
-      Alert.alert('Validation Error', 'Please enter both email and password');
+      setFormError('Please enter both email and password');
       return;
     }
 
     if (!validateEmail(email)) {
-      Alert.alert('Validation Error', 'Please enter a valid email address');
+      setFormError('Please enter a valid email address');
       return;
     }
 
+    setFormError(null);
     setIsLoading(true);
     try {
       await login(email, password);
       // Navigation will happen automatically when auth state changes
     } catch (error: any) {
-      Alert.alert(
-        'Login Failed',
-        error.message || 'Invalid email or password. Please try again.'
-      );
+      setFormError(error.message || 'Invalid email or password. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -105,6 +104,13 @@ export default function LoginScreen({ onNavigateToRegister }: LoginScreenProps) 
               editable={!isLoading}
             />
           </View>
+
+          {/* Error message (validation or from the server) */}
+          {formError && (
+            <View style={styles.errorBox} accessibilityRole="alert">
+              <Text style={styles.errorText}>{formError}</Text>
+            </View>
+          )}
 
           {/* Login Button */}
           <TouchableOpacity
@@ -202,6 +208,18 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     marginBottom: 24,
+  },
+  errorBox: {
+    backgroundColor: '#FDECEA',
+    borderColor: '#F5C2C0',
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 16,
+  },
+  errorText: {
+    color: '#B3261E',
+    fontSize: 14,
   },
   inputGroup: {
     marginBottom: 20,
