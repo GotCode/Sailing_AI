@@ -1,9 +1,18 @@
 const { spawn, execSync } = require('child_process');
 const http = require('http');
 
-// Start Expo with full stdio inheritance so it stays interactive
-const child = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx',
-  ['expo', 'start', '--web'], { stdio: 'inherit' });
+// Start Expo with full stdio inheritance so it stays interactive.
+// On Windows, Node >= 18.20.2 / 20.12.2 (CVE-2024-27980) refuses to spawn
+// .cmd files without a shell (spawn EINVAL), so run npx through the shell there.
+// The arguments are fixed literals, so using the shell is safe.
+const isWindows = process.platform === 'win32';
+const child = spawn('npx', ['expo', 'start', '--web'],
+  { stdio: 'inherit', shell: isWindows });
+
+child.on('error', (err) => {
+  console.error(`Failed to start Expo: ${err.message}`);
+  process.exit(1);
+});
 
 let opened = false;
 
