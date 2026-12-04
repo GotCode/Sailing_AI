@@ -13,6 +13,12 @@ import {
   ZernioConfig,
   ZernioError,
 } from '../services/zernio';
+import {
+  getMetaWhatsAppConfig,
+  MetaWhatsAppConfig,
+  MetaWhatsAppError,
+  sendMetaWhatsAppTemplate,
+} from '../services/metaWhatsApp';
 
 const router = express.Router();
 const expo = new Expo();
@@ -35,25 +41,66 @@ router.use(authMiddleware, notificationLimiter);
 
 const ALERT_SEVERITIES = ['low', 'medium', 'high', 'critical'];
 
-// Zernio (SMS and WhatsApp) configuration. Messaging is optional: missing,
+// Zernio configuration: SMS, and the secondary WhatsApp channel. Messaging is optional: missing,
 // placeholder or invalid settings turn a channel off with a warning instead of
 // failing at startup.
 const zernio = getZernioConfig();
 zernio.warnings.forEach((warning) => console.warn(warning));
 const zernioConfig: ZernioConfig | null = zernio.config;
 
+// Meta WhatsApp Cloud API: the primary WhatsApp channel. Zernio WhatsApp is the
+// secondary one, used when Meta isn't configured or a Meta send fails.
+const meta = getMetaWhatsAppConfig();
+meta.warnings.forEach((warning) => console.warn(warning));
+const metaConfig: MetaWhatsAppConfig | null = meta.config;
+
 const CHANNEL_NAMES: Record<MessagingChannel, string> = { sms: 'SMS', whatsapp: 'WhatsApp' };
 
+/** Which service delivered a message: SMS is always Zernio; WhatsApp is Meta or Zernio. */
+export type MessagingProvider = 'meta' | 'zernio';
+
 function channelConfigured(channel: MessagingChannel): boolean {
-  return channel === 'sms' ? !!zernioConfig?.sms : !!zernioConfig?.whatsapp;
+  return channel === 'sms' ? !!zernioConfig?.sms : !!metaConfig || !!zernioConfig?.whatsapp;
 }
 
-/** Sends one alert on `channel`; the caller checked that the channel is configured. */
-function sendOnChannel(channel: MessagingChannel, to: string, content: ReturnType<typeof alertContent>) {
-  const config = zernioConfig as ZernioConfig;
-  return channel === 'sms'
-    ? sendSms(config, to, content.smsText)
-    : sendWhatsAppTemplate(config, to, content.templateParams);
+/**
+ * Sends one alert on `channel`; the caller checked that the channel is configured.
+ * WhatsApp goes to Meta first and to Zernio if Meta is not configured or the Meta
+ * send fails, so a critical alert still gets through when one provider is down.
+ * (After a Meta timeout the user may, rarely, get the alert twice; a duplicate is
+ * preferred over a missed critical alert.) Throws only if every provider failed.
+ */
+async function sendOnChannel(
+  channel: MessagingChannel,
+  to: string,
+  content: ReturnType<typeof alertContent>
+): Promise<{ messageId: string; provider: MessagingProvider }> {
+  if (channel === 'sms') {
+    const messageId = await sendSms(zernioConfig as ZernioConfig, to, content.smsText);
+    return { messageId, provider: 'zernio' };
+  }
+
+  let metaError: Error | null = null;
+  if (metaConfig) {
+    try {
+      const messageId = await sendMetaWhatsAppTemplate(metaConfig, to, content.templateParams);
+      return { messageId, provider: 'meta' };
+    } catch (error) {
+      metaError = error as Error;
+      if (!zernioConfig?.whatsapp) throw error;
+      console.warn(`Meta WhatsApp failed, sending through Zernio instead: ${metaError.message}`);
+    }
+  }
+
+  try {
+    const messageId = await sendWhatsAppTemplate(zernioConfig as ZernioConfig, to, content.templateParams);
+    return { messageId, provider: 'zernio' };
+  } catch (error) {
+    if (metaError) {
+      throw new ZernioError(`${metaError.message}. Backup (Zernio) also failed: ${(error as Error).message}`);
+    }
+    throw error;
+  }
 }
 
 // Send push notification
@@ -122,12 +169,12 @@ const testMessageRoute = (channel: MessagingChannel) => async (req: AuthRequest,
     }
 
     const content = alertContent('TEST', `${name} weather alerts are set up for Lagoon 440 Sailing.`);
-    const messageId = await sendOnChannel(channel, user.phoneNumber, content);
+    const { messageId, provider } = await sendOnChannel(channel, user.phoneNumber, content);
 
-    res.json({ success: true, messageId });
+    res.json({ success: true, messageId, provider });
   } catch (error) {
     console.error(`Send ${name} error:`, error);
-    if (error instanceof ZernioError) {
+    if (error instanceof ZernioError || error instanceof MetaWhatsAppError) {
       return res.status(502).json({ error: `Could not send the ${name} message. ${error.message}` });
     }
     res.status(500).json({ error: `Failed to send ${name} message` });
@@ -205,8 +252,8 @@ router.post('/weather-alert', async (req: AuthRequest, res) => {
           continue;
         }
         try {
-          const messageId = await sendOnChannel(channel, user.phoneNumber, content);
-          results[channel] = { success: true, messageId };
+          const { messageId, provider } = await sendOnChannel(channel, user.phoneNumber, content);
+          results[channel] = { success: true, messageId, provider };
         } catch (error) {
           console.error(`${CHANNEL_NAMES[channel]} error:`, error);
           results[channel] = { success: false, error: (error as Error).message ?? String(error) };

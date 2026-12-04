@@ -1,6 +1,6 @@
 # Lagoon 440 Sailing App - Complete Deployment Guide
 
-**Version:** 2.4.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
+**Version:** 2.5.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
 
 ## Contents
 
@@ -42,16 +42,17 @@ The Lagoon 440 Sailing App consists of two main components:
           └────────┬─────────┘
                    │
                    ├─► MongoDB (Cosmos DB / Atlas)
-                   ├─► Zernio (SMS and WhatsApp)
+                   ├─► Meta WhatsApp Cloud API (WhatsApp, primary)
+                   ├─► Zernio (SMS; WhatsApp backup)
                    └─► Expo Push Service
 ```
 
 The frontend also calls the Windy.com forecast API directly from the client.
 
-### Version comparison: 1.0.0 vs latest (2.4.0)
+### Version comparison: 1.0.0 vs latest (2.5.0)
 
 Compares **1.0.0** (commit `049b7d5`, the beta-tested release) with the **latest** version,
-**2.4.0**. Screens, routes, data models and sailing calculations are unchanged, except that 2.4.0 sends SMS and WhatsApp alerts through Zernio instead of Twilio. 2.0.0 changed the
+**2.5.0**. Screens, routes, data models and sailing calculations are unchanged, except that 2.4.0 sends SMS and WhatsApp alerts through Zernio instead of Twilio and 2.5.0 sends WhatsApp through Meta first, with Zernio as the backup. 2.0.0 changed the
 runtime, the deployment and how the backend behaves behind Azure. 2.2.0 moves to Node 22 LTS and
 turns demo mode off by default; 2.2.1 fixes the version display and a Settings screen crash; 2.3.0 moves the app to
 Expo SDK 58 and makes the backend refuse to start without `JWT_SECRET`; 2.4.0 sends critical alerts by SMS and/or WhatsApp through Zernio instead of Twilio SMS. 2.1.0 fixes how weather alerts are
@@ -180,6 +181,10 @@ in Azure from App Settings). A template is in `backend/.env.example`.
 | `ZERNIO_WHATSAPP_TEMPLATE` | No (default `weather_alert`) | Name of the approved WhatsApp message template used for alerts. |
 | `ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE` | No (default `en_US`) | Language code the template was approved in. |
 | `ZERNIO_API_URL` | No (default `https://zernio.com/api`) | Zernio API base URL; must be `https://`. |
+| `META_WHATSAPP_PHONE_NUMBER_ID` | Only for WhatsApp through Meta | Phone Number ID of your WhatsApp Business number (Meta App → WhatsApp → API Setup; digits only). With the token, makes Meta the **primary** WhatsApp channel. |
+| `META_WHATSAPP_ACCESS_TOKEN` | Only for WhatsApp through Meta | Permanent System User token with the `whatsapp_business_messaging` permission. A secret: App Settings / Key Vault only. |
+| `META_WHATSAPP_TEMPLATE` | No (default `weather_alert`) | Approved template sent through Meta (same two-variable template as Zernio). |
+| `META_WHATSAPP_TEMPLATE_LANGUAGE` | No (default `en_US`) | Language code the template was approved in. |
 
 SMS and WhatsApp are optional. Leave the `ZERNIO_*` settings out (they are commented out in
 `.env.example`) to run without them. Set `ZERNIO_API_KEY` plus `ZERNIO_SMS_FROM` for SMS,
@@ -187,6 +192,12 @@ SMS and WhatsApp are optional. Leave the `ZERNIO_*` settings out (they are comme
 `.env.example` placeholders, a number not in E.164 format, an invalid template name), the backend
 still starts with that channel off and logs `SMS disabled: ...`, `WhatsApp disabled: ...` or
 `SMS and WhatsApp disabled: ...` with the reason. See [Part 5: SMS and WhatsApp alerts (Zernio)](#part-5-sms-and-whatsapp-alerts-zernio).
+
+WhatsApp can go through **Meta's WhatsApp Cloud API** (primary, `META_WHATSAPP_*`), **Zernio**
+(`ZERNIO_WHATSAPP_ACCOUNT_ID`), or both. With both, every WhatsApp message goes to Meta first and
+to Zernio only if the Meta send fails. Unusable `META_WHATSAPP_*` settings log
+`Meta WhatsApp disabled: ...` and leave Zernio in use. See
+[WhatsApp through Meta (primary channel)](#whatsapp-through-meta-primary-channel).
 
 Generate a strong JWT secret:
 
@@ -351,7 +362,9 @@ az webapp config appsettings set \
     JWT_SECRET="<generate-random-secret-key>" \
     ZERNIO_API_KEY="<your-zernio-api-key>" \
     ZERNIO_SMS_FROM="<your-zernio-sms-number>" \
-    ZERNIO_WHATSAPP_ACCOUNT_ID="<your-zernio-whatsapp-account-id>"
+    ZERNIO_WHATSAPP_ACCOUNT_ID="<your-zernio-whatsapp-account-id>" \
+    META_WHATSAPP_PHONE_NUMBER_ID="<your-meta-phone-number-id>" \
+    META_WHATSAPP_ACCESS_TOKEN="<your-meta-system-user-token>"
 
 # Enforce HTTPS
 az webapp update \
@@ -719,7 +732,7 @@ SMS and WhatsApp.
 | Points checked | Current position, each unvisited waypoint, every 50 NM toward the next waypoint | None |
 | Alert rules | Wind/waves over limits, storm (> 40 kt), squall (gusts > wind + 15 kt), Lagoon 440 storm tactic (≥ 25 kt), daylight arrival | None |
 | Alert history | In memory; lost on restart | `/api/weather/history` and `/accuracy` exist but the app doesn't call them yet |
-| Notifications | `POST /api/notifications/weather-alert`, one request per alert | Expo push; SMS and/or WhatsApp (template message) through Zernio for critical alerts only |
+| Notifications | `POST /api/notifications/weather-alert`, one request per alert | Expo push; SMS (Zernio) and/or WhatsApp (template message; Meta first, Zernio as backup) for critical alerts only |
 
 **Fixed in this version**
 
@@ -842,8 +855,43 @@ uses one template. SMS has no template; the backend sends plain text (at most 61
    unapproved template) are shown under the buttons. Turning a channel on and saving is the
    user's opt-in, which SMS and WhatsApp rules require before a business messages someone.
 
+### WhatsApp through Meta (primary channel)
+
+Since 2.5.0 the backend can send WhatsApp directly through **Meta's official WhatsApp Cloud API**
+(the approach of the open-source [wacrm](https://github.com/ArnasDon/wacrm) project). When it is
+configured, Meta is the **primary** WhatsApp channel and Zernio the **secondary** one:
+
+| Configured | WhatsApp is sent through |
+|------------|--------------------------|
+| Meta and Zernio | Meta; if Meta refuses the message, times out or can't be reached, Zernio |
+| Meta only | Meta (its error is shown if it fails) |
+| Zernio only | Zernio, as in 2.4.0 |
+
+A fallback counts as **one** message in the 5-per-hour budget. After a Meta timeout the message
+may, rarely, arrive twice (once from each); for critical alerts a duplicate is preferred over a
+missed alert. Replies and alert results say which service sent it (`"provider": "meta"` or
+`"zernio"`), and the app shows it after **Test WhatsApp** ("sent ... via Meta").
+
+1. In [Meta for Developers](https://developers.facebook.com/), create an app (type *Business*) and
+   add the **WhatsApp** product. Under WhatsApp → API Setup, add your business number and copy its
+   **Phone Number ID** into `META_WHATSAPP_PHONE_NUMBER_ID`.
+2. In Meta Business Settings → System Users, create a system user with access to the app and the
+   WhatsApp Business Account, and **generate a permanent token** with the
+   `whatsapp_business_messaging` permission. Put it in `META_WHATSAPP_ACCESS_TOKEN` (App Settings /
+   Key Vault only; it is never logged or sent to the app).
+3. Create the same `weather_alert` template as for Zernio (Utility, two body variables) in
+   WhatsApp Manager for this WhatsApp Business Account, and wait until it is **Approved**. Use
+   `META_WHATSAPP_TEMPLATE` / `META_WHATSAPP_TEMPLATE_LANGUAGE` if yours differs.
+4. While the Meta app is in development mode, Meta delivers only to the test recipients listed
+   under API Setup; add your own number there to test.
+5. Restart the backend; `Meta WhatsApp disabled: ...` in the log names a wrong setting.
+   Then use **Test WhatsApp** in Weather Monitor.
+
+Meta errors include Meta's error code and `fbtrace_id`, which Meta support asks for.
+
 **Cost:** Zernio charges per message, by channel and the recipient's country; see Zernio's
-pricing page. The backend caps SMS and WhatsApp together at 5 messages per user per hour.
+pricing page. Meta charges per template message, by category and the recipient's country. The
+backend caps SMS and WhatsApp together at 5 messages per user per hour.
 
 ### Send a test message
 
@@ -867,8 +915,9 @@ curl -X POST https://lagoon440-api.azurewebsites.net/api/notifications/whatsapp 
 ```
 
 Replies: `200` sent; `503` the channel isn't configured on the server; `400` no number saved or
-the channel is off for the user; `429` the 5-per-hour limit is reached; `502` Zernio refused the
-message, with Zernio's error (for example, an unregistered US number or an unapproved template).
+the channel is off for the user; `429` the 5-per-hour limit is reached; `502` Zernio (or, for
+WhatsApp, Meta and any backup) refused the message, with the provider's error (for example, an
+unregistered US number or an unapproved template). A `200` reply includes `provider`.
 
 ## Part 6: User Authentication Flow
 
@@ -1151,6 +1200,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 2.5.0 | 2026-12-04 | **WhatsApp through Meta's WhatsApp Cloud API as the primary channel, Zernio kept as the secondary one** (approach from the open-source [wacrm](https://github.com/ArnasDon/wacrm) project, MIT). New optional settings `META_WHATSAPP_PHONE_NUMBER_ID`, `META_WHATSAPP_ACCESS_TOKEN` (secret), `META_WHATSAPP_TEMPLATE`, `META_WHATSAPP_TEMPLATE_LANGUAGE`; same `weather_alert` template as Zernio. With both configured, WhatsApp goes to Meta and falls back to Zernio if Meta fails; a fallback counts as one message in the 5 / hour budget. SMS still goes through Zernio only. Replies and alert results include `provider` (`meta` / `zernio`); Weather Monitor shows it after **Test WhatsApp**. Unusable `META_WHATSAPP_*` settings log `Meta WhatsApp disabled: ...` and leave Zernio in use. No new dependencies. |
 | 2.4.0 | 2026-12-04 | **Zernio replaces Twilio** for SMS alerts and adds **WhatsApp**: critical weather alerts go by SMS and/or WhatsApp (approved message template) through Zernio, as each user chooses (`ZERNIO_*` settings, see Part 5; `twilio` package and `TWILIO_*` settings removed). `POST /api/notifications/sms` and new `POST /api/notifications/whatsapp` send a test message; the per-user budget (5 / hour) is shared by SMS and WhatsApp; new `notificationPreferences.whatsapp`. Weather Monitor: SMS and WhatsApp switches, number, **Save**, **Test SMS** / **Test WhatsApp**, with results shown on screen; the number and switches are now saved on the profile (before, the SMS number and switch never left the app, so no SMS was ever sent). Profile updates check the number (E.164) and update only the notification channels sent. Missing, placeholder or invalid `ZERNIO_*` settings turn the channel off with a `... disabled: ...` log line instead of failing; this also fixes the startup crash (`accountSid must start with AC`) with the Twilio placeholders from `.env.example` (released on the branch as 2.3.1). App type-check no longer includes the backend (`tsconfig.json` excludes `backend/`), and app code uses `globalThis` and portable timer types instead of Node-only ones. `npm run web` on Windows no longer prints Node 24's `DEP0190` deprecation warning. |
 | 2.3.0 | 2026-12-04 | **Expo SDK 58** (React Native 0.88, React 19.3, TypeScript 6; app `engines: >=22.13.0`). Native splash screen moved from the top-level `splash` key to the `expo-splash-screen` plugin (fixes `npx expo-doctor` schema error). Removed the SDK 54 `@expo/image-utils` / `jimp-compact` overrides; non-breaking `npm audit fix` (known vulnerabilities in app dependencies 36 → 9). Settings screen no longer renders a bare empty string when no Windy key is saved. Backend checks its configuration at startup and refuses to start without `JWT_SECRET` (or with the example secret in production), instead of failing inside sign-up and leaving a half-created account. Sign-up issues the login token before saving the user. Removed the duplicate `email` index declaration (Mongoose warning). API errors are always JSON with a readable `error` message (validation, malformed JSON, unknown paths). App: sign-in and sign-up errors, including "cannot reach the server", are shown in the form, so they appear on Web too. `npm run web` works on Windows with Node ≥ 18.20.2 (no more `spawn EINVAL`). |
 | 2.2.1 | 2026-12-04 | Profile and Settings show the real app version (read from `app.json`) instead of a hard-coded 1.0.0. Settings screen no longer crashes on open (missing `Switch` import). GPX import/export uses `fast-xml-parser` instead of `xml2js`, so the app bundles for iOS/Android (`npm run test:gpx`). Project skill `run-sailing-ai` to launch and drive the app locally. |

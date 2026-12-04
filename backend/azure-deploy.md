@@ -1,6 +1,6 @@
 # Azure Deployment Guide for Lagoon 440 Backend API
 
-**Version:** 2.4.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
+**Version:** 2.5.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
 
 ## Prerequisites
 
@@ -132,7 +132,9 @@ az webapp config appsettings set \
     WINDY_API_KEY="<your-windy-api-key>" \
     ZERNIO_API_KEY="<your-zernio-api-key>" \
     ZERNIO_SMS_FROM="<your-zernio-sms-number>" \
-    ZERNIO_WHATSAPP_ACCOUNT_ID="<your-zernio-whatsapp-account-id>"
+    ZERNIO_WHATSAPP_ACCOUNT_ID="<your-zernio-whatsapp-account-id>" \
+    META_WHATSAPP_PHONE_NUMBER_ID="<your-meta-phone-number-id>" \
+    META_WHATSAPP_ACCESS_TOKEN="<your-meta-system-user-token>"
 ```
 
 **SMS and WhatsApp are optional.** Leave out the `ZERNIO_*` settings to run without them; set
@@ -142,6 +144,12 @@ but unusable, the app starts with that channel off and the log stream shows `SMS
 key in App Settings (or Key Vault) only. Setting up Zernio, the SMS number and the
 `weather_alert` WhatsApp template is described in Part 5 of `DEPLOYMENT.md`. If you upgraded from an
 earlier version, remove the old `TWILIO_*` App Settings; they are no longer used.
+
+**WhatsApp through Meta (optional, primary).** Set `META_WHATSAPP_PHONE_NUMBER_ID` and
+`META_WHATSAPP_ACCESS_TOKEN` (a secret) to send WhatsApp through Meta's WhatsApp Cloud API. With
+Zernio WhatsApp also set, Meta is tried first and Zernio is the backup if Meta fails. Unusable
+values log `Meta WhatsApp disabled: ...` and leave Zernio in use. See "WhatsApp through Meta
+(primary channel)" in Part 5 of `DEPLOYMENT.md`.
 
 **`JWT_SECRET` is required.** Without it, or with the example value from `.env.example` while
 `NODE_ENV=production`, the app stops at startup and the log stream shows
@@ -437,6 +445,7 @@ Dates are when the change reached `main`. Full history (backend and frontend): `
 
 | Version | Date | Backend changes |
 |---------|------|-----------------|
+| 2.5.0 | 2026-12-04 | WhatsApp through Meta's WhatsApp Cloud API (`services/metaWhatsApp.ts`, built-in `fetch`, 10 s timeout, no new dependency) as the **primary** WhatsApp channel; Zernio WhatsApp kept as the **secondary** channel, used when Meta isn't configured or a Meta send fails (one message in the budget either way). New optional App Settings `META_WHATSAPP_PHONE_NUMBER_ID`, `META_WHATSAPP_ACCESS_TOKEN` (secret), `META_WHATSAPP_TEMPLATE`, `META_WHATSAPP_TEMPLATE_LANGUAGE`. Replies include `provider`. SMS unchanged (Zernio). |
 | 2.4.0 | 2026-12-04 | **Zernio replaces Twilio**: critical weather alerts go by SMS and/or WhatsApp (approved template) through Zernio (`ZERNIO_API_KEY`, `ZERNIO_SMS_FROM`, `ZERNIO_WHATSAPP_ACCOUNT_ID`, optional `ZERNIO_WHATSAPP_TEMPLATE` / `_TEMPLATE_LANGUAGE` / `ZERNIO_API_URL`); `twilio` package and `TWILIO_*` settings removed. `/api/notifications/sms` kept, `/api/notifications/whatsapp` added; the 5 / hour budget is shared by both. Unusable `ZERNIO_*` settings turn the channel off with a `... disabled: ...` log line instead of failing (also fixes the 2.3.0 startup crash with the Twilio placeholders). Profile updates validate the number (E.164) and merge notification preferences. |
 | 2.3.0 | 2026-12-04 | Startup configuration check: the app refuses to start without `JWT_SECRET` (or with the `.env.example` secret when `NODE_ENV=production`); see the log line `Cannot start server: configuration problem(s)`. Sign-up issues the token before saving the user. Duplicate `email` index declaration removed. API errors are always JSON with a readable `error` message. No backend dependency changes for the app's Expo SDK 58 upgrade (the backend doesn't use Expo or React Native; it stays on `engines: >=22`). |
 | 2.2.1 | 2026-12-04 | No backend changes (app fixes: version display, Settings screen crash). |

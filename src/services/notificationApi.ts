@@ -132,19 +132,26 @@ export async function saveMessagingSettings(
   }
 }
 
+/** Which service delivered a message: SMS is Zernio; WhatsApp is Meta (primary) or Zernio (backup). */
+export type MessagingProvider = 'meta' | 'zernio';
+
+export const PROVIDER_NAMES: Record<MessagingProvider, string> = { meta: 'Meta', zernio: 'Zernio' };
+
 /** Sends a test SMS or WhatsApp message to the saved number, through the backend. */
 export async function sendTestMessage(
   channel: MessagingChannel
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; provider?: MessagingProvider; error?: string }> {
   if (!authToken) {
     return { success: false, error: 'Not signed in' };
   }
   try {
-    await axios.post(`${API_BASE_URL}/notifications/${channel}`, {}, {
+    // 25 s: a WhatsApp test may try Meta, then Zernio (10 s timeout each on the backend)
+    const response = await axios.post(`${API_BASE_URL}/notifications/${channel}`, {}, {
       headers: authHeaders(),
-      timeout: 15000,
+      timeout: 25000,
     });
-    return { success: true };
+    const provider = response.data?.provider;
+    return { success: true, provider: provider === 'meta' || provider === 'zernio' ? provider : undefined };
   } catch (error) {
     const errorMessage = errorMessageFrom(error);
     console.error(`Failed to send ${channel} test message:`, errorMessage);
