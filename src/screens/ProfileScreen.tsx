@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 import SavedRoutesModal from '../components/SavedRoutesModal';
+import { APP_VERSION } from '../utils/appVersion';
 
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
@@ -108,7 +109,7 @@ export default function ProfileScreen() {
           <Text style={styles.menuIcon}>📱</Text>
           <View style={styles.menuTextContainer}>
             <Text style={styles.menuTitle}>Version</Text>
-            <Text style={styles.menuSubtitle}>1.0.0</Text>
+            <Text style={styles.menuSubtitle}>{APP_VERSION}</Text>
           </View>
         </View>
       </View>

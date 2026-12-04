@@ -10,10 +10,12 @@ import {
   Alert,
   ActivityIndicator,
   Linking,
+  Switch,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getWindyService, initializeWindyService } from '../services/windyService';
 import { StormHandlingConfig } from '../types/sailing';
+import { APP_VERSION } from '../utils/appVersion';
 
 const WINDY_API_KEY_STORAGE = 'windy_api_key';
 export const ROUTE_FORMAT_STORAGE = 'route_format';
@@ -421,7 +423,7 @@ const SettingsScreen: React.FC = () => {
           Sailing AI is a comprehensive sailing assistant for your Lagoon 440 catamaran.
           Features include route planning, AI-powered weather monitoring, polar diagrams, and sail configuration recommendations.
         </Text>
-        <Text style={styles.version}>Version 1.0.0</Text>
+        <Text style={styles.version}>Version {APP_VERSION}</Text>
       </View>
 
       <View style={{ height: 40 }} />
