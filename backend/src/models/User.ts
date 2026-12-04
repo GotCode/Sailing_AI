@@ -4,6 +4,7 @@ export interface IUser extends Document {
   email: string;
   password: string;
   name: string;
+  /** Phone number for SMS/WhatsApp alerts, E.164 format, e.g. +15551234567 */
   phoneNumber?: string;
   notificationPreferences: {
     push: boolean;
@@ -47,7 +48,6 @@ const UserSchema = new Schema<IUser>(
     notificationPreferences: {
       push: { type: Boolean, default: true },
       sms: { type: Boolean, default: false },
-      // WhatsApp is opt-in: Meta requires the user's consent before messaging them
       whatsapp: { type: Boolean, default: false },
       email: { type: Boolean, default: true },
     },

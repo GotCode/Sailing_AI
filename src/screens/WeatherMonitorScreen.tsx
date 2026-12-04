@@ -15,7 +15,12 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import { getWeatherMonitoringService } from '../services/weatherMonitoringService';
-import { saveNotificationSettings } from '../services/notificationApi';
+import {
+  getMessagingSettings,
+  saveMessagingSettings,
+  sendTestMessage,
+  MessagingChannel,
+} from '../services/notificationApi';
 import { Route, GPSCoordinates } from '../types/sailing';
 import { ARRIVAL_TIME_WINDOW_STORAGE } from './SettingsScreen';
 
@@ -64,6 +69,12 @@ export default function WeatherMonitorScreen() {
   const [activeRoute, setActiveRoute] = useState<Route | null>(null);
   const [currentPosition, setCurrentPosition] = useState<GPSCoordinates | null>(null);
 
+  // SMS/WhatsApp settings live on the backend profile. The result of saving or testing
+  // is shown on screen, because React Native's alert dialog does nothing on Web.
+  const [messagingStatus, setMessagingStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [messagingBusy, setMessagingBusy] = useState(false);
+  const messagingOn = config.notifyViaSMS || config.notifyViaWhatsApp;
+
   const weatherService = getWeatherMonitoringService();
 
   useEffect(() => {
@@ -71,7 +82,53 @@ export default function WeatherMonitorScreen() {
     loadActiveRoute();
     getCurrentPosition();
     loadEnsureDaylightArrivalSetting();
+    loadMessagingSettings();
   }, []);
+
+  const loadMessagingSettings = async () => {
+    const result = await getMessagingSettings();
+    if (result.success) {
+      setConfig((current) => ({
+        ...current,
+        notifyViaSMS: result.settings.sms,
+        notifyViaWhatsApp: result.settings.whatsapp,
+        phoneNumber: result.settings.phoneNumber,
+      }));
+    }
+  };
+
+  /** Saves the phone number and SMS/WhatsApp switches to the profile; false on failure. */
+  const saveMessaging = async (): Promise<boolean> => {
+    setMessagingBusy(true);
+    const result = await saveMessagingSettings({
+      phoneNumber: config.phoneNumber,
+      sms: config.notifyViaSMS,
+      whatsapp: config.notifyViaWhatsApp,
+    });
+    setMessagingBusy(false);
+    const channels = [config.notifyViaSMS && 'SMS', config.notifyViaWhatsApp && 'WhatsApp']
+      .filter(Boolean)
+      .join(' and ');
+    setMessagingStatus(
+      result.success
+        ? { ok: true, text: channels ? `${channels} alerts are on for this number.` : 'SMS and WhatsApp alerts are off.' }
+        : { ok: false, text: result.error || 'Could not save the SMS/WhatsApp settings.' }
+    );
+    return result.success;
+  };
+
+  const sendTest = async (channel: MessagingChannel) => {
+    if (!(await saveMessaging())) return;
+    const name = channel === 'sms' ? 'SMS' : 'WhatsApp';
+    setMessagingBusy(true);
+    const result = await sendTestMessage(channel);
+    setMessagingBusy(false);
+    setMessagingStatus(
+      result.success
+        ? { ok: true, text: `Test ${name} sent to ${config.phoneNumber}.` }
+        : { ok: false, text: result.error || `Could not send the test ${name}.` }
+    );
+  };
 
   const loadEnsureDaylightArrivalSetting = async () => {
     try {
@@ -129,6 +186,11 @@ export default function WeatherMonitorScreen() {
   const handleToggleMonitoring = async () => {
     if (!config.enabled) {
       // Start monitoring
+      // Save the SMS/WhatsApp settings first: the backend sends alerts only to the saved number
+      if (messagingOn && !(await saveMessaging())) {
+        return;
+      }
+
       // Reload active route in case it was updated
       await loadActiveRoute();
 
@@ -152,29 +214,6 @@ export default function WeatherMonitorScreen() {
         }
       }
 
-      // SMS and WhatsApp go to the phone number saved on the user's profile, and only
-      // for the channels the user opted in to, so save both before monitoring starts.
-      // Push still works if this fails, so monitoring starts either way.
-      let notificationWarning = '';
-      const wantsPhoneAlerts = config.notifyViaSMS || config.notifyViaWhatsApp;
-      if (wantsPhoneAlerts && !config.phoneNumber.trim()) {
-        Alert.alert(
-          'Phone Number Needed',
-          'Enter your phone number in international format (e.g. +447700900123) for SMS or WhatsApp alerts.'
-        );
-        return;
-      }
-      if (wantsPhoneAlerts) {
-        const saved = await saveNotificationSettings({
-          phoneNumber: config.phoneNumber,
-          sms: config.notifyViaSMS,
-          whatsapp: config.notifyViaWhatsApp,
-        });
-        if (!saved.success) {
-          notificationWarning = `\n\nSMS/WhatsApp settings were not saved: ${saved.error}`;
-        }
-      }
-
       // Update weather service config
       weatherService.updateConfig({
         intervalHours: config.intervalHours,
@@ -194,7 +233,7 @@ export default function WeatherMonitorScreen() {
       setLastCheckTime(new Date());
       Alert.alert(
         'Monitoring Started',
-        `Weather monitoring is now active for route:\n"${activeRoute.name}"\n\n${activeRoute.waypoints.length} waypoints being monitored.${notificationWarning}`
+        `Weather monitoring is now active for route:\n"${activeRoute.name}"\n\n${activeRoute.waypoints.length} waypoints being monitored.`
       );
     } else {
       // Stop monitoring
@@ -445,39 +484,77 @@ export default function WeatherMonitorScreen() {
           />
         </View>
 
-        <View style={styles.toggleRow}>
-          <Text style={styles.label}>SMS Notifications</Text>
-          <Switch
-            value={config.notifyViaSMS}
-            onValueChange={(value) =>
-              setConfig({ ...config, notifyViaSMS: value })
-            }
-            disabled={config.enabled}
-          />
-        </View>
+        {(['sms', 'whatsapp'] as const).map((channel) => {
+          const key = channel === 'sms' ? 'notifyViaSMS' : 'notifyViaWhatsApp';
+          return (
+            <View style={styles.toggleRow} key={channel}>
+              <Text style={styles.label}>{channel === 'sms' ? 'SMS' : 'WhatsApp'} (critical alerts)</Text>
+              <Switch
+                value={config[key]}
+                onValueChange={(value) => {
+                  setConfig({ ...config, [key]: value });
+                  setMessagingStatus(null);
+                }}
+                disabled={config.enabled || messagingBusy}
+              />
+            </View>
+          );
+        })}
 
-        <View style={styles.toggleRow}>
-          <Text style={styles.label}>WhatsApp Notifications</Text>
-          <Switch
-            value={config.notifyViaWhatsApp}
-            onValueChange={(value) =>
-              setConfig({ ...config, notifyViaWhatsApp: value })
-            }
-            disabled={config.enabled}
-          />
-        </View>
+        {messagingOn && (
+          <View>
+            <View style={styles.configRow}>
+              <Text style={styles.label}>Phone Number</Text>
+              <TextInput
+                style={[styles.input, styles.flexInput]}
+                value={config.phoneNumber}
+                onChangeText={(text) => {
+                  setConfig({ ...config, phoneNumber: text });
+                  setMessagingStatus(null);
+                }}
+                placeholder="+15551234567"
+                keyboardType="phone-pad"
+                editable={!config.enabled && !messagingBusy}
+              />
+            </View>
+            <Text style={styles.messagingHint}>
+              Include + and the country code. Critical weather alerts are sent to this number by SMS
+              and/or WhatsApp.
+            </Text>
+            <View style={styles.messagingButtons}>
+              <TouchableOpacity
+                style={[styles.messagingButton, (config.enabled || messagingBusy) && styles.messagingButtonDisabled]}
+                onPress={saveMessaging}
+                disabled={config.enabled || messagingBusy}
+              >
+                <Text style={styles.messagingButtonText}>Save</Text>
+              </TouchableOpacity>
+              {(['sms', 'whatsapp'] as const)
+                .filter((channel) => (channel === 'sms' ? config.notifyViaSMS : config.notifyViaWhatsApp))
+                .map((channel) => (
+                  <TouchableOpacity
+                    key={channel}
+                    style={[styles.messagingButton, (config.enabled || messagingBusy) && styles.messagingButtonDisabled]}
+                    onPress={() => sendTest(channel)}
+                    disabled={config.enabled || messagingBusy}
+                  >
+                    <Text style={styles.messagingButtonText}>
+                      Test {channel === 'sms' ? 'SMS' : 'WhatsApp'}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+            </View>
+          </View>
+        )}
 
-        {(config.notifyViaSMS || config.notifyViaWhatsApp) && (
-          <View style={styles.configRow}>
-            <Text style={styles.label}>Phone Number</Text>
-            <TextInput
-              style={[styles.input, styles.flexInput]}
-              value={config.phoneNumber}
-              onChangeText={(text) => setConfig({ ...config, phoneNumber: text })}
-              placeholder="+1234567890"
-              keyboardType="phone-pad"
-              editable={!config.enabled}
-            />
+        {messagingStatus && (
+          <View
+            style={[styles.messagingStatus, messagingStatus.ok ? styles.messagingStatusOk : styles.messagingStatusError]}
+            accessibilityRole="alert"
+          >
+            <Text style={messagingStatus.ok ? styles.messagingStatusOkText : styles.messagingStatusErrorText}>
+              {messagingStatus.text}
+            </Text>
           </View>
         )}
 
@@ -657,6 +734,50 @@ const styles = StyleSheet.create({
     color: '#F57C00',
     marginTop: 8,
     fontStyle: 'italic',
+  },
+  messagingHint: {
+    fontSize: 12,
+    color: '#666',
+    marginBottom: 10,
+  },
+  messagingButtons: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 12,
+  },
+  messagingButton: {
+    flex: 1,
+    backgroundColor: '#0066CC',
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  messagingButtonDisabled: {
+    opacity: 0.5,
+  },
+  messagingButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
+  messagingStatus: {
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 12,
+  },
+  messagingStatusOk: {
+    backgroundColor: '#E8F5E9',
+    borderColor: '#A5D6A7',
+  },
+  messagingStatusError: {
+    backgroundColor: '#FDECEA',
+    borderColor: '#F5C2C0',
+  },
+  messagingStatusOkText: {
+    color: '#1B5E20',
+  },
+  messagingStatusErrorText: {
+    color: '#B3261E',
   },
   configRow: {
     flexDirection: 'row',

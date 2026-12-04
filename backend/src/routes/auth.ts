@@ -5,9 +5,7 @@ import rateLimit from 'express-rate-limit';
 import User from '../models/User';
 import { generateToken, authMiddleware, AuthRequest } from '../middleware/auth';
 import { clientIpKey } from '../config/trustProxy';
-import { toWhatsAppNumber } from '../services/whatsapp';
-
-const NOTIFICATION_CHANNELS = ['push', 'sms', 'whatsapp', 'email'] as const;
+import { E164_PATTERN } from '../services/zernio';
 
 const router = express.Router();
 
@@ -63,6 +61,10 @@ router.post(
       .isLength({ min: 6 })
       .withMessage('Password must be at least 6 characters long.'),
     body('name').trim().isLength({ min: 1 }).withMessage('Please enter your name.'),
+    body('phoneNumber')
+      .optional({ values: 'falsy' })
+      .matches(E164_PATTERN)
+      .withMessage('Enter the phone number with + and country code, e.g. +15551234567.'),
   ],
   async (req: Request, res: Response) => {
     if (rejectInvalid(req, res)) {
@@ -173,38 +175,34 @@ router.put('/profile', authMiddleware, async (req: AuthRequest, res) => {
   try {
     const { name, phoneNumber, notificationPreferences, weatherMonitoringConfig } = req.body;
 
+    // Phone number for SMS/WhatsApp alerts: E.164 (e.g. +15551234567), or empty to remove it
+    let normalizedPhone: string | undefined;
+    if (phoneNumber !== undefined) {
+      normalizedPhone = typeof phoneNumber === 'string' ? phoneNumber.replace(/[\s()-]/g, '') : '';
+      if (normalizedPhone && !E164_PATTERN.test(normalizedPhone)) {
+        return res.status(400).json({
+          error: 'Enter the phone number with + and country code, e.g. +15551234567.',
+        });
+      }
+    }
+
     const user = await User.findById(req.userId);
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    if (phoneNumber !== undefined && phoneNumber !== null) {
-      // Stored in E.164 form (+ and digits) as Twilio and WhatsApp need it; '' clears it
-      if (typeof phoneNumber !== 'string') {
-        return res.status(400).json({ error: 'Phone number must be text.' });
-      }
-      if (phoneNumber.trim() === '') {
-        user.phoneNumber = undefined;
-      } else {
-        const digits = toWhatsAppNumber(phoneNumber);
-        if (!digits) {
-          return res.status(400).json({
-            error: 'Please enter the phone number in international format, e.g. +447700900123.',
-          });
+    if (name) user.name = name;
+    if (normalizedPhone !== undefined) user.phoneNumber = normalizedPhone || undefined;
+    if (notificationPreferences && typeof notificationPreferences === 'object') {
+      // Update only the channels sent, so one setting doesn't reset the others
+      for (const channel of ['push', 'sms', 'whatsapp', 'email'] as const) {
+        if (typeof notificationPreferences[channel] === 'boolean') {
+          user.notificationPreferences[channel] = notificationPreferences[channel];
         }
-        user.phoneNumber = `+${digits}`;
       }
     }
-
-    if (name) user.name = name;
-    if (notificationPreferences && typeof notificationPreferences === 'object') {
-      // Merge known channels one by one, so a client that does not know a
-      // channel (e.g. an older app without WhatsApp) cannot reset it
-      for (const channel of NOTIFICATION_CHANNELS) {
-        const value = notificationPreferences[channel];
-        if (typeof value === 'boolean') user.notificationPreferences[channel] = value;
-      }
-      user.markModified('notificationPreferences');
+    if ((user.notificationPreferences.sms || user.notificationPreferences.whatsapp) && !user.phoneNumber) {
+      return res.status(400).json({ error: 'Add a phone number to turn on SMS or WhatsApp alerts.' });
     }
     if (weatherMonitoringConfig) user.weatherMonitoringConfig = weatherMonitoringConfig;
 

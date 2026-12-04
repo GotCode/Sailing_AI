@@ -82,8 +82,7 @@ export interface MonitoringConfig {
   ensureDaytimeArrival: boolean; // Try to arrive in daylight
   notifyViaPush: boolean;
   notifyViaSMS: boolean;
-  notifyViaWhatsApp?: boolean;
-  phoneNumber?: string;
+  notifyViaWhatsApp: boolean;
 }
 
 export interface WeatherAlert {
@@ -109,7 +108,7 @@ export interface WeatherHistory {
 
 export class WeatherMonitoringService {
   private config: MonitoringConfig;
-  private monitoringInterval: NodeJS.Timeout | null = null;
+  private monitoringInterval: ReturnType<typeof setInterval> | null = null;
   private weatherHistory: WeatherHistory[] = [];
   private alerts: WeatherAlert[] = [];
   private currentRoute: Route | null = null;
@@ -380,7 +379,7 @@ export class WeatherMonitoringService {
     const channels = {
       push: this.config.notifyViaPush,
       sms: this.config.notifyViaSMS,
-      whatsapp: !!this.config.notifyViaWhatsApp,
+      whatsapp: this.config.notifyViaWhatsApp,
     };
     if (!channels.push && !channels.sms && !channels.whatsapp) return;
 

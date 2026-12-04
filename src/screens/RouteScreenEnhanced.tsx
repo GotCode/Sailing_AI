@@ -232,9 +232,9 @@ const RouteScreenEnhanced: React.FC = () => {
         try {
           // Use data URI approach which is more reliable across browsers
           const dataUri = `data:${mimeType};charset=utf-8,` + encodeURIComponent(routeContent);
-          // Access DOM via global for React Native Web compatibility
-          const doc = (global as any).document;
-          const win = (global as any).window;
+          // Access DOM via globalThis for React Native Web compatibility
+          const doc = (globalThis as any).document;
+          const win = (globalThis as any).window;
           if (doc && win) {
             const link = doc.createElement('a');
             link.setAttribute('href', dataUri);
@@ -253,7 +253,7 @@ const RouteScreenEnhanced: React.FC = () => {
           console.error('Web export error:', webError);
           // Fallback: try opening in new window
           try {
-            const win = (global as any).window;
+            const win = (globalThis as any).window;
             const newWindow = win?.open('', '_blank');
             if (newWindow) {
               newWindow.document.write(`<pre>${routeContent}</pre>`);

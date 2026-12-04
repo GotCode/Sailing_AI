@@ -50,85 +50,73 @@ export async function sendPushNotification(
   }
 }
 
-/**
- * Send SMS notification via backend
- */
-export async function sendSMSNotification(
-  message: string
-): Promise<{ success: boolean; error?: string }> {
-  if (!authToken) {
-    console.warn('No auth token set for SMS notifications');
-    return { success: false, error: 'Not authenticated' };
+/** Readable error from a failed backend call: the backend's own message when it sent one. */
+function errorMessageFrom(error: unknown): string {
+  if (axios.isAxiosError(error)) {
+    const backendMessage = (error.response?.data as { error?: unknown } | undefined)?.error;
+    if (typeof backendMessage === 'string' && backendMessage) {
+      return backendMessage;
+    }
+    if (!error.response) {
+      return `Cannot reach the server at ${API_BASE_URL}. Check that the backend is running.`;
+    }
+    return `Server error ${error.response.status}`;
   }
-
-  try {
-    const response = await axios.post(
-      `${API_BASE_URL}/notifications/sms`,
-      { message },
-      {
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-          'Content-Type': 'application/json',
-        },
-        timeout: 10000,
-      }
-    );
-
-    return { success: true };
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    console.error('Failed to send SMS notification:', errorMessage);
-    return { success: false, error: errorMessage };
-  }
+  return error instanceof Error ? error.message : 'Unknown error';
 }
 
-/**
- * Send a WhatsApp message to the signed-in user's registered phone number.
- * The user must have opted in to WhatsApp (see saveNotificationSettings).
- */
-export async function sendWhatsAppNotification(
-  message: string
-): Promise<{ success: boolean; error?: string }> {
-  if (!authToken) {
-    console.warn('No auth token set for WhatsApp notifications');
-    return { success: false, error: 'Not authenticated' };
-  }
-
-  try {
-    await axios.post(
-      `${API_BASE_URL}/notifications/whatsapp`,
-      { message },
-      {
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-          'Content-Type': 'application/json',
-        },
-        timeout: 15000,
-      }
-    );
-
-    return { success: true };
-  } catch (error) {
-    const errorMessage = describeError(error);
-    console.error('Failed to send WhatsApp notification:', errorMessage);
-    return { success: false, error: errorMessage };
-  }
+function authHeaders() {
+  return {
+    Authorization: `Bearer ${authToken}`,
+    'Content-Type': 'application/json',
+  };
 }
 
-/**
- * Save the phone number and the SMS/WhatsApp opt-ins on the user's profile.
- * The backend sends SMS and WhatsApp only to the number saved here, and only
- * for the channels the user opted in to. An empty phone number clears it.
- */
-export async function saveNotificationSettings(settings: {
+export type MessagingChannel = 'sms' | 'whatsapp';
+
+export interface MessagingSettings {
+  /** Phone number for SMS/WhatsApp alerts, E.164 format (e.g. +15551234567); empty if none saved */
   phoneNumber: string;
   sms: boolean;
   whatsapp: boolean;
-}): Promise<{ success: boolean; error?: string }> {
-  if (!authToken) {
-    return { success: false, error: 'Not authenticated' };
-  }
+}
 
+/** Loads the phone number and SMS/WhatsApp switches saved on the user's profile. */
+export async function getMessagingSettings(): Promise<
+  { success: true; settings: MessagingSettings } | { success: false; error: string }
+> {
+  if (!authToken) {
+    return { success: false, error: 'Not signed in' };
+  }
+  try {
+    const response = await axios.get(`${API_BASE_URL}/auth/profile`, {
+      headers: authHeaders(),
+      timeout: 10000,
+    });
+    const user = response.data?.user ?? {};
+    return {
+      success: true,
+      settings: {
+        phoneNumber: user.phoneNumber ?? '',
+        sms: user.notificationPreferences?.sms === true,
+        whatsapp: user.notificationPreferences?.whatsapp === true,
+      },
+    };
+  } catch (error) {
+    return { success: false, error: errorMessageFrom(error) };
+  }
+}
+
+/**
+ * Saves the phone number and SMS/WhatsApp switches on the user's profile; the
+ * backend sends critical weather alerts only to the number and channels saved there.
+ */
+export async function saveMessagingSettings(
+  settings: MessagingSettings
+): Promise<{ success: boolean; error?: string }> {
+  if (!authToken) {
+    return { success: false, error: 'Not signed in' };
+  }
   try {
     await axios.put(
       `${API_BASE_URL}/auth/profile`,
@@ -136,40 +124,42 @@ export async function saveNotificationSettings(settings: {
         phoneNumber: settings.phoneNumber.trim(),
         notificationPreferences: { sms: settings.sms, whatsapp: settings.whatsapp },
       },
-      {
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-          'Content-Type': 'application/json',
-        },
-        timeout: 10000,
-      }
+      { headers: authHeaders(), timeout: 10000 }
     );
     return { success: true };
   } catch (error) {
-    return { success: false, error: describeError(error) };
+    return { success: false, error: errorMessageFrom(error) };
   }
 }
 
-/** The backend's `error` message when there is one, else the transport error. */
-function describeError(error: unknown): string {
-  if (axios.isAxiosError(error) && typeof error.response?.data?.error === 'string') {
-    return error.response.data.error;
+/** Sends a test SMS or WhatsApp message to the saved number, through the backend. */
+export async function sendTestMessage(
+  channel: MessagingChannel
+): Promise<{ success: boolean; error?: string }> {
+  if (!authToken) {
+    return { success: false, error: 'Not signed in' };
   }
-  return error instanceof Error ? error.message : 'Unknown error';
+  try {
+    await axios.post(`${API_BASE_URL}/notifications/${channel}`, {}, {
+      headers: authHeaders(),
+      timeout: 15000,
+    });
+    return { success: true };
+  } catch (error) {
+    const errorMessage = errorMessageFrom(error);
+    console.error(`Failed to send ${channel} test message:`, errorMessage);
+    return { success: false, error: errorMessage };
+  }
 }
 
 /**
- * Send weather alert notification (push, plus SMS and WhatsApp for critical).
+ * Send weather alert notification (push, plus SMS and/or WhatsApp for critical alerts).
  * `channels` limits which channels the backend may use; the user's saved
  * notification preferences still apply on the backend.
  */
 export async function sendWeatherAlert(
   alert: WeatherAlert,
-  channels: { push: boolean; sms: boolean; whatsapp: boolean } = {
-    push: true,
-    sms: true,
-    whatsapp: true,
-  }
+  channels: { push: boolean; sms: boolean; whatsapp: boolean } = { push: true, sms: true, whatsapp: true }
 ): Promise<{ success: boolean; error?: string }> {
   if (!authToken) {
     console.warn('No auth token set for weather alerts');

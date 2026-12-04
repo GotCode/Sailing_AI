@@ -29,7 +29,7 @@ const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000/api';
 // Demo mode: accepts any credentials and logs in locally, without the backend.
 // Off by default. Turn it on only for UI testing without a backend, by building with
 // EXPO_PUBLIC_DEMO_MODE=true. In demo mode nothing is saved to the backend and no
-// push/SMS weather alerts are sent (the backend doesn't accept demo tokens).
+// push/SMS/WhatsApp weather alerts are sent (the backend doesn't accept demo tokens).
 const DEMO_MODE = process.env.EXPO_PUBLIC_DEMO_MODE === 'true';
 const DEMO_TOKEN_PREFIX = 'demo-token-';
 const DEMO_USER = {
@@ -90,7 +90,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Share the backend token with the notification API (weather alerts, push, SMS).
+  // Share the backend token with the notification API (weather alerts, push, SMS, WhatsApp).
   // Runs on login, register, restore from storage and logout. Demo tokens are not
   // valid on the backend, so they are not shared.
   useEffect(() => {

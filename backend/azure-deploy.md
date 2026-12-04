@@ -130,18 +130,18 @@ az webapp config appsettings set \
     MONGODB_URI="<your-cosmos-db-connection-string>" \
     JWT_SECRET="<generate-strong-secret>" \
     WINDY_API_KEY="<your-windy-api-key>" \
-    TWILIO_ACCOUNT_SID="<your-twilio-sid>" \
-    TWILIO_AUTH_TOKEN="<your-twilio-token>" \
-    TWILIO_PHONE_NUMBER="<your-twilio-number>" \
-    WHATSAPP_PHONE_NUMBER_ID="<your-whatsapp-phone-number-id>" \
-    WHATSAPP_ACCESS_TOKEN="<your-whatsapp-system-user-token>" \
-    WHATSAPP_TEMPLATE_NAME="<your-approved-template-name>"
+    ZERNIO_API_KEY="<your-zernio-api-key>" \
+    ZERNIO_SMS_FROM="<your-zernio-sms-number>" \
+    ZERNIO_WHATSAPP_ACCOUNT_ID="<your-zernio-whatsapp-account-id>"
 ```
 
-**WhatsApp is optional.** It is off unless `WHATSAPP_PHONE_NUMBER_ID` and
-`WHATSAPP_ACCESS_TOKEN` are both set. Set `WHATSAPP_TEMPLATE_NAME` to an approved template with
-one body variable (`{{1}}`) so alerts are delivered at any time; see "WhatsApp (Meta Cloud API)"
-in `DEPLOYMENT.md` (Part 5).
+**SMS and WhatsApp are optional.** Leave out the `ZERNIO_*` settings to run without them; set
+`ZERNIO_SMS_FROM` only for SMS or `ZERNIO_WHATSAPP_ACCOUNT_ID` only for WhatsApp. If they are set
+but unusable, the app starts with that channel off and the log stream shows `SMS disabled: ...`,
+`WhatsApp disabled: ...` or `SMS and WhatsApp disabled: ...` with the reason. Keep the Zernio API
+key in App Settings (or Key Vault) only. Setting up Zernio, the SMS number and the
+`weather_alert` WhatsApp template is described in Part 5 of `DEPLOYMENT.md`. If you upgraded from an
+earlier version, remove the old `TWILIO_*` App Settings; they are no longer used.
 
 **`JWT_SECRET` is required.** Without it, or with the example value from `.env.example` while
 `NODE_ENV=production`, the app stops at startup and the log stream shows
@@ -417,9 +417,8 @@ Once deployed, your API will be available at:
 - **Auth**: `/api/auth/*` (login 5 / 15 min, register 3 / hour, per client IP; needs `TRUST_PROXY=1`)
 - **Routes**: `/api/routes/*`
 - **Weather**: `/api/weather/*`
-- **Notifications**: `/api/notifications/*` (signed in; 30 requests / 15 min per user; SMS budget
-  5 / hour per user, shared by `/sms` and critical weather alerts; separate WhatsApp budget
-  5 / hour per user, shared by `/whatsapp` and critical weather alerts)
+- **Notifications**: `/api/notifications/*` (signed in; 30 requests / 15 min per user; SMS/WhatsApp
+  budget 5 / hour per user, shared by `/sms`, `/whatsapp` and critical weather alerts)
 
 Weather monitoring itself runs in the app, which sends alerts to `/api/notifications/weather-alert`;
 see "How weather monitoring works: app vs backend" in `DEPLOYMENT.md` (Part 3).
@@ -428,7 +427,7 @@ see "How weather monitoring works: app vs backend" in `DEPLOYMENT.md` (Part 3).
 
 1. Update mobile app API endpoint
 2. Configure push notifications (Expo)
-3. Set up Twilio for SMS
+3. Set up SMS/WhatsApp alerts through Zernio (Part 5 of `DEPLOYMENT.md`)
 4. Test all features
 5. Monitor usage and costs
 
@@ -438,7 +437,7 @@ Dates are when the change reached `main`. Full history (backend and frontend): `
 
 | Version | Date | Backend changes |
 |---------|------|-----------------|
-| 2.4.0 | 2026-12-04 | WhatsApp notifications through Meta's WhatsApp Cloud API (`services/whatsapp.ts`, no new dependency; uses Node's built-in `fetch` with a 10 s timeout). New `POST /api/notifications/whatsapp`; critical weather alerts also sent on WhatsApp. Per-user opt-in `notificationPreferences.whatsapp` (default off) and a 5 / hour per-user WhatsApp budget. New optional App Settings `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN` (secret), `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANGUAGE`. `PUT /api/auth/profile` stores phone numbers in E.164 form (400 for other formats) and merges notification preferences per channel. |
+| 2.4.0 | 2026-12-04 | **Zernio replaces Twilio**: critical weather alerts go by SMS and/or WhatsApp (approved template) through Zernio (`ZERNIO_API_KEY`, `ZERNIO_SMS_FROM`, `ZERNIO_WHATSAPP_ACCOUNT_ID`, optional `ZERNIO_WHATSAPP_TEMPLATE` / `_TEMPLATE_LANGUAGE` / `ZERNIO_API_URL`); `twilio` package and `TWILIO_*` settings removed. `/api/notifications/sms` kept, `/api/notifications/whatsapp` added; the 5 / hour budget is shared by both. Unusable `ZERNIO_*` settings turn the channel off with a `... disabled: ...` log line instead of failing (also fixes the 2.3.0 startup crash with the Twilio placeholders). Profile updates validate the number (E.164) and merge notification preferences. |
 | 2.3.0 | 2026-12-04 | Startup configuration check: the app refuses to start without `JWT_SECRET` (or with the `.env.example` secret when `NODE_ENV=production`); see the log line `Cannot start server: configuration problem(s)`. Sign-up issues the token before saving the user. Duplicate `email` index declaration removed. API errors are always JSON with a readable `error` message. No backend dependency changes for the app's Expo SDK 58 upgrade (the backend doesn't use Expo or React Native; it stays on `engines: >=22`). |
 | 2.2.1 | 2026-12-04 | No backend changes (app fixes: version display, Settings screen crash). |
 | 2.2.0 | 2026-12-03 | Node.js 22 LTS (App Service `NODE:22-lts`, CI, `engines: >=22`, `@types/node` 22). The app now logs in through the backend by default (demo mode off). |
