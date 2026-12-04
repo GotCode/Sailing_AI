@@ -34,7 +34,7 @@ No test sends real push/SMS traffic or calls Windy.com: Zernio and Meta WhatsApp
 | | AT-NAV-06…09 | Arrival within 0.1 nm, route completion, reset on activation, distance travelled |
 | | AT-NAV-10…12 | Recommendation to next waypoint, Gulf Stream heading correction, none after completion |
 | `gpx` | AT-GPX-01…07 | GPX round trip, wpt/rtept/trkpt import, malformed files, invalid coordinates, KML escaping, CSV |
-| `polar` | AT-POL-01…10 | 6 configurations, TWA 40–180°, interpolation, VMG, JSON/CSV export/import, validation. AT-POL-04 is a `todo` for gap G-11 |
+| `polar` | AT-POL-01…10 | 6 configurations, TWA 40–180°, interpolation, VMG, JSON/CSV export/import, validation. AT-POL-04…04d cover the added curves (gap G-11) |
 | `coordinates` | AT-COORD-01…04 | DD / DDM / DMS / Plus Code entry, range validation, DM display |
 | `weatherMonitoring` | AT-WXM-01…12 | Storm, high wind, high waves, squall, storm tactic, avoid-storms toggle, service errors, single delivery per alert, opt-out, daytime arrival |
 | `accountSecurity` | AT-SEC-01…07 | 12-character password policy (incl. 72-byte limit); passkey add / sign-in / cancel / error / list / remove client flow |
@@ -53,6 +53,6 @@ No test sends real push/SMS traffic or calls Windy.com: Zernio and Meta WhatsApp
 | `notifications` | AT-NOTIF-01…08 | No device, payload validation, opt-out, invalid token filtering, SMS not configured (503), weather alert fan-out, auth required |
 | `platform` | AT-PLAT-01…04 | Health probe, JSON 404, malformed JSON → 400, no `X-Powered-By` |
 
-## Verification status (2026-12-01)
+## Verification status (2026-12-04, 2.6.0)
 
-Package installs were blocked in the environment used to write these tests, so they could not be run with real Jest there. The **sailConfiguration, navigation, polar, weatherMonitoring, routeMap and accountSecurity** suites (64 tests) were executed with a Jest-compatible harness against the real source and all pass. The software authenticator used by the passkey suite was checked separately (its CBOR attestation decodes correctly and its ES256 signatures verify). The **gpx** and **coordinates** suites (need `xml2js` / `open-location-code`) and all **backend** suites (need MongoDB + Express) were syntax-checked only; run them locally with the commands above.
+All suites were run with real Jest: front-end 142 tests in 13 suites (`npm test`) and backend 155 tests in 15 suites (`npm run test:backend`, mongodb-memory-server), all passing. CI (`.github/workflows/ci.yml`) runs both on every pull request, plus the Docker image builds. Not covered by automated tests: push delivery to a real device and the Magnetometer heading on hardware.

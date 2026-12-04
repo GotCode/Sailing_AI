@@ -8,11 +8,13 @@ const CALLBACK_NAME = '__sailingAiGoogleMapsReady';
 const LOAD_TIMEOUT_MS = 15000;
 
 export function loadGoogleMaps(apiKey: string): Promise<any> {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
+  // Browser globals through globalThis: the app's type-check has no DOM library
+  const w = globalThis as any;
+  const doc = w.document;
+  if (typeof w.window === 'undefined' || !doc) {
     return Promise.reject(new Error('Google Maps JavaScript API is only available in a browser'));
   }
 
-  const w = window as any;
   if (w.google?.maps?.Map) return Promise.resolve(w.google.maps);
   if (loadPromise) return loadPromise;
 
@@ -45,7 +47,7 @@ export function loadGoogleMaps(apiKey: string): Promise<any> {
       loading: 'async',
       callback: CALLBACK_NAME,
     });
-    const script = document.createElement('script');
+    const script = doc.createElement('script');
     script.src = `https://maps.googleapis.com/maps/api/js?${params.toString()}`;
     script.async = true;
     script.defer = true;
@@ -55,7 +57,7 @@ export function loadGoogleMaps(apiKey: string): Promise<any> {
       script.remove();
       reject(new Error('Could not load the Google Maps script (offline or blocked)'));
     };
-    document.head.appendChild(script);
+    doc.head.appendChild(script);
   });
 
   return loadPromise;

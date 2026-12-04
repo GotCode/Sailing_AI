@@ -35,9 +35,9 @@ die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 [[ -f "$REPO_ROOT/backend/package.json" ]] || die "Run from a checkout of the Sailing_AI repository."
 command -v systemctl >/dev/null || die "systemd is required."
-command -v node >/dev/null || die "Node.js 20+ is required (https://nodejs.org)."
+command -v node >/dev/null || die "Node.js 22+ is required (https://nodejs.org)."
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-[[ "$NODE_MAJOR" -ge 20 ]] || die "Node.js 20+ is required (found $(node -v))."
+[[ "$NODE_MAJOR" -ge 22 ]] || die "Node.js 22+ is required (found $(node -v))."
 command -v npm >/dev/null || die "npm is required."
 
 log "Creating service user '$SERVICE_USER'"

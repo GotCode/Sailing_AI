@@ -8,7 +8,7 @@ Guidance for Claude Code when working in this repository.
 - **Backend**: Node.js/Express API in `backend/` (`backend/src/`, `backend/package.json`), deployed to Azure App Service.
 - **Architecture**: read `docs/ARCHITECTURE.md` first (system diagram, dependent services, modules, API). Other docs: `docs/INSTALLATION.md`, `docs/ACCEPTANCE_TESTS.md`, `docs/FEATURE_GAP_REVIEW.md`, `docs/PASSKEYS.md`, `docs/GOOGLE_MAPS_SETUP.md`.
 - **Tests**: front-end acceptance tests in `__tests__/acceptance/` (Jest + ts-jest in Node; native modules mocked through `jest.config.js` → `__tests__/mocks/`). API acceptance tests in `backend/src/__tests__/acceptance/` (supertest + mongodb-memory-server, or `MONGODB_URI_TEST`).
-- **Deployment tooling**: `deploy/` (Docker Compose stack, `server.ps1` / `server.sh`, Caddy HTTPS, nginx, `deploy/github/*.yml` workflow files to copy into `.github/workflows/`), `installers/` (backend service installers, front-end build scripts), `eas.json` (mobile builds).
+- **Deployment tooling**: `deploy/` (Docker Compose stack, `server.ps1` / `server.sh`, Caddy HTTPS, nginx), `installers/` (backend service installers, front-end build scripts), `eas.json` (mobile builds). CI: `.github/workflows/ci.yml` (pull requests and `main`) and `azure-deploy.yml` (deploy on push to `main`).
 
 ## Rules
 

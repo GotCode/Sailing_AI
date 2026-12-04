@@ -2,12 +2,7 @@
 
 Pick one backend option and one front-end option.
 
-> **First time after this change:** refresh the lockfiles so `npm ci` works (new dependencies: `jest`, `ts-jest`, `expo-constants`, `react-native-passkey`, `@simplewebauthn/browser`, `@simplewebauthn/server`, `expo-notifications`, `expo-device`, `nodemailer`, `mongodb-memory-server`):
-> ```bash
-> npm install --legacy-peer-deps && npx expo install --fix
-> cd backend && npm install
-> ```
-> Commit the updated `package-lock.json` files.
+The native installers and the app build scripts need Node.js 22 (the app build needs 22.13 or later); the Docker options need only Docker.
 
 ## Backend
 
@@ -53,7 +48,7 @@ For a public server, put a TLS reverse proxy (Caddy, Traefik, Azure Front Door�
 
 ### Option B — Native service on Linux (systemd)
 
-Requires Node.js 20+ and a reachable MongoDB.
+Requires Node.js 22+ and a reachable MongoDB.
 
 ```bash
 sudo ./installers/backend/install.sh --mongo-uri mongodb://localhost:27017/lagoon440 --port 3000
@@ -64,7 +59,7 @@ Creates a `sailingai` system user, installs to `/opt/sailing-ai`, generates `/op
 
 ### Option C — Native service on Windows
 
-Requires Node.js 20+ (`winget install OpenJS.NodeJS.LTS`), MongoDB, and an **elevated** PowerShell. Installing NSSM (`winget install nssm`) gives a true Windows service; otherwise a startup Scheduled Task running as SYSTEM is used.
+Requires Node.js 22+ (`winget install OpenJS.NodeJS.LTS`), MongoDB, and an **elevated** PowerShell. Installing NSSM (`winget install nssm`) gives a true Windows service; otherwise a startup Scheduled Task running as SYSTEM is used.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\installers\backend\install.ps1 -Port 3000 -MongoUri "mongodb://localhost:27017/lagoon440"
@@ -75,11 +70,11 @@ Installs to `C:\Program Files\SailingAI`; the generated `.env` is ACL-restricted
 
 ### Option D — Azure App Service
 
-Unchanged: `.github/workflows/azure-deploy.yml` (now Node 22 with a test gate) or `npm --prefix backend run deploy`. Set `JWT_SECRET`, `MONGODB_URI`, `TRUST_PROXY=1` and `CORS_ORIGINS` as App Settings, then run `npm --prefix backend run seed` once against the production database.
+`.github/workflows/azure-deploy.yml` deploys on every push to `main` (Node 22; the backend tests must pass first; needs the `AZURE_WEBAPP_PUBLISH_PROFILE` repository secret) or `npm --prefix backend run deploy`. Set `JWT_SECRET`, `MONGODB_URI`, `TRUST_PROXY=1` and `CORS_ORIGINS` as App Settings, then run `npm --prefix backend run seed` once against the production database.
 
 ## Front-end
 
-All builds read `EXPO_PUBLIC_*` settings — see `.env.example`. Builds default to `EXPO_PUBLIC_DEMO_MODE=false` (real accounts); local `npm start` keeps demo mode on unless you set it.
+All builds read `EXPO_PUBLIC_*` settings — see `.env.example`. Demo mode is off by default (real accounts through the backend), except in the `development` EAS profile below; set `EXPO_PUBLIC_DEMO_MODE=true` to sign in locally without a backend.
 
 ### Web
 

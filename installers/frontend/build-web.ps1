@@ -28,7 +28,9 @@ if ($Docker) {
   exit 0
 }
 
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Node.js 20+ is required' }
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Node.js 22.13+ is required: https://nodejs.org (or: winget install OpenJS.NodeJS.LTS)' }
+$nodeOk = & node -p "const [a,b]=process.versions.node.split('.').map(Number); a>22||(a===22&&b>=13)"
+if ($nodeOk -ne 'true') { throw "Node.js 22.13+ is required (found $(& node -v))." }
 & npm ci --legacy-peer-deps --no-audit --no-fund
 if ($LASTEXITCODE -ne 0) { & npm install --legacy-peer-deps --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { throw 'npm install failed' } }
 & npx expo export --platform web --output-dir dist-web

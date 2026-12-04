@@ -10,6 +10,7 @@ import {
   validateGPX,
 } from '../../src/utils/gpxHandler';
 import { bahamasRoute } from './fixtures';
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
 
 describe('Feature: GPX import/export', () => {
   it('AT-GPX-01 an exported route re-imports with the same waypoints, names and order', async () => {
@@ -70,8 +71,13 @@ describe('Feature: GPX import/export', () => {
     const kml = generateKML(route);
 
     expect(kml).toContain('<name>Miami &amp; Bimini</name>');
-    expect(kml).toContain('Bimini &lt;North&gt; &quot;Alice Town&quot;');
+    // In text content only &, < and > must be escaped; a plain " is valid XML.
+    expect(kml).toContain('Bimini &lt;North&gt; "Alice Town"');
     expect(kml).not.toMatch(/&(?!amp;|lt;|gt;|quot;|apos;)/);
+    expect(XMLValidator.validate(kml)).toBe(true);
+    const parsed = new XMLParser().parse(kml);
+    const names = parsed.kml.Document.Placemark.map((p: { name: string }) => String(p.name));
+    expect(names).toContain('Bimini <North> "Alice Town"');
     expect(kml).toContain('-80.1918,25.7617,0'); // KML is lon,lat
   });
 

@@ -3,6 +3,7 @@
     "target": "es2020",
     "module": "commonjs",
     "moduleResolution": "node",
+    "ignoreDeprecations": "6.0",
     "lib": ["es2020", "dom"],
     "jsx": "react",
     "esModuleInterop": true,

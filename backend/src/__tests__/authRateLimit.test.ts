@@ -38,6 +38,18 @@ async function login(app: Express, forwardedFor?: string) {
 
 describe('login rate limiting per client', () => {
   let errorSpy: jest.SpyInstance;
+  const previousEnable = process.env.ENABLE_RATE_LIMIT_IN_TESTS;
+
+  // Rate limits are skipped under NODE_ENV=test so the acceptance suites can sign
+  // in many times; this suite tests the limits themselves, so it turns them on.
+  beforeAll(() => {
+    process.env.ENABLE_RATE_LIMIT_IN_TESTS = 'true';
+  });
+
+  afterAll(() => {
+    if (previousEnable === undefined) delete process.env.ENABLE_RATE_LIMIT_IN_TESTS;
+    else process.env.ENABLE_RATE_LIMIT_IN_TESTS = previousEnable;
+  });
 
   beforeEach(() => {
     // express-rate-limit logs validation warnings via console.error in the

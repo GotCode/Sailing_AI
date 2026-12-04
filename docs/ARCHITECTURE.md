@@ -140,4 +140,4 @@ Alternatives: native service via `installers/backend` (Linux systemd / Windows N
 ## 7. Quality
 
 * Acceptance tests: `docs/ACCEPTANCE_TESTS.md` (front-end logic suites + backend HTTP suites with an isolated database).
-* CI (`deploy/github/ci.yml` and the reviewed `deploy/github/azure-deploy.yml` → copy into `.github/workflows/`): front-end tests, backend build + tests against a MongoDB service container, Docker image builds.
+* CI (`.github/workflows/ci.yml`, on every pull request and push to `main`): front-end tests, backend build + tests against a MongoDB service container, Docker image builds. Deploy (`.github/workflows/azure-deploy.yml`, on push to `main`): backend tests gate the Azure deploy.

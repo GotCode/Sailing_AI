@@ -34,9 +34,9 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (-not (Test-Path (Join-Path $RepoRoot 'backend\package.json'))) { throw 'Run from a checkout of the Sailing_AI repository.' }
 $node = Get-Command node -ErrorAction SilentlyContinue
-if (-not $node) { throw 'Node.js 20+ is required: https://nodejs.org (or: winget install OpenJS.NodeJS.LTS)' }
+if (-not $node) { throw 'Node.js 22+ is required: https://nodejs.org (or: winget install OpenJS.NodeJS.LTS)' }
 $nodeMajor = [int]((& node -p "process.versions.node.split('.')[0]").Trim())
-if ($nodeMajor -lt 20) { throw "Node.js 20+ is required (found $(& node -v))." }
+if ($nodeMajor -lt 22) { throw "Node.js 22+ is required (found $(& node -v))." }
 
 # --- Copy application --------------------------------------------------------
 Write-Step "Copying application to $InstallDir"

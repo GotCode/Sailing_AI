@@ -1,12 +1,12 @@
 # Feature Gap Review — README vs. Implementation
 
-**Date:** 2026-12-01 (updated same day) · **Scope:** root app (`App.tsx`, `src/`), `backend/`, docs. The stale nested `Sailing_AI/` duplicate has been deleted. All of its files matched the repo's committed history.
+**Date:** 2026-12-01, gap status updated 2026-12-04 (2.6.0) · **Scope:** root app (`App.tsx`, `src/`), `backend/`, docs. The stale nested `Sailing_AI/` duplicate has been deleted. All of its files matched the repo's committed history.
 
 Legend: ✅ implemented · 🟡 partial · ❌ missing · 🔧 fixed in this change
 
 ## 1. Summary
 
-The sailing logic (sail recommendations, polars, navigation maths, GPX, weather alert rules) is largely implemented. The main gap is **integration between the app and the cloud backend**: the backend exposes auth, route sync, polar storage, weather history and notifications, but the app was hard-wired to offline demo mode and never called most of those endpoints. Two safety defects in the navigation logic were also found and fixed.
+The sailing logic (sail recommendations, polars, navigation maths, GPX, weather alert rules) is largely implemented. The main gap was **integration between the app and the cloud backend**: the backend exposed auth, route sync, polar storage, weather history and notifications, but the app was hard-wired to offline demo mode and never called most of those endpoints. As of 2.6.0 every gap in section 3 is implemented and covered by acceptance tests. Two safety defects in the navigation logic were also found and fixed.
 
 ## 2. Feature matrix
 
@@ -17,41 +17,44 @@ The sailing logic (sail recommendations, polars, navigation maths, GPX, weather 
 | Windy.com forecast (wind, gusts, waves) | ✅ | `services/windyService.ts`; key entered in **Settings** (README said edit source — doc fixed) |
 | Sail configuration (main, jib, asym, spinnaker, Code Zero, storm jib) | ✅ 🔧 | `recommendSailConfiguration`; TWA > 180° defect fixed (D-01) |
 | Speed from Lagoon 440 polars | ✅ | `data/lagoon440Polar.ts` interpolation |
-| Speed / Comfort modes | ✅ | plus an undocumented **Mixed** mode |
+| Speed / Comfort / Mixed modes | ✅ 🔧 | **Mixed** weighs speed and comfort: it sails like Speed when the ride is comfortable, and gives up speed (comfort sail plan) and adds distance (tacks at 60°, gybes at 150°) when it isn't. `assessComfort`, `planComfortRouting` in `utils/sailingCalculations.ts` (AT-MIXED-01…14) |
 | Tide/current input | ✅ 🔧 | heading correction was applied the wrong way (D-02) |
 | Navigation recommendation (distance, bearing, heading, ETA, sails) | ✅ | `services/navigationService.ts` |
 | **Route tab** — add / edit / delete / reorder waypoints | ✅ | `RouteScreenEnhanced.tsx` |
 | GPX import / export | ✅ 🔧 | also KML/CSV; invalid coordinates and unescaped KML fixed (D-03, D-04) |
 | Route activation, arrival detection (0.1 nm) | ✅ | `NavigationService.updateNavigation` |
 | **Polar tab** — 6 sail configurations, VMG, tables, JSON/CSV import/export | ✅ | |
-| "8+ wind speed curves per configuration" | 🟡 | Only *Main + Jib* has 8 curves; the other five have 2–3 (G-11) |
-| Polar cloud storage, browse public, clone | 🟡 | Backend complete; **app never calls `/api/polars`** (G-06). Default Lagoon 440 polar was never seeded (🔧 G-09) |
-| **Weather monitoring** — interval/forecast window, storm (>40 kts), squall, high wind/waves, daytime arrival | ✅ | `weatherMonitoringService.ts`; daytime check assumes a fixed 6 kts (G-17) |
-| Push & SMS notifications | 🟡 🔧 | Auth token was never passed to the notification client (🔧 G-04); duplicate sends (🔧 G-05); **device push tokens are never obtained or registered** — `expo-notifications` is not installed (G-03) |
-| Weather history / forecast accuracy | 🟡 | Backend complete; app keeps history in memory only (G-07) |
+| "8+ wind speed curves per configuration" | ✅ 🔧 | All six configurations have 8+ curves; generated curves are flagged as estimated (G-11, AT-POL-04…04d) |
+| Polar cloud storage, browse public, clone | ✅ 🔧 | Polar tab **Cloud polars** panel (`components/CloudPolarPanel.tsx`, `services/polarCloud.ts`); route planning uses the chosen polar (G-06, AT-PCLOUD-01…05). Default polar seeded (🔧 G-09) |
+| **Weather monitoring** — interval/forecast window, storm (>40 kts), squall, high wind/waves, daytime arrival | ✅ 🔧 | `weatherMonitoringService.ts`; arrival estimate uses the planned leg speeds (G-17, AT-WXM-13…16) |
+| Push, SMS, WhatsApp & email notifications | ✅ 🔧 | Device push token obtained and registered at sign-in, removed at sign-out; tokens Expo reports as gone are pruned (G-03, `services/pushNotifications.ts`, AT-PUSHREG-01…07, AT-PUSH-01…04). SMS/WhatsApp through Zernio and Meta (2.4.0/2.5.0). Auth token passed (🔧 G-04); duplicates fixed (🔧 G-05) |
+| Weather history / forecast accuracy | ✅ 🔧 | Each checked forecast uploaded; forecast-accuracy card in Weather Monitor (G-07, `services/weatherHistorySync.ts`, `components/ForecastAccuracyCard.tsx`, AT-WHIST-01…05) |
 | **Cloud backend & accounts** — JWT auth | 🟡 🔧 | Backend complete; app had `DEMO_MODE = true` hard-coded (🔧 G-01, now `EXPO_PUBLIC_DEMO_MODE`) |
 | Multi-user support | ✅ (backend) | Per-user isolation verified by acceptance tests |
-| Route sync to cloud | ❌ | Routes saved only to `AsyncStorage`; `/api/routes` unused (G-02) |
-| Profile management (notification prefs, monitoring config) | 🟡 | Saved locally via `updateUser`, never `PUT /api/auth/profile` (G-08) |
-| Email notifications preference | ❌ | Stored in profile; nothing sends email (G-16) |
+| Route sync to cloud | ✅ 🔧 | Offline-first: saved on the device first, queued, and synced with `/api/routes` when online (G-02, `services/routeStore.ts`, AT-SYNC-01…10) |
+| Profile management (notification prefs, monitoring config) | ✅ 🔧 | Monitoring and notification settings saved to `PUT /api/auth/profile` and loaded on a new device, from Weather Monitor rather than the Profile screen (G-08, `services/profileSync.ts`, AT-PSYNC-01…05) |
+| Email notifications preference | ✅ 🔧 | High and critical alerts emailed through SMTP (`services/mailer.ts`, `SMTP_*`) (G-16, AT-EMAIL-01…04) |
 | `src/config/api.ts` (listed in project structure) | 🔧 | Did not exist; now created |
-| `expo-sensors` (compass) | ❌ | Dependency present, unused (G-14) |
+| `expo-sensors` (compass) | ✅ 🔧 | Magnetometer heading when GPS speed < 1 kt (G-14, `hooks/useCompassHeading.ts`, AT-COMPASS-01…06) |
 | Map view ("Future Enhancements") | 🔧 | Offline SVG chart existed; **Google Maps now the default map** |
 
-## 3. Open gaps (recommended next work)
+## 3. Gaps (all implemented in 2.6.0)
 
-| ID | Priority | Gap | Suggested implementation |
-|---|---|---|---|
-| G-02 | High | Route sync | `services/routeSyncService.ts`: on save/activate call `/api/routes`; keep AsyncStorage as offline cache with a pending-sync queue (boats are often offline). |
-| G-03 | High | Device push tokens | `npx expo install expo-notifications expo-device`; after login request permission, `getExpoPushTokenAsync({ projectId })`, `POST /api/auth/push-token`. |
-| G-08 | Medium | Profile sync | `ProfileScreen` save → `PUT /api/auth/profile`, then `updateUser`. |
-| G-06 | Medium | Polar cloud | Polar tab: "Save to cloud", "Browse public", "Clone" using `/api/polars`. |
-| G-07 | Medium | Weather history | Post each monitoring sample to `/api/weather/history`; show `/api/weather/accuracy` in Weather tab. |
-| G-11 | Low | Polar data density | Add curves (6–40 kts) for the five non-jib configurations, or soften the README claim. Tracked as `it.todo` AT-POL-04. |
-| G-14 | Low | Compass | Use `Magnetometer` for heading when GPS speed < 1 kt, or remove the dependency. |
-| G-16 | Low | Email alerts | Add a mail provider in `routes/notifications.ts`, or hide the toggle. |
-| G-17 | Low | Daytime arrival estimate | Use the planned route's leg speeds instead of a fixed 6 kts. |
-| ~~G-18~~ | 🔧 Fixed | Expo SDK 54 throws when the classic file API (`writeAsStringAsync`, `documentDirectory`) is imported from `expo-file-system`, which broke polar and GPX export. | Imports switched to `expo-file-system/legacy` in `polarImportExport.ts`, `RouteScreen.tsx`, `RouteScreenEnhanced.tsx`. |
+| ID | Priority | Gap | Implementation | Tests |
+|---|---|---|---|---|
+| G-02 | High | Route sync | `services/routeStore.ts`: offline-first store with a sync queue; `/api/routes` when online | AT-SYNC-01…10 |
+| G-03 | High | Device push tokens | `services/pushNotifications.ts` (`expo-notifications`, `expo-device`): permission, `getExpoPushTokenAsync({ projectId })`, `POST /api/auth/push-token` at sign-in, unregister at sign-out; backend prunes `DeviceNotRegistered` tokens | AT-PUSHREG-01…07, AT-PUSH-01…04 |
+| G-08 | Medium | Profile sync | `services/profileSync.ts`, from Weather Monitor (the Profile screen itself doesn't save to the server) | AT-PSYNC-01…05 |
+| G-06 | Medium | Polar cloud | Polar tab: save, browse public, copy (`components/CloudPolarPanel.tsx`, `services/polarCloud.ts`) | AT-PCLOUD-01…05 |
+| G-07 | Medium | Weather history | `services/weatherHistorySync.ts`; `components/ForecastAccuracyCard.tsx` | AT-WHIST-01…05 |
+| G-11 | Low | Polar data density | Curves added for all configurations, flagged as estimated | AT-POL-04…04d |
+| G-14 | Low | Compass | `hooks/useCompassHeading.ts` (Magnetometer below 1 kt) | AT-COMPASS-01…06 |
+| G-16 | Low | Email alerts | `backend/src/services/mailer.ts` (nodemailer, `SMTP_*`) | AT-EMAIL-01…04 |
+| G-17 | Low | Daytime arrival estimate | Planned leg speeds and tacking distance | AT-WXM-13…16 |
+| — | — | Mixed mode (speed vs comfort) | Reduce speed or add distance when the ride is uncomfortable | AT-MIXED-01…14 |
+| ~~G-18~~ | 🔧 Fixed | Expo SDK 54 threw when the classic file API was imported from `expo-file-system`, which broke polar and GPX export. | Imports switched to `expo-file-system/legacy` | — |
+
+Not yet verified on a device: push delivery (needs an EAS project, APNs/FCM credentials and a development or production build) and the Magnetometer heading.
 
 ## 4. Defects found and fixed
 

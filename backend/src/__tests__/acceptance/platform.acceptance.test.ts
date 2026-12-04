@@ -17,7 +17,7 @@ describe('Feature: API platform', () => {
   it('AT-PLAT-02 unknown API paths return JSON 404', async () => {
     const res = await request(app).get('/api/does-not-exist');
     expect(res.status).toBe(404);
-    expect(res.body).toEqual({ error: 'Not found' });
+    expect(res.body).toEqual({ error: 'Not found: GET /api/does-not-exist' });
   });
 
   it('AT-PLAT-03 malformed JSON bodies return 400, not 500', async () => {

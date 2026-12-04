@@ -140,12 +140,13 @@ export default function GoogleRouteMap({
         zIndex: m.role === 'current' ? 10 : 1,
       });
       marker.addListener('click', () => {
-        const el = document.createElement('div');
-        const strong = document.createElement('strong');
+        const doc = (globalThis as any).document; // web-only file; no DOM types in the app's type-check
+        const el = doc.createElement('div');
+        const strong = doc.createElement('strong');
         strong.textContent = m.title; // textContent: never inject waypoint names as HTML
         el.appendChild(strong);
         if (m.description) {
-          const p = document.createElement('div');
+          const p = doc.createElement('div');
           p.textContent = m.description;
           el.appendChild(p);
         }

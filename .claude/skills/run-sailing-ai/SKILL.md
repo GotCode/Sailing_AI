@@ -71,9 +71,10 @@ Stop everything (this also deletes the Mongo container, so data is lost):
 
 ```bash
 npm run test:backend
+npm test
 ```
 
-There are 72 tests in 7 suites, and they need no MongoDB. The frontend has no test suite.
+The backend has 155 tests in 15 suites. The API acceptance suites use mongodb-memory-server, which downloads a MongoDB binary on the first run (or set `MONGODB_URI_TEST` to a running MongoDB). The frontend has 142 tests in 13 suites (`npm test`, Jest in Node with native modules mocked).
 
 ## Run (human path)
 

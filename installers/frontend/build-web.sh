@@ -25,7 +25,8 @@ if [[ "${1:-}" == "--docker" ]]; then
   exit 0
 fi
 
-command -v node >/dev/null || { echo "Node.js 20+ is required" >&2; exit 1; }
+command -v node >/dev/null || { echo "Node.js 22.13+ is required (https://nodejs.org)" >&2; exit 1; }
+node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=13)?0:1)' || { echo "Node.js 22.13+ is required (found $(node -v))" >&2; exit 1; }
 if [[ -z "${EXPO_PUBLIC_GOOGLE_MAPS_API_KEY:-}" ]] && ! grep -qs '^EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=.' .env; then
   echo "Note: no EXPO_PUBLIC_GOOGLE_MAPS_API_KEY - the web app will use the offline route chart."
 fi
