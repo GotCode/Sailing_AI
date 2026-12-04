@@ -24,6 +24,7 @@ import {
 import { getReefingRecommendation } from '../data/lagoon440Polar';
 import { getWindyService } from './windyService';
 import { formatCoordsDM } from '../utils/coordinateParser';
+import { daylightStatus, daylightWindow, formatHour, formatUtc, localSolarHour } from '../utils/sun';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const STORM_HANDLING_CONFIG_STORAGE = 'storm_handling_config';
@@ -50,47 +51,29 @@ async function loadStormConfig(): Promise<StormHandlingConfig> {
   return DEFAULT_STORM_CONFIG;
 }
 
+const HOUR_MS = 3600000;
+
 /**
- * Calculate sunrise and sunset times for a given location and date
- * Using astronomical calculations for accuracy
+ * Sunrise and sunset for the solar day at the location nearest to `time` (shared, tested
+ * maths in src/utils/sun.ts; UTC, so the phone's time zone does not matter).
+ * Polar day: the whole solar day (noon - 12 h to noon + 12 h) counts as light.
+ * Polar night: sunrise = sunset = solar noon (no daylight; the planner then aims for noon).
  */
-function calculateSunriseSunset(coordinates: GPSCoordinates, date: Date): { sunrise: Date; sunset: Date } {
-  const lat = coordinates.latitude * Math.PI / 180; // Convert to radians
-  const lng = coordinates.longitude * Math.PI / 180;
-
-  // Calculate day of year
-  const startOfYear = new Date(date.getFullYear(), 0, 0);
-  const dayOfYear = Math.floor((date.getTime() - startOfYear.getTime()) / 86400000);
-
-  // Solar declination approximation
-  const declination = 23.45 * Math.sin((360 * (284 + dayOfYear) / 365) * Math.PI / 180) * Math.PI / 180;
-
-  // Equation of time approximation (simplified)
-  const equationOfTime = 4 * (0.000075 + 0.001868 * Math.cos(2 * Math.PI * dayOfYear / 365) - 0.032077 * Math.sin(2 * Math.PI * dayOfYear / 365) - 0.014615 * Math.cos(4 * Math.PI * dayOfYear / 365) - 0.040849 * Math.sin(4 * Math.PI * dayOfYear / 365));
-
-  // Solar hour angle
-  const hourAngle = Math.acos((Math.sin(-0.83 * Math.PI / 180) - Math.sin(lat) * Math.sin(declination)) / (Math.cos(lat) * Math.cos(declination)));
-
-  // Calculate sunrise and sunset times in UTC hours
-  const sunriseHour = 12 - (hourAngle * 180 / Math.PI) / 15 + equationOfTime / 60 - lng * 180 / (Math.PI * 15);
-  const sunsetHour = 12 + (hourAngle * 180 / Math.PI) / 15 + equationOfTime / 60 - lng * 180 / (Math.PI * 15);
-
-  // Create Date objects using UTC since the calculation yields UTC times
-  const sunrise = new Date(date);
-  sunrise.setUTCHours(Math.floor(sunriseHour), Math.round((sunriseHour % 1) * 60), 0, 0);
-
-  const sunset = new Date(date);
-  sunset.setUTCHours(Math.floor(sunsetHour), Math.round((sunsetHour % 1) * 60), 0, 0);
-
-  return { sunrise, sunset };
+function calculateSunriseSunset(coordinates: GPSCoordinates, time: Date): { sunrise: Date; sunset: Date } {
+  const day = daylightWindow(time, coordinates);
+  if (day.sunrise && day.sunset) return { sunrise: day.sunrise, sunset: day.sunset };
+  const noon = day.solarNoon.getTime();
+  return day.polar === 'day'
+    ? { sunrise: new Date(noon - 12 * HOUR_MS), sunset: new Date(noon + 12 * HOUR_MS) }
+    : { sunrise: new Date(noon), sunset: new Date(noon) };
 }
 
 /**
- * Check if a time is during daylight hours
+ * Check if a time is during daylight hours at the location (sunrise to sunset, no margin:
+ * the planner adds its own 1-hour buffers).
  */
 function isDaylight(time: Date, coordinates: GPSCoordinates): boolean {
-  const { sunrise, sunset } = calculateSunriseSunset(coordinates, time);
-  return time >= sunrise && time <= sunset;
+  return daylightStatus(time, coordinates, 0).inDaylight;
 }
 
 /**
@@ -192,8 +175,7 @@ function calculateDepartureForDaylightArrival(
   preferredDeparture: Date
 ): { departureTime: Date; adjustedForDaylight: boolean; message?: string } {
   // Get sunset at destination for the estimated arrival day
-  const estimatedArrival = new Date(preferredDeparture);
-  estimatedArrival.setHours(estimatedArrival.getHours() + totalSailingTimeHours);
+  const estimatedArrival = new Date(preferredDeparture.getTime() + totalSailingTimeHours * HOUR_MS);
 
   const { sunrise, sunset } = calculateSunriseSunset(destination, estimatedArrival);
 
@@ -210,11 +192,9 @@ function calculateDepartureForDaylightArrival(
 
   // If arriving before sunrise, adjust to arrive at sunrise + 1 hour buffer
   if (estimatedArrival < sunrise) {
-    const arrivalAfterSunrise = new Date(sunrise);
-    arrivalAfterSunrise.setHours(arrivalAfterSunrise.getHours() + 1);
-    const hoursToDelay = (arrivalAfterSunrise.getTime() - estimatedArrival.getTime()) / (1000 * 60 * 60);
-    const adjustedDeparture = new Date(preferredDeparture);
-    adjustedDeparture.setHours(adjustedDeparture.getHours() + hoursToDelay);
+    const arrivalAfterSunrise = new Date(sunrise.getTime() + HOUR_MS);
+    const hoursToDelay = (arrivalAfterSunrise.getTime() - estimatedArrival.getTime()) / HOUR_MS;
+    const adjustedDeparture = new Date(preferredDeparture.getTime() + hoursToDelay * HOUR_MS);
     return {
       departureTime: adjustedDeparture,
       adjustedForDaylight: true,
@@ -225,11 +205,9 @@ function calculateDepartureForDaylightArrival(
   // If arriving after sunset, adjust to arrive 1 hour before sunset
   if (estimatedArrival > sunset) {
     // Option 1: Leave earlier same day to arrive before sunset
-    const arrivalBeforeSunset = new Date(sunset);
-    arrivalBeforeSunset.setHours(arrivalBeforeSunset.getHours() - 1);
-    const hoursToAdvance = (estimatedArrival.getTime() - arrivalBeforeSunset.getTime()) / (1000 * 60 * 60);
-    const adjustedDeparture = new Date(preferredDeparture);
-    adjustedDeparture.setHours(adjustedDeparture.getHours() - hoursToAdvance);
+    const arrivalBeforeSunset = new Date(sunset.getTime() - HOUR_MS);
+    const hoursToAdvance = (estimatedArrival.getTime() - arrivalBeforeSunset.getTime()) / HOUR_MS;
+    const adjustedDeparture = new Date(preferredDeparture.getTime() - hoursToAdvance * HOUR_MS);
 
     // Check if adjusted departure is still reasonable (not before midnight)
     const departureHour = adjustedDeparture.getHours();
@@ -243,13 +221,10 @@ function calculateDepartureForDaylightArrival(
     }
 
     // Option 2: Delay departure to next day for daylight arrival
-    const nextDaySunrise = new Date(sunrise);
-    nextDaySunrise.setDate(nextDaySunrise.getDate() + 1);
-    nextDaySunrise.setHours(nextDaySunrise.getHours() + 1);
-    const targetArrivalNextDay = nextDaySunrise;
-    const delayHours = (targetArrivalNextDay.getTime() - estimatedArrival.getTime()) / (1000 * 60 * 60);
-    const delayedDeparture = new Date(preferredDeparture);
-    delayedDeparture.setHours(delayedDeparture.getHours() + delayHours);
+    const { sunrise: nextSunrise } = calculateSunriseSunset(destination, new Date(estimatedArrival.getTime() + 24 * HOUR_MS));
+    const targetArrivalNextDay = new Date(nextSunrise.getTime() + HOUR_MS);
+    const delayHours = (targetArrivalNextDay.getTime() - estimatedArrival.getTime()) / HOUR_MS;
+    const delayedDeparture = new Date(preferredDeparture.getTime() + delayHours * HOUR_MS);
 
     return {
       departureTime: delayedDeparture,
@@ -297,8 +272,7 @@ function adjustForDaylightArrival(
   let targetArrival: Date;
   if (arrivalTime.getTime() > sunset.getTime()) {
     // Arriving after sunset → target next day's sunrise + 1hr buffer
-    const nextDay = new Date(arrivalTime);
-    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+    const nextDay = new Date(arrivalTime.getTime() + 24 * HOUR_MS);
     const { sunrise: nextSunrise } = calculateSunriseSunset(destination, nextDay);
     targetArrival = new Date(nextSunrise.getTime() + 3600000);
   } else {
@@ -712,6 +686,16 @@ export async function planRoute(config: RoutePlanningConfig): Promise<Route> {
   return route;
 }
 
+/** Times in UTC and approximate local time at the waypoint, so the phone's time zone doesn't matter. */
+function daylightMessage(arrival: Date, coordinates: GPSCoordinates, sunrise: Date, sunset: Date): string {
+  const local = (t: Date) => formatHour(localSolarHour(t, coordinates.longitude));
+  const when = `${formatUtc(arrival)} (about ${local(arrival)} local)`;
+  if (sunrise.getTime() === sunset.getTime()) {
+    return `Arrival at ${when} is in polar night: no daylight at this waypoint`;
+  }
+  return `Arrival at ${when} is outside daylight hours (sunrise ${formatUtc(sunrise)}, sunset ${formatUtc(sunset)}; about ${local(sunrise)} - ${local(sunset)} local)`;
+}
+
 /**
  * Validate if waypoint arrival is during daylight
  */
@@ -737,7 +721,7 @@ export function validateDaylightArrival(
     sunset,
     message: isValid
       ? undefined
-      : `Arrival at ${waypoint.estimatedArrival.toLocaleTimeString()} is outside daylight hours (${sunrise.toLocaleTimeString()} - ${sunset.toLocaleTimeString()})`
+      : daylightMessage(waypoint.estimatedArrival, coordinates, sunrise, sunset)
   };
 }
 

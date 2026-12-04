@@ -198,30 +198,38 @@ export default function WeatherMonitorScreen() {
     }
   }, [isMonitoring]);
 
-  const loadActiveRoute = async () => {
+  // Returns what it loaded as well as setting state: state updates are not visible to the
+  // caller until the next render, so handleToggleMonitoring uses the returned values.
+  const loadActiveRoute = async (): Promise<Route | null> => {
     try {
       const stored = await AsyncStorage.getItem('activeRoute');
       if (stored) {
-        setActiveRoute(JSON.parse(stored));
+        const route: Route = JSON.parse(stored);
+        setActiveRoute(route);
+        return route;
       }
     } catch (err) {
       console.error('Failed to load active route:', err);
     }
+    return null;
   };
 
-  const getCurrentPosition = async () => {
+  const getCurrentPosition = async (): Promise<GPSCoordinates | null> => {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status === 'granted') {
         const location = await Location.getCurrentPositionAsync({});
-        setCurrentPosition({
+        const position = {
           latitude: location.coords.latitude,
           longitude: location.coords.longitude,
-        });
+        };
+        setCurrentPosition(position);
+        return position;
       }
     } catch (err) {
       console.error('Failed to get current position:', err);
     }
+    return null;
   };
 
   const handleToggleMonitoring = async () => {
@@ -233,9 +241,9 @@ export default function WeatherMonitorScreen() {
       }
 
       // Reload active route in case it was updated
-      await loadActiveRoute();
+      const route = (await loadActiveRoute()) ?? activeRoute;
 
-      if (!activeRoute) {
+      if (!route) {
         Alert.alert(
           'No Active Route',
           'Please export a route from the Sailing tab first.\n\n' +
@@ -246,13 +254,11 @@ export default function WeatherMonitorScreen() {
         return;
       }
 
-      if (!currentPosition) {
-        // Try to get position again
-        await getCurrentPosition();
-        if (!currentPosition) {
-          Alert.alert('No GPS Position', 'Unable to determine current position. Please enable location services.');
-          return;
-        }
+      // Try to get the position again if there is none yet
+      const position = currentPosition ?? (await getCurrentPosition());
+      if (!position) {
+        Alert.alert('No GPS Position', 'Unable to determine current position. Please enable location services.');
+        return;
       }
 
       // Update weather service config
@@ -271,13 +277,13 @@ export default function WeatherMonitorScreen() {
         phoneNumber: config.phoneNumber,
       });
 
-      weatherService.startMonitoring(activeRoute, currentPosition);
+      weatherService.startMonitoring(route, position);
       setConfig({ ...config, enabled: true });
       setIsMonitoring(true);
       setLastCheckTime(new Date());
       Alert.alert(
         'Monitoring Started',
-        `Weather monitoring is now active for route:\n"${activeRoute.name}"\n\n${activeRoute.waypoints.length} waypoints being monitored.`
+        `Weather monitoring is now active for route:\n"${route.name}"\n\n${route.waypoints.length} waypoints being monitored.`
       );
     } else {
       // Stop monitoring
@@ -468,6 +474,9 @@ export default function WeatherMonitorScreen() {
         {config.ensureDaytimeArrival && (
           <View style={styles.arrivalTimeContainer}>
             <Text style={styles.arrivalTimeLabel}>Arrival Time Window</Text>
+            <Text style={styles.arrivalTimeHint}>
+              Local time at the destination. Arrival must also be in daylight there (30 min after sunrise to 30 min before sunset).
+            </Text>
             <View style={styles.arrivalTimeRow}>
               <View style={styles.arrivalTimeInput}>
                 <Text style={styles.arrivalTimeInputLabel}>From</Text>
