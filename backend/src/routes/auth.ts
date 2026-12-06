@@ -4,7 +4,19 @@ import { body, validationResult } from 'express-validator';
 import rateLimit from 'express-rate-limit';
 import { Expo } from 'expo-server-sdk';
 import User from '../models/User';
+import PasswordReset from '../models/PasswordReset';
+import Passkey from '../models/Passkey';
 import { generateToken, authMiddleware, AuthRequest } from '../middleware/auth';
+import { getMailer } from '../services/mailer';
+import {
+  MAX_RESET_EMAILS_PER_HOUR,
+  createResetToken,
+  hashResetToken,
+  isWellFormedResetToken,
+  resetTtlMinutes,
+  sendPasswordChangedEmail,
+  sendResetEmail,
+} from '../services/passwordReset';
 import { clientIpKey } from '../config/trustProxy';
 import { E164_PATTERN } from '../services/zernio';
 import { handleRouteError } from '../utils/errors';
@@ -58,19 +70,33 @@ const registerLimiter = rateLimit({
   keyGenerator: clientIpKey,
 });
 
+// Rules for every NEW password (registration and reset)
+const newPasswordRules = (field: string) =>
+  body(field)
+    .isString()
+    .isLength({ min: MIN_PASSWORD_LENGTH })
+    .withMessage(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`)
+    // bcrypt only uses the first 72 bytes, so longer passwords would be silently truncated
+    .custom((value: string) => Buffer.byteLength(value, 'utf8') <= 72)
+    .withMessage('Password must be at most 72 bytes.');
+
+const passwordResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.PASSWORD_RESET_RATE_LIMIT_MAX || 10),
+  skip: () => process.env.NODE_ENV === 'test' && process.env.ENABLE_RATE_LIMIT_IN_TESTS !== 'true',
+  message: { error: 'Too many password reset attempts. Please try again after 15 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: clientIpKey,
+});
+
 // Register
 router.post(
   '/register',
   registerLimiter,
   [
     body('email').isEmail().withMessage('Please enter a valid email address.').normalizeEmail(),
-    body('password')
-      .isString()
-      .isLength({ min: MIN_PASSWORD_LENGTH })
-      .withMessage(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`)
-      // bcrypt only uses the first 72 bytes, so longer passwords would be silently truncated
-      .custom((value: string) => Buffer.byteLength(value, 'utf8') <= 72)
-      .withMessage('Password must be at most 72 bytes.'),
+    newPasswordRules('password'),
     body('name').trim().isLength({ min: 1 }).withMessage('Please enter your name.'),
     body('phoneNumber')
       .optional({ values: 'falsy' })
@@ -162,6 +188,148 @@ router.post(
     } catch (error) {
       console.error('Login error:', error);
       res.status(500).json({ error: 'Login failed: server error. Please try again later.' });
+    }
+  }
+);
+
+// ---------------------------------------------------------------------------------------------
+// Password reset by email
+//
+//   POST /api/auth/password/forgot        { email }            -> 200 { message } (always the same)
+//   POST /api/auth/password/reset/verify  { token }            -> 200 { valid, expiresAt } | 400
+//   POST /api/auth/password/reset         { token, password }  -> 200 { token, user, passkeyCount } | 400
+//
+// The reply to /forgot never says whether the email has an account. A reset signs the user in
+// (new JWT) and revokes every older sign-in token for the account (see middleware/auth.ts).
+// Passkeys are not changed by a reset.
+// ---------------------------------------------------------------------------------------------
+
+export const RESET_REQUESTED_MESSAGE =
+  'If an account exists for that email, a reset link is on its way. Check your inbox and spam folder.';
+const INVALID_RESET_TOKEN = 'This reset link or code is invalid or has expired. Please ask for a new one.';
+
+router.post(
+  '/password/forgot',
+  passwordResetLimiter,
+  [body('email').isEmail().withMessage('Please enter a valid email address.').normalizeEmail()],
+  async (req: Request, res: Response) => {
+    if (rejectInvalid(req, res)) {
+      return;
+    }
+    // Same answer for every address, so this says nothing about who has an account
+    if (!getMailer()) {
+      return res.status(503).json({
+        error: 'Password reset by email is not available: this server has no email service set up. Ask the server operator.',
+      });
+    }
+
+    try {
+      const user = await User.findOne({ email: req.body.email });
+      if (user) {
+        const now = Date.now();
+        const recent = await PasswordReset.countDocuments({
+          userId: user._id,
+          createdAt: { $gte: new Date(now - 60 * 60 * 1000) },
+        });
+        if (recent < MAX_RESET_EMAILS_PER_HOUR) {
+          // Only the newest link works: expire any earlier unused ones (kept for the hourly count)
+          await PasswordReset.updateMany(
+            { userId: user._id, usedAt: { $exists: false }, expiresAt: { $gt: new Date(now) } },
+            { $set: { expiresAt: new Date(now) } }
+          );
+          const ttl = resetTtlMinutes();
+          const { token, tokenHash } = createResetToken();
+          await PasswordReset.create({ userId: user._id, tokenHash, expiresAt: new Date(now + ttl * 60 * 1000) });
+          // Sent in the background, so the reply doesn't take longer when the account exists
+          sendResetEmail(user.email, user.name, token, ttl)
+            .then((result) => {
+              if (!result.success) console.error('Password reset email not sent:', result.error);
+            })
+            .catch((error) => console.error('Password reset email not sent:', error));
+        }
+      }
+      res.json({ message: RESET_REQUESTED_MESSAGE });
+    } catch (error) {
+      handleRouteError(res, error, 'Could not start the password reset');
+    }
+  }
+);
+
+/** The unused, unexpired reset request for a token, or null. */
+async function findUsableReset(token: unknown) {
+  if (!isWellFormedResetToken(token)) return null;
+  return PasswordReset.findOne({
+    tokenHash: hashResetToken(token),
+    usedAt: { $exists: false },
+    expiresAt: { $gt: new Date() },
+  });
+}
+
+// Lets the app say "this link has expired" before the user types a new password
+router.post('/password/reset/verify', passwordResetLimiter, async (req: Request, res: Response) => {
+  try {
+    const reset = await findUsableReset(req.body?.token);
+    if (!reset) {
+      return res.status(400).json({ valid: false, error: INVALID_RESET_TOKEN });
+    }
+    res.json({ valid: true, expiresAt: reset.expiresAt });
+  } catch (error) {
+    handleRouteError(res, error, 'Could not check the reset link');
+  }
+});
+
+router.post(
+  '/password/reset',
+  passwordResetLimiter,
+  [
+    body('token').custom(isWellFormedResetToken).withMessage(INVALID_RESET_TOKEN),
+    newPasswordRules('password'),
+  ],
+  async (req: Request, res: Response) => {
+    // A rejected password leaves the token unused, so the user can try another
+    if (rejectInvalid(req, res)) {
+      return;
+    }
+
+    try {
+      const now = new Date();
+      // Claim the token in one step: a second use, or two requests racing, find nothing
+      const reset = await PasswordReset.findOneAndUpdate(
+        { tokenHash: hashResetToken(req.body.token), usedAt: { $exists: false }, expiresAt: { $gt: now } },
+        { $set: { usedAt: now } },
+        { new: true }
+      );
+      if (!reset) {
+        return res.status(400).json({ error: INVALID_RESET_TOKEN });
+      }
+      const user = await User.findById(reset.userId);
+      if (!user) {
+        return res.status(400).json({ error: INVALID_RESET_TOKEN });
+      }
+
+      user.password = await bcrypt.hash(req.body.password, 10);
+      user.passwordChangedAt = now; // revokes sign-in tokens issued before now
+      await user.save();
+      await PasswordReset.updateMany(
+        { userId: user._id, usedAt: { $exists: false }, expiresAt: { $gt: now } },
+        { $set: { expiresAt: now } }
+      );
+
+      const token = generateToken(String(user._id));
+      const passkeyCount = await Passkey.countDocuments({ userId: user._id });
+      sendPasswordChangedEmail(user.email, user.name, passkeyCount)
+        .then((result) => {
+          if (!result.success) console.error('Password-changed email not sent:', result.error);
+        })
+        .catch((error) => console.error('Password-changed email not sent:', error));
+
+      res.json({
+        token,
+        user: { id: user._id, email: user.email, name: user.name },
+        passkeyCount,
+      });
+    } catch (error) {
+      handleRouteError(res, error, 'Could not reset the password');
     }
   }
 );

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { StatusBar, ActivityIndicator, View, StyleSheet } from 'react-native';
+import { StatusBar, ActivityIndicator, View, StyleSheet, Platform, Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import SailingScreen from './src/screens/SailingScreenEnhanced';
@@ -13,6 +13,8 @@ import ProfileScreen from './src/screens/ProfileScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import RegisterScreen from './src/screens/RegisterScreen';
+import { ForgotPasswordScreen, ResetPasswordScreen } from './src/screens/PasswordResetScreens';
+import { parseResetToken } from './src/services/passwordReset';
 import { initializeWindyService } from './src/services/windyService';
 import { configureForegroundNotifications } from './src/services/pushNotifications';
 
@@ -23,14 +25,81 @@ const WINDY_API_KEY_STORAGE = 'windy_api_key';
 
 const Tab = createBottomTabNavigator();
 
-function AuthNavigator() {
-  const [showRegister, setShowRegister] = useState(false);
+type AuthView = 'login' | 'register' | 'forgot' | 'reset';
 
-  return showRegister ? (
-    <RegisterScreen onNavigateToLogin={() => setShowRegister(false)} />
-  ) : (
-    <LoginScreen onNavigateToRegister={() => setShowRegister(true)} />
-  );
+/**
+ * Sign-in screens. `resetToken` comes from a password reset link; it opens the reset screen
+ * even when someone is signed in, because resetting signs in with the new password.
+ */
+function AuthNavigator({ resetToken, onResetDone }: { resetToken: string | null; onResetDone: () => void }) {
+  const [view, setView] = useState<AuthView>(resetToken ? 'reset' : 'login');
+  useEffect(() => {
+    if (resetToken) setView('reset');
+  }, [resetToken]);
+
+  const toLogin = () => {
+    onResetDone();
+    setView('login');
+  };
+  const toForgot = () => {
+    onResetDone();
+    setView('forgot');
+  };
+
+  switch (view) {
+    case 'register':
+      return <RegisterScreen onNavigateToLogin={toLogin} />;
+    case 'forgot':
+      return <ForgotPasswordScreen onBackToLogin={toLogin} onHaveCode={() => setView('reset')} />;
+    case 'reset':
+      return (
+        <ResetPasswordScreen
+          key={resetToken ?? 'code'}
+          initialToken={resetToken}
+          onRequestNewLink={toForgot}
+          onCancel={toLogin}
+        />
+      );
+    default:
+      return <LoginScreen onNavigateToRegister={() => setView('register')} onForgotPassword={toForgot} />;
+  }
+}
+
+/**
+ * Reads a password reset token from the address the app was opened with: the web page URL
+ * (`/?reset=...`), or a link opened in the phone app. On web the token is removed from the
+ * address bar and history so it isn't left behind or shared by accident.
+ */
+function useResetLink(): [string | null, () => void] {
+  const [token, setToken] = useState<string | null>(() => {
+    // `window` exists only on web (the project's TypeScript config has no DOM types)
+    const win = (globalThis as any).window;
+    if (Platform.OS !== 'web' || !win?.location) return null;
+    const found = parseResetToken(win.location.href);
+    if (found && win.history?.replaceState) {
+      const url = new URL(win.location.href);
+      url.searchParams.delete('reset');
+      win.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+    return found;
+  });
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    Linking.getInitialURL()
+      .then((url) => {
+        const found = parseResetToken(url);
+        if (found) setToken(found);
+      })
+      .catch(() => undefined);
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      const found = parseResetToken(url);
+      if (found) setToken(found);
+    });
+    return () => sub.remove();
+  }, []);
+
+  return [token, () => setToken(null)];
 }
 
 function MainNavigator() {
@@ -101,7 +170,19 @@ function MainNavigator() {
 }
 
 function AppContent() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, token } = useAuth();
+  const [resetToken, clearResetToken] = useResetLink();
+  // The session the reset link was opened in: a new session means the reset (or a sign-in) finished
+  const [resetOpenedWith, setResetOpenedWith] = useState<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (!resetToken || isLoading) return;
+    if (resetOpenedWith === undefined) setResetOpenedWith(token);
+    else if (token && token !== resetOpenedWith) {
+      clearResetToken();
+      setResetOpenedWith(undefined);
+    }
+  }, [resetToken, isLoading, token, resetOpenedWith]);
 
   // Load saved Windy API key on app start
   useEffect(() => {
@@ -128,7 +209,17 @@ function AppContent() {
     );
   }
 
-  return isAuthenticated ? <MainNavigator /> : <AuthNavigator />;
+  const resetPending = !!resetToken && (resetOpenedWith === undefined || token === resetOpenedWith);
+  if (isAuthenticated && !resetPending) return <MainNavigator />;
+  return (
+    <AuthNavigator
+      resetToken={resetPending ? resetToken : null}
+      onResetDone={() => {
+        clearResetToken();
+        setResetOpenedWith(undefined);
+      }}
+    />
+  );
 }
 
 export default function App() {
