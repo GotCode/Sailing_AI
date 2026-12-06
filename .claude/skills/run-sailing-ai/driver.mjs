@@ -9,7 +9,7 @@ const OUT = process.argv[2] || '.run-logs/shots';
 const TABS = process.argv.length > 3 ? process.argv.slice(3)
   : ['Sailing', 'Route', 'Polar', 'Weather Monitor', 'Profile', 'Settings'];
 const API = 'http://localhost:3000/api', WEB = 'http://localhost:8081';
-const USER = { email: 'review@example.com', password: 'Review123!', name: 'Reviewer' };
+const USER = { email: 'review@example.com', password: 'Review-harbour-2026', name: 'Reviewer' };
 
 const fs = await import('fs'); fs.mkdirSync(OUT, { recursive: true });
 // Register; 400 "already exists" on later runs is fine.
