@@ -64,7 +64,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 |---|---|---|
 | `main` | 2.7.0 | Default branch; every push builds and tests the backend, and deploys it to Azure when `AZURE_DEPLOY` is `true` |
 | `claude/inspiring-goodall-lvfwa1` | Merged (through #17) | Used for 2.3.0 – 2.7.0, the deploy fix and the docs updates (PRs #8 – #10, #12 – #17); recreated from `main` after each merge |
-| `code4food/dazzling-shannon-upvcp6` | Open (docs only) | Configuration and setup review added to `docs/FEATURE_GAP_REVIEW.md` |
+| `code4food/dazzling-shannon-upvcp6` | Open (PR #19) | 2.7.1: configuration and setup review in `docs/FEATURE_GAP_REVIEW.md` section 6, and its repository-side fixes (C-05, C-06, C-07, C-11, C-14) with AT-CONFIG-01…07 |
 | `claude/wonderful-wozniak-utarwe` | Merged | 2.5.0 (PR #11) |
 | `Claude-did-silly-work-and-forgot-real-stuff` | Merged (through #12) | The 2.6.0 feature-gap work; can be deleted |
 | `claude/compassionate-brahmagupta-8t9dny` | Merged | 2.2.1 docs |
@@ -78,7 +78,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | Set `AZURE_WEBAPP_PUBLISH_PROFILE` secret and App Settings | You | Then set the repository variable `AZURE_DEPLOY` to `true` and re-run the *Deploy to Azure* workflow; seed the default polar once |
 | Messaging provider setup | You | Meta WhatsApp template and token, Zernio key (rotate the key shared in chat), SMTP |
 | EAS project and device testing | You / next | `eas init`, push credentials (APNs/FCM), test push delivery and the compass on devices |
-| Configuration and setup checklist | You / Repo | `docs/FEATURE_GAP_REVIEW.md` section 6 (2026-12-06): C-01 – C-19, covering branch protection, Azure, messaging and SMTP, settings the Docker stack and installers don't pass through, unused settings, database backups, health monitoring, EAS project, push credentials, placeholder app icons, store submission, Maps keys, background monitoring |
+| Configuration and setup checklist | You / Repo | `docs/FEATURE_GAP_REVIEW.md` section 6 (2026-12-06): C-01 – C-19 (repository parts of C-05, C-06, C-07, C-11 and C-14 done in 2.7.1 on PR #19; still open for the repository: C-03, C-08 (needs your OK to remove), C-10 backup command, C-12, C-16, C-19), covering branch protection, Azure, messaging and SMTP, settings the Docker stack and installers don't pass through, unused settings, database backups, health monitoring, EAS project, push credentials, placeholder app icons, store submission, Maps keys, background monitoring |
 | Backend weather-monitoring agent | Decide | `claude/modest-fermat-boi86k` reviewed: its app-side fixes are in 2.6.1. A backend agent would keep alerts working when the app is closed; it needs App Service `B1` with Always On (or an Azure Functions timer) and a server-side `WINDY_API_KEY`. Build it as a new project on current `main`, not by merging that branch |
 | Security follow-ups | Decide | From `docs/FEATURE_GAP_REVIEW.md` §5: breached-password check, change-password endpoint, `expo-secure-store` for tokens, shorter JWTs with refresh, set `CORS_ORIGINS` in production |
 | React Navigation 7 | Next | Fixes known `query-string` / `decode-uri-component` vulnerabilities; major upgrade |

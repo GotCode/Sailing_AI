@@ -13,6 +13,23 @@
 //   EXPO_PUBLIC_PASSKEY_RP_ID    - passkey domain (= backend WEBAUTHN_RP_ID), e.g. sailing.example.com.
 //                                  Adds the iOS Associated Domain "webcredentials:<domain>" and
 //                                  enables the passkey UI in the native apps.
+//
+// Android push (FCM):
+//   GOOGLE_SERVICES_JSON         - path to the Firebase google-services.json. Set it as an EAS *file*
+//                                  environment variable (EAS gives the build the file's path), or
+//                                  put google-services.json in the repository root (git-ignored).
+//                                  Without it Android builds can't get push tokens.
+
+const fs = require('fs');
+const path = require('path');
+
+/** Firebase config for Android push: GOOGLE_SERVICES_JSON, else ./google-services.json if present. */
+function resolveGoogleServicesFile(env = process.env, root = __dirname) {
+  const fromEnv = (env.GOOGLE_SERVICES_JSON || '').trim();
+  if (fromEnv) return fromEnv;
+  const local = path.join(root, 'google-services.json');
+  return fs.existsSync(local) ? './google-services.json' : null;
+}
 
 module.exports = ({ config }) => {
   const androidKey = process.env.GOOGLE_MAPS_ANDROID_API_KEY || process.env.GOOGLE_MAPS_API_KEY || '';
@@ -37,6 +54,9 @@ module.exports = ({ config }) => {
 
   const passkeyRpId = (process.env.EXPO_PUBLIC_PASSKEY_RP_ID || '').trim();
   const ios = { ...(config.ios || {}) };
+  const android = { ...(config.android || {}) };
+  const googleServicesFile = resolveGoogleServicesFile();
+  if (googleServicesFile) android.googleServicesFile = googleServicesFile;
   if (passkeyRpId) {
     const domains = new Set([...(ios.associatedDomains || []), `webcredentials:${passkeyRpId}`]);
     ios.associatedDomains = [...domains];
@@ -45,6 +65,7 @@ module.exports = ({ config }) => {
   return {
     ...config,
     ios,
+    android,
     plugins,
     extra: {
       ...(config.extra || {}),
@@ -58,3 +79,5 @@ module.exports = ({ config }) => {
     },
   };
 };
+
+module.exports.resolveGoogleServicesFile = resolveGoogleServicesFile;

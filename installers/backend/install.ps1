@@ -92,14 +92,34 @@ WEBAUTHN_RP_NAME=Sailing AI
 WEBAUTHN_ORIGINS=http://localhost:8081
 ANDROID_CERT_SHA256=
 APPLE_TEAM_ID=
+# ANDROID_PACKAGE=com.sailing.lagoon440
+# IOS_BUNDLE_ID=com.sailing.lagoon440
+# Sign-in rate limits per client IP (defaults: 5 logins / 15 min, 3 registrations / hour,
+# 20 passkey requests / 15 min)
+# AUTH_RATE_LIMIT_MAX=5
+# REGISTER_RATE_LIMIT_MAX=3
+# PASSKEY_RATE_LIMIT_MAX=20
 WINDY_API_KEY=
+# SMS and WhatsApp alerts through Zernio (DEPLOYMENT.md, Part 5)
 ZERNIO_API_KEY=
 ZERNIO_SMS_FROM=
 ZERNIO_WHATSAPP_ACCOUNT_ID=
 ZERNIO_WHATSAPP_TEMPLATE=
+# ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE=en_US
+# ZERNIO_API_URL=https://zernio.com/api
+# WhatsApp through Meta's Cloud API (primary WhatsApp channel)
 META_WHATSAPP_PHONE_NUMBER_ID=
 META_WHATSAPP_ACCESS_TOKEN=
 META_WHATSAPP_TEMPLATE=
+# META_WHATSAPP_TEMPLATE_LANGUAGE=en_US
+# Email weather alerts (high and critical) - either SMTP_URL, or the SMTP_* fields
+# SMTP_URL=smtps://user:password@smtp.example.com:465
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASS=
+SMTP_SECURE=false
+# MAIL_FROM=Sailing AI <alerts@example.com>
 "@ | Set-Content -Path $KeptEnv -Encoding ASCII
   # Restrict the secrets file to Administrators and SYSTEM
   & icacls $KeptEnv /inheritance:r /grant:r '*S-1-5-32-544:F' '*S-1-5-18:F' | Out-Null

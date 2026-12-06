@@ -92,6 +92,7 @@ npm install -g eas-cli && eas login && eas init
 eas env:create --environment preview --name EXPO_PUBLIC_API_URL --value https://api.example.com/api --visibility plaintext
 eas env:create --environment preview --name GOOGLE_MAPS_ANDROID_API_KEY --value <key> --visibility secret
 eas env:create --environment preview --name EXPO_PUBLIC_PASSKEY_RP_ID --value sailing.example.com --visibility plaintext
+eas env:create --environment preview --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --visibility secret   # Android push (Firebase)
 
 ./installers/frontend/build-mobile.sh android-apk   # installable APK for testers (QR / download link)
 ./installers/frontend/build-mobile.sh android       # Play Store bundle (.aab)
@@ -134,13 +135,15 @@ extract it in the repository root and run `npm run setup`. Details: `setup/READM
 | `PORT` | API | | default 3000 |
 | `CORS_ORIGINS` | API | | comma-separated; blank = allow all |
 | `TRUST_PROXY` | API | | set `1` behind a reverse proxy |
-| `AUTH_RATE_LIMIT_MAX` / `REGISTER_RATE_LIMIT_MAX` | API | | defaults 5 / 15 min and 3 / hour per IP |
-| `ZERNIO_*` | API | | SMS alerts, and the backup WhatsApp channel (see `backend/.env.example`) |
-| `META_WHATSAPP_*` | API | | WhatsApp alerts through the Meta Cloud API (primary WhatsApp channel) |
+| `AUTH_RATE_LIMIT_MAX` / `REGISTER_RATE_LIMIT_MAX` / `PASSKEY_RATE_LIMIT_MAX` | API | | per client IP; defaults 5 sign-ins / 15 min, 3 registrations / hour, 20 passkey requests / 15 min |
+| `ZERNIO_*` | API | | SMS alerts, and the backup WhatsApp channel (see `backend/.env.example`); `ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE` (default `en_US`), `ZERNIO_API_URL` (default `https://zernio.com/api`) |
+| `META_WHATSAPP_*` | API | | WhatsApp alerts through the Meta Cloud API (primary WhatsApp channel); `META_WHATSAPP_TEMPLATE_LANGUAGE` (default `en_US`) |
 | `WEBAUTHN_RP_ID` / `WEBAUTHN_ORIGINS` / `WEBAUTHN_RP_NAME` | API | for passkeys | see `PASSKEYS.md` |
 | `ANDROID_CERT_SHA256` / `APPLE_TEAM_ID` | API | for native passkeys | served as `/.well-known` association files |
+| `ANDROID_PACKAGE` / `IOS_BUNDLE_ID` | API | | app ids in those files; default `com.sailing.lagoon440` |
 | `EXPO_PUBLIC_PASSKEY_RP_ID` | app | for native passkeys | equals `WEBAUTHN_RP_ID` |
 | `SMTP_URL` or `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_SECURE`, `MAIL_FROM` | API | for email alerts | high and critical weather alerts by email |
+| `GOOGLE_SERVICES_JSON` | app (Android build) | for Android push | path to the Firebase `google-services.json`; set it as an EAS **file** environment variable, or put the file in the repository root (git-ignored). Read by `app.config.js` |
 | EAS project id (`eas init`, or `EAS_PROJECT_ID`) | app | for push alerts | needed to get device push tokens; push also needs APNs/FCM credentials (`eas credentials`) and a development or production build |
 | `EXPO_PUBLIC_API_URL` | app | ✅ (non-demo) | include `/api` |
 | `EXPO_PUBLIC_DEMO_MODE` | app | | `false` for real accounts |

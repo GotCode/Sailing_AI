@@ -44,6 +44,7 @@ No test sends real push/SMS traffic or calls Windy.com: Zernio and Meta WhatsApp
 | | AT-PLANDAY-01…03 | Route planner daylight check on the shared sun module: evening after 00:00 UTC in western longitudes, polar day and night, independent of the phone's time zone |
 | | AT-WIN-01…04 | Windy wind (GFS) + waves (GFS Wave) merged by time step, `gust-surface` gusts, wind-only when the wave request fails, distant or invalid wave steps ignored |
 | `setupPack` | AT-SETUP-01…06 | Offline package pack: every package once incl. other platforms' native builds; pack used only for the lockfile it was made from; dependency check (missing, stale, pre-existing install accepted, wrong version rejected); both real lockfiles packable (registry URLs with integrity). The pack → offline install round trip (registry unreachable) was checked by hand: 1,297 packages, both projects installed in 28 s |
+| `deploymentConfig` | AT-CONFIG-01…07 | Deployment configuration (2.7.1): every setting the API reads (scanned from `backend/src`) is passed through by `deploy/docker-compose.yml`, listed in `deploy/.env.example`, written by both native installers (incl. SMTP email) and documented; every container has log rotation; Android builds pick up the Firebase `google-services.json` (`GOOGLE_SERVICES_JSON` or the repository root), which is git-ignored |
 | `accountSecurity` | AT-SEC-01…07 | 12-character password policy (incl. 72-byte limit); passkey add / sign-in / cancel / error / list / remove client flow |
 | `routeMap` | AT-MAP-01…06 | Google Maps model: marker roles/colours, sail vs motor legs, hazard circles, camera framing, invalid-coordinate filtering |
 
@@ -60,6 +61,6 @@ No test sends real push/SMS traffic or calls Windy.com: Zernio and Meta WhatsApp
 | `notifications` | AT-NOTIF-01…08 | No device, payload validation, opt-out, invalid token filtering, SMS not configured (503), weather alert fan-out, auth required |
 | `platform` | AT-PLAT-01…04 | Health probe, JSON 404, malformed JSON → 400, no `X-Powered-By` |
 
-## Verification status (2026-12-06, 2.7.0)
+## Verification status (2026-12-06, 2.7.1)
 
-All suites were run with real Jest: front-end 169 tests in 15 suites (`npm test`) and backend 155 tests in 15 suites (`npm run test:backend`, mongodb-memory-server), all passing. CI (`.github/workflows/ci.yml`) runs both on every pull request, plus the Docker image builds. Not covered by automated tests: push delivery to a real device and the Magnetometer heading on hardware.
+All suites were run with real Jest: front-end 181 tests in 16 suites (`npm test`) and backend 155 tests in 15 suites (`npm run test:backend`, mongodb-memory-server), all passing. CI (`.github/workflows/ci.yml`) runs both on every pull request, plus the Docker image builds. Not covered by automated tests: push delivery to a real device and the Magnetometer heading on hardware.

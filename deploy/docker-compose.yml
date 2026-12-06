@@ -9,10 +9,18 @@
 # 127.0.0.1:3000 for mobile development; put a TLS reverse proxy in front for production.
 name: sailing-ai
 
+# Log rotation for every container: at most 3 files of 10 MB each, so logs can't fill the disk.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   mongo:
     image: mongo:7
     restart: unless-stopped
+    logging: *default-logging
     volumes:
       - mongo-data:/data/db
     healthcheck:
@@ -27,6 +35,7 @@ services:
       dockerfile: backend/Dockerfile
     image: sailing-ai-api:latest
     restart: unless-stopped
+    logging: *default-logging
     depends_on:
       mongo:
         condition: service_healthy
@@ -44,14 +53,24 @@ services:
       WEBAUTHN_ORIGINS: ${WEBAUTHN_ORIGINS:-http://localhost:8080}
       ANDROID_CERT_SHA256: ${ANDROID_CERT_SHA256:-}
       APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      ANDROID_PACKAGE: ${ANDROID_PACKAGE:-}
+      IOS_BUNDLE_ID: ${IOS_BUNDLE_ID:-}
+      # Sign-in rate limits per client IP (blank = defaults: 5 logins / 15 min,
+      # 3 registrations / hour, 20 passkey requests / 15 min)
+      AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-}
+      REGISTER_RATE_LIMIT_MAX: ${REGISTER_RATE_LIMIT_MAX:-}
+      PASSKEY_RATE_LIMIT_MAX: ${PASSKEY_RATE_LIMIT_MAX:-}
       WINDY_API_KEY: ${WINDY_API_KEY:-}
       ZERNIO_API_KEY: ${ZERNIO_API_KEY:-}
       ZERNIO_SMS_FROM: ${ZERNIO_SMS_FROM:-}
       ZERNIO_WHATSAPP_ACCOUNT_ID: ${ZERNIO_WHATSAPP_ACCOUNT_ID:-}
       ZERNIO_WHATSAPP_TEMPLATE: ${ZERNIO_WHATSAPP_TEMPLATE:-}
+      ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE: ${ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE:-}
+      ZERNIO_API_URL: ${ZERNIO_API_URL:-}
       META_WHATSAPP_PHONE_NUMBER_ID: ${META_WHATSAPP_PHONE_NUMBER_ID:-}
       META_WHATSAPP_ACCESS_TOKEN: ${META_WHATSAPP_ACCESS_TOKEN:-}
       META_WHATSAPP_TEMPLATE: ${META_WHATSAPP_TEMPLATE:-}
+      META_WHATSAPP_TEMPLATE_LANGUAGE: ${META_WHATSAPP_TEMPLATE_LANGUAGE:-}
       SMTP_URL: ${SMTP_URL:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -77,6 +96,7 @@ services:
       MONGODB_URI: mongodb://mongo:27017/lagoon440
     command: ["node", "dist-seed/backend/scripts/seed-default-polar.js"]
     restart: "no"
+    logging: *default-logging
 
   web:
     build:
@@ -89,6 +109,7 @@ services:
         EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID: ${EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID:-}
     image: sailing-ai-web:latest
     restart: unless-stopped
+    logging: *default-logging
     depends_on:
       - api
     ports:

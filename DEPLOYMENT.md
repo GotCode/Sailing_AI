@@ -1,6 +1,6 @@
 # Lagoon 440 Sailing App - Complete Deployment Guide
 
-**Version:** 2.7.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-06 · [Change history](#change-history)
+**Version:** 2.7.1 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-06 · [Change history](#change-history)
 
 ## Contents
 
@@ -71,7 +71,7 @@ In the Docker HTTPS mode, Caddy sits in front of nginx and gets a Let's Encrypt 
 ### Version comparison: 1.0.0 vs latest (2.7.0)
 
 Compares **1.0.0** (commit `049b7d5`, the beta-tested release) with the **latest** version,
-**2.7.0** (2.6.1 adds wave heights, position tracking and a destination-based daylight check to weather monitoring and route planning; 2.7.0 adds an offline package pack for installing without the internet). Screens, routes, data models and sailing calculations are unchanged, except that 2.4.0 sends SMS and WhatsApp alerts through Zernio instead of Twilio and 2.5.0 sends WhatsApp through Meta first, with Zernio as the backup. 2.0.0 changed the
+**2.7.1** (2.6.1 adds wave heights, position tracking and a destination-based daylight check to weather monitoring and route planning; 2.7.0 adds an offline package pack for installing without the internet; 2.7.1 completes the deployment settings and adds the Android push build setting). Screens, routes, data models and sailing calculations are unchanged, except that 2.4.0 sends SMS and WhatsApp alerts through Zernio instead of Twilio and 2.5.0 sends WhatsApp through Meta first, with Zernio as the backup. 2.0.0 changed the
 runtime, the deployment and how the backend behaves behind Azure. 2.2.0 moves to Node 22 LTS and
 turns demo mode off by default; 2.2.1 fixes the version display and a Settings screen crash; 2.3.0 moves the app to
 Expo SDK 58 and makes the backend refuse to start without `JWT_SECRET`; 2.4.0 sends critical alerts by SMS and/or WhatsApp through Zernio instead of Twilio SMS. 2.1.0 fixes how weather alerts are
@@ -845,7 +845,16 @@ eas submit --platform android
 The first Play Store upload must be done manually in the Play Console; `eas submit` works after that.
 
 **Push notifications:** Android push requires Firebase Cloud Messaging (FCM) credentials —
-upload them with `eas credentials`. See Part 4.
+upload them with `eas credentials`. See Part 4. The build also needs the Firebase project's
+`google-services.json` (Firebase console → Project settings → your Android app
+`com.sailing.lagoon440`). It is never committed: upload it as an EAS file variable, which
+`app.config.js` reads as `GOOGLE_SERVICES_JSON`:
+
+```bash
+eas env:create --environment production --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --visibility secret
+```
+
+For a local build, put `google-services.json` in the repository root instead (it is git-ignored).
 
 ---
 
@@ -1417,6 +1426,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 2.7.1 | 2026-12-06 | **Deployment configuration completed** (configuration review, `docs/FEATURE_GAP_REVIEW.md` section 6). Docker stack: the API now receives `ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE`, `META_WHATSAPP_TEMPLATE_LANGUAGE`, `ZERNIO_API_URL`, `ANDROID_PACKAGE`, `IOS_BUNDLE_ID` and the rate limits `AUTH_RATE_LIMIT_MAX`, `REGISTER_RATE_LIMIT_MAX`, `PASSKEY_RATE_LIMIT_MAX` (blank = the previous defaults, so existing `deploy/.env` files keep working), all listed in `deploy/.env.example`; every container's logs are rotated (3 × 10 MB). Native installers: the generated `.env` now has the SMTP email settings and the same optional settings (existing `.env` files are kept on upgrade; add the lines by hand if you need them). `PASSKEY_RATE_LIMIT_MAX` documented. App: Android builds use the Firebase `google-services.json` for push when `GOOGLE_SERVICES_JSON` (EAS file variable) is set or the file is in the repository root; the file is git-ignored. New acceptance tests AT-CONFIG-01…07 check that every setting the API reads is wired into Docker, the installers and the docs. |
 | 2.7.0 | 2026-12-06 | **Offline package pack and dependency check** (`scripts/setup.js`, app and backend). `npm run setup:pack` saves every package in both lockfiles to `setup/` (about 260 MB; all platforms' native packages, so a pack made on one OS installs on another; ignored by git and Docker). `npm run setup` now runs `npm ci` for both projects (exact lockfile versions; it used to run `npm install`), from `setup/` without network access when the pack matches the lockfiles, otherwise from the npm registry. `npm run web`, `npm start`, `npm run android`, `npm run ios` and `npm run dev` in `backend/` first check the dependencies and install only when they are missing or out of date (instant when up to date). Production start, Docker images, CI and the Azure deploy are unchanged. New workflow `.github/workflows/release-setup-pack.yml`: when a GitHub release is published (or by hand for a tag), builds the pack from that release's lockfiles, checks it with an offline install and attaches `sailing-ai-<version>-setup-pack.zip` and its `.sha256` to the release. |
 | 2.6.1 | 2026-12-04 | Weather monitoring (app only): **wave heights** from Windy's GFS Wave model, merged with the GFS wind forecast by time step (wind-only if the wave request fails; doubles Windy requests per check), and gusts read from Windy's `gust-surface` series. Monitoring **follows the boat** (device location; waypoints marked reached within 0.1 NM). **Daylight arrival** judged by sunrise and sunset at the destination in UTC, not the phone's time zone; the arrival window is the destination's approximate local time; alerts suggest a slower speed or standing off until first light. Start button no longer reads stale route/GPS state. **Route planner** daylight check uses the same sun module: it no longer treats polar day as night (invalid dates) or a western-longitude evening after 00:00 UTC as night, departure/arrival shifts keep fractional hours, and waypoint daylight warnings show UTC and approximate local time instead of the phone's time zone. Ported from the `claude/modest-fermat-boi86k` prototype. No backend code changes (version bumped to stay in sync). **Azure deploy switch:** the deploy workflow deploys only when the repository variable `AZURE_DEPLOY` is `true` (off by default; build and tests still run on every push to `main`), and fails with a clear message if it is on but the publish-profile secret is missing. |
 | 2.6.0 | 2026-12-04 | Docs: Architecture Overview has the current system diagram (app modules, backend routes, MongoDB, Expo Push, Meta WhatsApp, Zernio, SMTP; Windy, Google Maps and GPS from the device) and a where-it-runs table. New **Deployment options** section with step-by-step deployment on Azure, Docker or local host. Web map note corrected (Google Maps or offline chart, not Leaflet). Implementation tracker added: `docs/TRACK.md`. Deploy workflow fixed: it failed at startup because job-level `env` used the `runner` context (PR #13). |
