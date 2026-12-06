@@ -21,6 +21,12 @@ Guidance for Claude Code when working in this repository.
 3. **Web is the default platform.** Frontend instructions, docs and testing default to Web (`npm run web`); iOS and Android are secondary.
 4. **Deployment docs.** `DEPLOYMENT.md` has a Backend Server section and a Frontend App section with Web (default), iOS and Android subsections. Keep that structure when updating it.
 5. **Date the changes.** When `DEPLOYMENT.md` or `backend/azure-deploy.md` changes, update its `**Last updated:**` date and add the change, with its date and version, to the doc's **Change history** table.
+6. Develop software for manging and monitoring sailing passages
+7. Safety is priority, Use stable technologies
+8. All features check in must passed functional acceptance test
+9. All features implemented for extensible and operate off-grid
+10. Follow good software engineering practices
+11. Always ask before delete
 
 ## Commands
 
