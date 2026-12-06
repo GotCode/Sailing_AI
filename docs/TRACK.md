@@ -3,17 +3,18 @@
 Progress of the Sailing AI (Lagoon 440) project: releases, pull requests, branches and open
 work. Dates are UTC, from GitHub (when a pull request was merged, or when a commit reached `main`).
 
-**Current release:** 2.7.0 on `main` (merge commit `149e727`, PR #17); GitHub release `2.7.0` published with the offline package pack · **Last updated:** 2026-12-06 · [Session history](#session-history-chronological)
+**Current release:** 2.8.0 on `main` (merge commit `ae9be42`, PR #20); latest GitHub release `2.7.0` (with the offline package pack) · **Last updated:** 2026-12-06 · [Session history](#session-history-chronological)
 
 ## Current status
 
 | Area | Status |
 |---|---|
-| `main` | 2.7.0, CI green (front-end 169 tests, backend 155 tests, Docker image builds) |
-| Release download | Release `2.7.0` (tag on `149e727`) has `sailing-ai-2.7.0-setup-pack.zip` (256 MB) and its `.sha256`, attached by the *Release setup pack* workflow (first run passed, 2026-12-06 20:38) |
-| Azure deploy | **Switched off** (repository variable `AZURE_DEPLOY` not set). The workflow passes on `main` (runs for `331169f`, `89e79eb` and `149e727`: install, build, tests and packaging pass; deploy skipped). To deploy: set the `AZURE_WEBAPP_PUBLISH_PROFILE` secret, set `AZURE_DEPLOY` to `true`, re-run the workflow (see `DEPLOYMENT.md`, Option A, step 4) |
+| `main` | 2.8.0, CI green (front-end 179 tests, backend 168 tests, Docker image builds) |
+| Release download | No `2.8.0` release yet (publish one to get its pack). Release `2.7.0` (tag on `149e727`) has `sailing-ai-2.7.0-setup-pack.zip` (256 MB) and its `.sha256`, attached by the *Release setup pack* workflow (first run passed, 2026-12-06 20:38) |
+| Azure deploy | **Switched off** (repository variable `AZURE_DEPLOY` not set). The workflow passes on `main` (runs for `331169f`, `89e79eb`, `149e727`, `8dff1ec` and `ae9be42`: install, build, tests and packaging pass; deploy skipped). To deploy: set the `AZURE_WEBAPP_PUBLISH_PROFILE` secret, set `AZURE_DEPLOY` to `true`, re-run the workflow (see `DEPLOYMENT.md`, Option A, step 4) |
 | Docker stack | Images build in CI; not yet run on a server |
 | Phone apps | Not yet built with EAS; push delivery and the compass not yet tested on a device |
+| Password reset | In the app and API since 2.8.0; needs the SMTP settings and `APP_WEB_URL` on the server (without SMTP the app says reset is unavailable) |
 | Messaging | Code complete (Meta WhatsApp primary, Zernio SMS and backup WhatsApp, SMTP email); needs real provider keys in App Settings or `deploy/.env` |
 
 ## Releases
@@ -32,6 +33,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | 2.6.0 | 2026-12-04 | #12 | `claude/inspiring-goodall-lvfwa1` (work restored from `Claude-did-silly-work-and-forgot-real-stuff`) | All feature gaps (route sync, push tokens, profile sync, cloud polars, weather history, polar curves, compass, email alerts, arrival estimate), Mixed mode speed vs comfort, passkeys, Google Maps, installers (Docker, Linux/Windows services, web/mobile builds), CI workflow, `docs/` |
 | 2.6.0 | 2026-12-04 | #13 | `claude/inspiring-goodall-lvfwa1` | Deploy workflow startup failure fixed (`runner` context moved to the test step) |
 | 2.6.0 | 2026-12-04 | #14 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker, session history, architecture diagram, deployment options |
+| 2.8.0 | 2026-12-06 | #20 | `claude/inspiring-goodall-lvfwa1` | Password reset by email: *Forgot password?* emails a single-use link (Web) and code (phone apps), valid 30 minutes, stored hashed; the new password signs in at once and signs out other devices; passkeys kept and offered on the reset screens; no account enumeration, per-account and per-IP limits; `APP_WEB_URL`, `PASSWORD_RESET_TTL_MINUTES`, `PASSWORD_RESET_RATE_LIMIT_MAX`; AT-RESET-01…12, AT-PWRESET-01…10 |
 | 2.7.0 | 2026-12-06 | #18 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker updated for PR #17 and the 2.7.0 release download |
 | 2.6.1 | 2026-12-04 | #16 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker updated for PR #15 |
 | 2.7.0 | 2026-12-06 | #17 | `claude/inspiring-goodall-lvfwa1` | GitHub release `2.7.0` with the pack as a download. Offline package pack (`npm run setup:pack` → `setup/`, every platform's packages, not in git); `npm run setup` uses `npm ci`, from the pack when it matches the lockfiles; dependency check before `npm run web` / `start` / `android` / `ios` and backend `npm run dev`; *Release setup pack* workflow attaches the pack to each published release |
@@ -41,6 +43,8 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | PR | Merged (UTC) | Branch | Title |
 |---|---|---|---|
+| #20 | 2026-12-06 21:35 | `claude/inspiring-goodall-lvfwa1` | Release 2.8.0: password reset by email, immediate sign-in, passkeys kept |
+| #19 | **Open** | `code4food/dazzling-shannon-upvcp6` | Release 2.7.1: configuration review, complete deployment settings, log rotation, Android push config (opened 2026-12-06 21:24 on top of `8dff1ec`) |
 | #18 | 2026-12-06 20:43 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md, PR #17 merged and release 2.7.0 published with the setup pack |
 | #17 | 2026-12-06 20:29 | `claude/inspiring-goodall-lvfwa1` | Release 2.7.0: offline package pack, dependency check at start, pack attached to releases |
 | #16 | 2026-12-04 08:32 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md, PR #15 merged, 2.6.1 on main, Azure deploy switched off |
@@ -64,8 +68,9 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | Branch | State (2026-12-06) | Notes |
 |---|---|---|
-| `main` | 2.7.0 | Default branch; every push builds and tests the backend, and deploys it to Azure when `AZURE_DEPLOY` is `true` |
-| `claude/inspiring-goodall-lvfwa1` | **2.8.0 in progress** (password reset by email), on top of `main` at `8dff1ec` | Used for 2.3.0 – 2.7.0, the deploy fix and the docs updates (PRs #8 – #10, #12 – #18); recreated from `main` after each merge |
+| `main` | 2.8.0 | Default branch; every push builds and tests the backend, and deploys it to Azure when `AZURE_DEPLOY` is `true` |
+| `claude/inspiring-goodall-lvfwa1` | Merged (through #20) | Used for 2.3.0 – 2.8.0, the deploy fix and the docs updates (PRs #8 – #10, #12 – #18, #20); recreated from `main` after each merge |
+| `code4food/dazzling-shannon-upvcp6` | **Not merged** (PR #19 open, 3 commits) | 2.7.1 configuration and deployment work, started from `8dff1ec` before 2.8.0 was merged: its version (2.7.1) is now behind `main` (2.8.0), so it needs `main` merged in and a new version (2.8.1 or 2.9.0) before it can be merged |
 | `claude/wonderful-wozniak-utarwe` | Merged | 2.5.0 (PR #11) |
 | `Claude-did-silly-work-and-forgot-real-stuff` | Merged (through #12) | The 2.6.0 feature-gap work; can be deleted |
 | `claude/compassionate-brahmagupta-8t9dny` | Merged | 2.2.1 docs |
@@ -128,7 +133,8 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | 2026-12-06 20:29 | Session 6 | **2.7.0** merged (PR #17); *Deploy to Azure* passes with the deploy skipped; *Release setup pack* workflow registered |
 | 2026-12-06 20:37 – 20:38 | Owner, Session 6 | Owner published GitHub release **2.7.0**; the *Release setup pack* workflow built, checked (offline install) and attached the pack and checksum on its first run |
 | 2026-12-06 20:43 | Session 6 | PR #18 merged (this tracker, `8dff1ec`) |
-| 2026-12-06 | Session 6 | **Request (owner):** password reset by email, sign in straight after the reset, check passkey support. **Decisions:** single-use 256-bit tokens stored only as SHA-256 hashes, valid 30 minutes; the same reply for every address (no account enumeration) and 3 emails per account per hour; the reset signs in at once and revokes every earlier session (`passwordChangedAt`); passkeys are kept and offered on both reset screens; the email carries the link (Web) and the code (phone apps, no deep-link domain set up yet). **2.8.0** on the branch, not yet merged |
+| 2026-12-06 | Session 6 | **Request (owner):** password reset by email, sign in straight after the reset, check passkey support. **Decisions:** single-use 256-bit tokens stored only as SHA-256 hashes, valid 30 minutes; the same reply for every address (no account enumeration) and 3 emails per account per hour; the reset signs in at once and revokes every earlier session (`passwordChangedAt`); passkeys are kept and offered on both reset screens; the email carries the link (Web) and the code (phone apps, no deep-link domain set up yet). **2.8.0** |
+| 2026-12-06 21:35 | Session 6 | **2.8.0** merged (PR #20, `ae9be42`) after all three checks passed; CI and *Deploy to Azure* pass on `main` with the deploy skipped. Checked end to end in the Web app before merging |
 
 ### Before session tracking (2025-11 to 2026-04)
 
@@ -223,6 +229,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | Deploy workflow fix | Fixed the startup failure introduced in PR #12 (PR #13); the workflow now runs install, build, tests and packaging on `main` |
 | Azure deploy switch | The deploy step runs only when the repository variable `AZURE_DEPLOY` is `true` (default `false`), with a clear error if it is on but the publish-profile secret is missing (2.6.1, PR #15). Verified on `main`: the run passes and skips the deploy |
 | Offline package pack (2.7.0) | `scripts/setup.js`: `npm run setup:pack` saves all 1,297 packages of both lockfiles (all platforms) to `setup/`; `npm run setup` installs with `npm ci` from it, offline, when it matches the lockfiles; the app and backend dev server check their dependencies before starting. Verified with the registry unreachable (both projects installed from the pack in 28 s); AT-SETUP-01…06. Release download: the *Release setup pack* workflow attaches the zipped pack (256 MB, 4,512 files) and a checksum to each published release; the zip was tested by extracting it into a clean copy and installing offline |
+| Password reset by email (2.8.0) | Backend routes, hashed single-use tokens, session revocation, reset and confirmation emails; Forgot / Reset screens with passkey sign-in; AT-RESET-01…12 and AT-PWRESET-01…10; checked end to end in the Web app with a local SMTP sink (PR #20) |
 | Documentation | Deployment guide kept current for every release; architecture diagram and step-by-step deployment options (Azure, Docker, local host); this tracker (PR #14) |
 | Review of `claude/modest-fermat-boi86k` | Listed what it has that `main` lacks; recommended porting the app-side fixes and treating the backend agent separately (see Session 2) |
 | 2.6.1 weather monitoring | Wave heights from Windy's GFS Wave model (wind-only fallback) and gusts from `gust-surface`; monitoring follows the boat (location watch, waypoints reached within 0.1 NM); daylight arrival judged by sunrise/sunset at the destination in UTC, arrival window in destination local time, slow-down or stand-off suggestion; Start button stale-state fix. 18 new front-end tests (AT-WXM-17…25, AT-SUN-01…05, AT-WIN-01…04); 160/160 pass (PR #15) |
@@ -248,6 +255,8 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 
 | Item | Who | Notes |
 |---|---|---|
+| Password reset on the server | You | Set the SMTP settings (`SMTP_URL` or `SMTP_*`, `MAIL_FROM`) and `APP_WEB_URL` in App Settings or `deploy/.env` |
+| PR #19 (2.7.1) | You / next | Update it from `main` and give it a version after 2.8.0, then review and merge |
 | Install 2.7.0 on your computer | You | `git pull`, then extract `sailing-ai-2.7.0-setup-pack.zip` from the release in the repository root (or `npm run setup:pack`) and `npm run setup` |
 | Test 2.6.1 at sea or with a simulated location | You / next | Wave heights need a Windy key with access to the GFS Wave model; location tracking needs the permission |
 | Set `AZURE_WEBAPP_PUBLISH_PROFILE` and the App Settings, set `AZURE_DEPLOY` to `true`, then deploy | You | `DEPLOYMENT.md`, Option A, steps 3–6 |
