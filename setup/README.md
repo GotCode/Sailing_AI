@@ -24,6 +24,26 @@ Whenever `package-lock.json` or `backend/package-lock.json` changes (after a pul
 dependencies). An out-of-date pack is never used: install falls back to the registry and tells
 you to run `npm run setup:pack` again.
 
+## Download it with a release
+
+Every published GitHub release (from 2.7.0) gets the pack attached by the *Release setup pack*
+workflow (`.github/workflows/release-setup-pack.yml`): `sailing-ai-<version>-setup-pack.zip`
+and a `.sha256` checksum. The workflow builds the pack from that release's lockfiles and checks
+it with an offline install before uploading.
+
+1. Check out the release tag (for example `git checkout 2.7.0`).
+2. Download both files from the release page and check the zip:
+   - Windows (PowerShell): `Get-FileHash .\sailing-ai-2.7.0-setup-pack.zip -Algorithm SHA256`,
+     then compare with the `.sha256` file.
+   - Linux / macOS: `sha256sum -c sailing-ai-2.7.0-setup-pack.zip.sha256`
+3. Extract it in the repository root (it contains the `setup/` folder):
+   - Windows (PowerShell): `Expand-Archive .\sailing-ai-2.7.0-setup-pack.zip -DestinationPath . -Force`
+   - Linux / macOS: `unzip sailing-ai-2.7.0-setup-pack.zip`
+4. `npm run setup` (it prints `installing from setup/ (offline)` for the app and the backend).
+
+To attach the pack to an existing release, or again: Actions → *Release setup pack* → Run
+workflow, with the release tag.
+
 ## Copying to another computer
 
 Copy the whole `setup/` folder (or zip it) into the same place in another clone of the same

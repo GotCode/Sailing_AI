@@ -121,6 +121,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | 2026-12-04 08:32 | Session 6 | Tracker updated for PR #15 (PR #16) |
 | 2026-12-06 | Session 6 | Fresh clone to the owner's computer (`U:\AI_SW_DEV\Sailing_AI`) done by the owner: the session can't reach that computer (no folder shared through Remote Control) |
 | 2026-12-06 | Session 6 | **Decision (owner):** keep all npm packages with the repo in `setup/` and install from there; **decision:** the pack stays out of git (about 260 MB, renewed with every lockfile change) and is made with `npm run setup:pack`. **2.7.0** |
+| 2026-12-06 | Session 6 | **Decision (owner):** keep the pack with each GitHub release as a download. Creating releases is refused to this session (HTTP 403), so the owner publishes the release and the new *Release setup pack* workflow builds, checks and attaches `sailing-ai-<version>-setup-pack.zip` |
 
 ### Before session tracking (2025-11 to 2026-04)
 
@@ -214,7 +215,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | 2.6.0 release fixes | Lockfiles updated so `npm ci` works; CI workflow put in place; 8 failing tests reconciled with 2.5.0; type-check 35 → 30 app errors, test files 0; shell scripts executable; installers require Node 22; `expo-notifications` ~58.1.11; gap review, test catalogue and installation guide corrected. Front-end 142/142 and backend 155/155 tests pass; CI green including Docker image builds |
 | Deploy workflow fix | Fixed the startup failure introduced in PR #12 (PR #13); the workflow now runs install, build, tests and packaging on `main` |
 | Azure deploy switch | The deploy step runs only when the repository variable `AZURE_DEPLOY` is `true` (default `false`), with a clear error if it is on but the publish-profile secret is missing (2.6.1, PR #15). Verified on `main`: the run passes and skips the deploy |
-| Offline package pack (2.7.0) | `scripts/setup.js`: `npm run setup:pack` saves all 1,297 packages of both lockfiles (all platforms) to `setup/`; `npm run setup` installs with `npm ci` from it, offline, when it matches the lockfiles; the app and backend dev server check their dependencies before starting. Verified with the registry unreachable (both projects installed from the pack in 28 s); AT-SETUP-01…06 |
+| Offline package pack (2.7.0) | `scripts/setup.js`: `npm run setup:pack` saves all 1,297 packages of both lockfiles (all platforms) to `setup/`; `npm run setup` installs with `npm ci` from it, offline, when it matches the lockfiles; the app and backend dev server check their dependencies before starting. Verified with the registry unreachable (both projects installed from the pack in 28 s); AT-SETUP-01…06. Release download: the *Release setup pack* workflow attaches the zipped pack (256 MB, 4,512 files) and a checksum to each published release; the zip was tested by extracting it into a clean copy and installing offline |
 | Documentation | Deployment guide kept current for every release; architecture diagram and step-by-step deployment options (Azure, Docker, local host); this tracker (PR #14) |
 | Review of `claude/modest-fermat-boi86k` | Listed what it has that `main` lacks; recommended porting the app-side fixes and treating the backend agent separately (see Session 2) |
 | 2.6.1 weather monitoring | Wave heights from Windy's GFS Wave model (wind-only fallback) and gusts from `gust-surface`; monitoring follows the boat (location watch, waypoints reached within 0.1 NM); daylight arrival judged by sunrise/sunset at the destination in UTC, arrival window in destination local time, slow-down or stand-off suggestion; Start button stale-state fix. 18 new front-end tests (AT-WXM-17…25, AT-SUN-01…05, AT-WIN-01…04); 160/160 pass (PR #15) |
@@ -231,6 +232,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | First push of 2.3.x rejected | GitHub push protection flagged a made-up Twilio account SID in a test | Test value changed; protection not bypassed |
 | `expo install --check` / `expo-doctor` could not reach Expo's servers | Network limits in the container | Checked offline (`EXPO_OFFLINE=1`) and against Expo's config types |
 | Restored 2.6.0 work was not releasable | It was merged onto 2.5.0 without updating lockfiles or tests; workflow files could not be written by that session | Fixed in PR #12 (see Completed) |
+| Creating the 2.7.0 GitHub release | Releases can't be created, edited or deleted from this session type (HTTP 403) | Not worked around: you publish the release; the *Release setup pack* workflow attaches the pack |
 | Deleting merged branches | The session's GitHub proxy refused branch deletion (HTTP 403) | Not worked around; delete them on GitHub (Branches page) |
 | Workflow linter (actionlint) not run | Installing it was blocked by the session's permission check | Fix verified by GitHub's own run on `main` instead |
 | Not tested in the session | No Docker daemon or PowerShell in the container; no phone | Docker images built in CI; PowerShell installers, push delivery and the compass still untested |
@@ -240,7 +242,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | Item | Who | Notes |
 |---|---|---|
 | Merge 2.7.0 (offline package pack) | You | Branch `claude/inspiring-goodall-lvfwa1` |
-| Make the pack on your computer | You | After cloning: `npm run setup:pack` once while online, then `npm run setup` |
+| Publish release 2.7.0 after the merge | You | GitHub → Releases → Draft a new release, tag `2.7.0` on `main`; the workflow attaches the pack (or run `npm run setup:pack` locally) |
 | Test 2.6.1 at sea or with a simulated location | You / next | Wave heights need a Windy key with access to the GFS Wave model; location tracking needs the permission |
 | Set `AZURE_WEBAPP_PUBLISH_PROFILE` and the App Settings, set `AZURE_DEPLOY` to `true`, then deploy | You | `DEPLOYMENT.md`, Option A, steps 3–6 |
 | Rotate the Zernio API key; configure Meta WhatsApp, Zernio and SMTP | You | Keys only in `backend/.env`, App Settings or `deploy/.env` |

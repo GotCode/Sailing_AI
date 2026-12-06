@@ -120,8 +120,10 @@ The pack holds every platform's native packages, so one made on Linux installs o
 macOS. It is ignored by git and Docker: copy the `setup/` folder to another clone of the same
 commit to install there. Re-pack after a pull that changes `package-lock.json` or
 `backend/package-lock.json` (an out-of-date pack is never used). `npm run web`, `npm start` and
-`npm run dev` (backend) check the dependencies first and install only when needed. Details:
-`setup/README.md`.
+`npm run dev` (backend) check the dependencies first and install only when needed. Each
+published GitHub release (from 2.7.0) also carries the pack as a download,
+`sailing-ai-<version>-setup-pack.zip`, attached by `.github/workflows/release-setup-pack.yml`:
+extract it in the repository root and run `npm run setup`. Details: `setup/README.md`.
 
 ## Configuration reference
 
