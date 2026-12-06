@@ -1,12 +1,14 @@
 # Feature Gap Review — README vs. Implementation
 
-**Date:** 2026-12-01, gap status updated 2026-12-04 (2.6.0) · **Scope:** root app (`App.tsx`, `src/`), `backend/`, docs. The stale nested `Sailing_AI/` duplicate has been deleted. All of its files matched the repo's committed history.
+**Date:** 2026-12-01, gap status updated 2026-12-04 (2.6.0), configuration and setup review added 2026-12-06 (2.7.0) · **Scope:** root app (`App.tsx`, `src/`), `backend/`, docs. The stale nested `Sailing_AI/` duplicate has been deleted. All of its files matched the repo's committed history.
 
 Legend: ✅ implemented · 🟡 partial · ❌ missing · 🔧 fixed in this change
 
 ## 1. Summary
 
 The sailing logic (sail recommendations, polars, navigation maths, GPX, weather alert rules) is largely implemented. The main gap was **integration between the app and the cloud backend**: the backend exposed auth, route sync, polar storage, weather history and notifications, but the app was hard-wired to offline demo mode and never called most of those endpoints. As of 2.6.0 every gap in section 3 is implemented and covered by acceptance tests. Two safety defects in the navigation logic were also found and fixed.
+
+The features are built, but the system is not yet set up to run in production: accounts, credentials, keys, store assets and operational settings are still missing. Section 6 lists that configuration and setup work.
 
 ## 2. Feature matrix
 
@@ -86,3 +88,53 @@ Not yet verified on a device: push delivery (needs an EAS project, APNs/FCM cred
 - CORS is open unless `CORS_ORIGINS` is set — set it in production (the Docker stack uses same-origin via nginx, so it isn't needed there).
 - `express-validator`'s `normalizeEmail()` strips dots from Gmail addresses; existing accounts depend on it, so it was left as-is.
 - `calculateETA` returns 0 when speed ≤ 0, which can read as "arrived"; the UI should show "—".
+
+## 6. Configuration and setup still to do (reviewed 2026-12-06, 2.7.0)
+
+The code is complete, but these items are not configured yet. Most need an account, a key or a decision from you; the rows marked **Repo** need a change in this repository. Checked against `backend/.env.example`, `.env.example`, `deploy/.env.example`, `deploy/docker-compose.yml`, `installers/backend/install.sh` / `install.ps1`, `app.json`, `app.config.js`, `eas.json`, the workflows, and the settings the code reads (`process.env.*`).
+
+Owner: **You** means an account, a credential or a choice outside the repository; **Repo** means a change in this repository.
+
+### 6.1 Repository and CI
+
+| ID | Priority | Missing | What to do | Owner |
+|---|---|---|---|---|
+| C-01 | High | `main` has **no branch protection** (GitHub reports "Branch not protected"). A direct push skips the CI acceptance tests, which rule 8 requires, and starts the deploy workflow. | Settings → Branches: protect `main`, require pull requests and the `ci.yml` checks (`frontend`, `backend`, `docker`) to pass. | You |
+| C-02 | High | Azure deploy is switched off: the `AZURE_WEBAPP_PUBLISH_PROFILE` secret and the `AZURE_DEPLOY` variable are not set. The Web App name `lagoon440-api` is hard-coded in `azure-deploy.yml`, and App Service names are global, so it may be taken. | Create the Web App. If its name isn't `lagoon440-api`, change `app-name` in the workflow. Add the secret, set App Settings (`JWT_SECRET`, `MONGODB_URI`, `NODE_ENV=production`, `TRUST_PROXY=1`, `CORS_ORIGINS`), set `AZURE_DEPLOY=true`, run `npm --prefix backend run seed` once. See `DEPLOYMENT.md` Option A. | You (+ Repo if renamed) |
+| C-03 | Low | `SECURITY.md` is GitHub's unedited template (versions 5.1.x / 4.0.x, no contact). | Supported versions (2.7.x) and a private way to report vulnerabilities. | Repo |
+
+### 6.2 Backend server configuration
+
+| ID | Priority | Missing | What to do | Owner |
+|---|---|---|---|---|
+| C-04 | **Safety** | Messaging providers have no real credentials, so SMS, WhatsApp and email alerts are not sent. The Zernio key that was shared in chat has not been rotated yet. | Meta: approved UTILITY template with two variables, System User token, Phone Number ID. Zernio: rotate the key, set the SMS number (US numbers need 10DLC or toll-free registration) and the WhatsApp account. Then send a test alert on each channel. | You |
+| C-05 | **Safety** | No SMTP server is set up for email alerts. The `.env` that `installers/backend/install.sh` and `install.ps1` create has no `SMTP_*` or `MAIL_FROM` lines, so native installs don't show the option. | Pick an SMTP provider (with SPF/DKIM on the sending domain) and set `SMTP_URL` or `SMTP_*` and `MAIL_FROM`. **Repo:** add the SMTP lines to both installer templates. | You + Repo |
+| C-06 | Medium | Some settings the API reads can't be set in the Docker stack: `ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE`, `META_WHATSAPP_TEMPLATE_LANGUAGE`, `ZERNIO_API_URL`, `IOS_BUNDLE_ID`, `ANDROID_PACKAGE` and the rate-limit settings are not passed through in `deploy/docker-compose.yml` and are not listed in `deploy/.env.example` or the installer templates. A WhatsApp template in any language other than `en_US` can't be used there. | **Repo:** pass them through (empty defaults) and list them in `deploy/.env.example` and the installer templates. | Repo |
+| C-07 | Low | `PASSKEY_RATE_LIMIT_MAX` (default 20) is read by `routes/passkeys.ts` but is not documented anywhere. | **Repo:** add it to the configuration reference in `docs/INSTALLATION.md` and to `backend/.env.example`. | Repo |
+| C-08 | Low | Some documented settings are never read by the code: `WINDY_API_KEY` (forecasts are fetched on the device with the user's own key) and `AZURE_STORAGE_CONNECTION_STRING`. They appear in `backend/.env.example`, `deploy/.env.example`, `docker-compose.yml`, the installers, `backend/azure-deploy.md` and `PACKAGE_INFO.md`, so operators set keys that do nothing. | Decide whether to keep `WINDY_API_KEY` for the planned backend weather agent. **Repo:** mark both as unused, or remove them once you approve (rule 11). | You → Repo |
+| C-09 | Medium | Production passkeys and CORS are not configured. The defaults are `localhost` (the installers default to origin `http://localhost:8081`), and `CORS_ORIGINS` is open on Azure and on native installs. | Set `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS` and `CORS_ORIGINS` to the public HTTPS domain. Native passkeys also need `APPLE_TEAM_ID` and `ANDROID_CERT_SHA256`, the SHA-256 of the EAS signing certificate (see C-13). `deploy/server.*` with a domain sets the passkey values itself. | You |
+| C-10 | High | There is no database backup for the Docker stack (`mongo-data` volume) or for native installs. Only Cosmos DB backups are described. Native installs also connect to MongoDB without a password by default. | Schedule `mongodump` (or volume snapshots) with an off-site copy and a test restore. Enable MongoDB authentication on native servers. **Repo:** add a `backup` command to `deploy/server.*` and document it. | You + Repo |
+| C-11 | Medium | Server health isn't monitored. If the API goes down, server-sent alerts stop with no warning. Docker logs grow without limit. | Add an uptime check on `/api/health` that alerts you (Azure availability test, or any uptime monitor). **Repo:** add log rotation (`logging: max-size`) to `docker-compose.yml`. | You + Repo |
+
+### 6.3 Front-end (Web, iOS, Android)
+
+| ID | Priority | Missing | What to do | Owner |
+|---|---|---|---|---|
+| C-12 | **Safety** | No Windy key is preset. Each user enters their own Windy API key in **Settings** on each device. It is kept on the device and is not synced with the profile, so on a new device weather monitoring has no forecasts until a key is entered. | Tell users in the onboarding/README. Decide whether to sync the key with the profile or move forecasts to the backend agent (see C-19). | You → Repo |
+| C-13 | High | There is no EAS project. `app.json` / `eas.json` have no `extra.eas.projectId` or `owner`, so phone builds can't be made and devices can't get push tokens. | `eas login`, `eas init` (writes the project id), or set `EAS_PROJECT_ID`. Create the EAS environment variables for **every** profile you build. `docs/INSTALLATION.md` shows only `preview`; `production` needs `EXPO_PUBLIC_API_URL`, the Maps keys and `EXPO_PUBLIC_PASSKEY_RP_ID` too. | You |
+| C-14 | **Safety** | No push credentials: there is no APNs key, no FCM V1 service account and no `google-services.json` (`android.googleServicesFile` isn't set). Without them, push weather alerts can't reach phones. | `eas credentials`: upload an APNs key (Apple Developer account) and the FCM V1 key; add the Firebase `google-services.json` (git-ignored, or as an EAS file variable) and reference it in `app.config.js`. Then test delivery on a device. | You (+ Repo for `googleServicesFile`) |
+| C-15 | High | The app icon, adaptive icon, splash and favicon in `assets/` are **1×1-pixel placeholders** (70 bytes). The app stores will reject the build, and the installed app shows a blank icon. | Supply a 1024×1024 icon, a 1024×1024 adaptive-icon foreground, a splash image and a favicon. | You |
+| C-16 | Medium | App store submission isn't set up: `submit.production` in `eas.json` is empty. There is no App Store Connect app (`ascAppId`), no Google Play service-account key, no privacy policy URL and no Play data-safety form. The app uses location and an account, so both stores require a privacy policy. | Create the store listings, add the submit settings to `eas.json` (the key file stays out of git) and publish a privacy policy. | You + Repo |
+| C-17 | Medium | No Google Maps keys are set (web, Android, iOS), so the map falls back to the offline chart. The Android key must be restricted to the EAS signing certificate's SHA-1. | Create the keys as described in `docs/GOOGLE_MAPS_SETUP.md`. Set `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` in `deploy/.env` / the web build, and the native keys as EAS secrets. | You |
+| C-18 | Medium | Phone apps don't know where the server is. `EXPO_PUBLIC_API_URL` defaults to `http://localhost:3000/api`, which a phone can't reach. Native passkeys stay hidden until `EXPO_PUBLIC_PASSKEY_RP_ID` is set. | Set both for each EAS profile to the server's public HTTPS address (`deploy/server.*` prints it). | You |
+| C-19 | **Safety** | Weather monitoring runs only while the app is open. There is no background task (`expo-task-manager`, background location, `UIBackgroundModes`) and no backend monitoring agent, so with the app closed no alerts are checked. | Decide: either background tasks in the app (location permission "Always", review by the stores), or the backend agent from `docs/TRACK.md` "Open work" (App Service B1 with Always On and a server-side `WINDY_API_KEY`). Until then, tell skippers to keep the app open. | You → Repo |
+
+### 6.4 Not yet verified
+
+These are set up in code but have not been tested end to end on real infrastructure. Each needs the items above first.
+
+- Push delivery and the Magnetometer heading on iOS and Android devices (needs C-13, C-14).
+- The Docker stack running on a server, in LAN and HTTPS mode (CI only builds the images).
+- Azure deployment (C-02) and the seeded default polar in the production database.
+- One live alert through each channel: Meta WhatsApp, Zernio SMS and backup WhatsApp, and email (C-04, C-05).
+- Passkeys on a real domain from web, iOS and Android (C-09).
