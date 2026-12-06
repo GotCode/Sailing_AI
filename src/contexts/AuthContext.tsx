@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL, DEMO_MODE } from '../config/api';
 import { setAuthToken, clearAuthToken } from '../services/notificationApi';
 import { signInWithPasskey } from '../services/passkeyApi';
+import * as passwordResetApi from '../services/passwordReset';
 import { isCloudEnabled, setSession } from '../services/session';
 import { registerDeviceForPush, unregisterDeviceFromPush } from '../services/pushNotifications';
 import { requestSync } from '../services/routeStore';
@@ -39,6 +40,10 @@ interface AuthContextType {
   /** Password-less sign-in with a passkey saved on this device */
   loginWithPasskey: () => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
+  /** Emails a reset link; returns the message to show (the same whether or not the account exists). */
+  requestPasswordReset: (email: string) => Promise<string>;
+  /** Sets a new password from an emailed link or code and signs in at once. Returns the passkey count. */
+  resetPassword: (resetToken: string, password: string) => Promise<number>;
   logout: () => Promise<void>;
   updateUser: (user: User) => void;
 }
@@ -243,6 +248,27 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     startSession(data.token, data.user);
   };
 
+  const requestPasswordReset = async (email: string) => {
+    if (DEMO_MODE) {
+      throw new Error('Password reset needs a Sailing AI account - demo mode is on.');
+    }
+    return passwordResetApi.requestPasswordReset(email);
+  };
+
+  const resetPassword = async (resetToken: string, password: string) => {
+    if (DEMO_MODE) {
+      throw new Error('Password reset needs a Sailing AI account - demo mode is on.');
+    }
+    const data = await passwordResetApi.resetPassword(resetToken, password);
+    // Signed in straight away with the new session (other devices were signed out)
+    await AsyncStorage.setItem('authToken', data.token);
+    await AsyncStorage.setItem('user', JSON.stringify(data.user));
+    setToken(data.token);
+    setUser(data.user);
+    startSession(data.token, data.user);
+    return data.passkeyCount ?? 0;
+  };
+
   const logout = async () => {
     try {
       // Stop alerts for this account arriving on this device
@@ -274,6 +300,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         login,
         loginWithPasskey,
         register,
+        requestPasswordReset,
+        resetPassword,
         logout,
         updateUser,
       }}

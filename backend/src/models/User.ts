@@ -27,6 +27,8 @@ export interface IUser extends Document {
   pushTokens: string[];
   /** Random WebAuthn user handle (base64url); created when the first passkey is added */
   webauthnUserId?: string;
+  /** Set when the password is reset: sign-in tokens issued before it are no longer accepted */
+  passwordChangedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -74,6 +76,7 @@ const UserSchema = new Schema<IUser>(
     },
     pushTokens: [{ type: String }],
     webauthnUserId: { type: String, unique: true, sparse: true },
+    passwordChangedAt: { type: Date },
   },
   {
     timestamps: true,
