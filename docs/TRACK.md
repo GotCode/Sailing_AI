@@ -9,7 +9,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | Area | Status |
 |---|---|
-| `main` | 2.8.0, CI green; PR #23 (docs only) ready to merge (front-end and backend type check, front-end 179 tests, backend 168 tests, Docker image builds) |
+| `main` | 2.8.0, CI green (front-end and backend type check, front-end 179 tests, backend 168 tests, Docker image builds); PR #23 (docs only) ready to merge |
 | Release download | No `2.8.0` release yet (publish one to get its pack). Release `2.7.0` (tag on `149e727`) has `sailing-ai-2.7.0-setup-pack.zip` (256 MB) and its `.sha256`, attached by the *Release setup pack* workflow (first run passed, 2026-12-06 20:38) |
 | Azure deploy | **Switched off** (repository variable `AZURE_DEPLOY` not set). The workflow passes on `main` (runs for `331169f`, `89e79eb`, `149e727`, `8dff1ec`, `ae9be42` and `cfbaab4`: install, build, tests and packaging pass; deploy skipped). To deploy: set the `AZURE_WEBAPP_PUBLISH_PROFILE` secret, set `AZURE_DEPLOY` to `true`, re-run the workflow (see `DEPLOYMENT.md`, Option A, step 4) |
 | Docker stack | Images build in CI; not yet run on a server |
