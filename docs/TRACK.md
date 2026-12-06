@@ -9,7 +9,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | Area | Status |
 |---|---|
-| `main` | 2.8.0, CI green (front-end and backend type check, front-end 179 tests, backend 168 tests, Docker image builds) |
+| `main` | 2.8.0, CI green; PR #23 (docs only) ready to merge (front-end and backend type check, front-end 179 tests, backend 168 tests, Docker image builds) |
 | Release download | No `2.8.0` release yet (publish one to get its pack). Release `2.7.0` (tag on `149e727`) has `sailing-ai-2.7.0-setup-pack.zip` (256 MB) and its `.sha256`, attached by the *Release setup pack* workflow (first run passed, 2026-12-06 20:38) |
 | Azure deploy | **Switched off** (repository variable `AZURE_DEPLOY` not set). The workflow passes on `main` (runs for `331169f`, `89e79eb`, `149e727`, `8dff1ec`, `ae9be42` and `cfbaab4`: install, build, tests and packaging pass; deploy skipped). To deploy: set the `AZURE_WEBAPP_PUBLISH_PROFILE` secret, set `AZURE_DEPLOY` to `true`, re-run the workflow (see `DEPLOYMENT.md`, Option A, step 4) |
 | Docker stack | Images build in CI; not yet run on a server |
@@ -33,6 +33,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | 2.6.0 | 2026-12-04 | #12 | `claude/inspiring-goodall-lvfwa1` (work restored from `Claude-did-silly-work-and-forgot-real-stuff`) | All feature gaps (route sync, push tokens, profile sync, cloud polars, weather history, polar curves, compass, email alerts, arrival estimate), Mixed mode speed vs comfort, passkeys, Google Maps, installers (Docker, Linux/Windows services, web/mobile builds), CI workflow, `docs/` |
 | 2.6.0 | 2026-12-04 | #13 | `claude/inspiring-goodall-lvfwa1` | Deploy workflow startup failure fixed (`runner` context moved to the test step) |
 | 2.6.0 | 2026-12-04 | #14 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker, session history, architecture diagram, deployment options |
+| 2.8.0 | 2026-12-06 | #23 (ready to merge) | `code4food/modest-allen-5fbd56` | Docs only: this tracker updated for PRs #21 and #22; new rule: update this tracker in each PR after CI passes and before the merge (`CLAUDE.md`) |
 | 2.8.0 | 2026-12-06 | #21 | `code4food/modest-allen-5fbd56` | Type check in CI: front-end `tsc` errors fixed (30 → 0; route summary total miles always 0, waypoints without `coordinates`); `npm run typecheck` runs before the tests in the front-end and backend CI jobs; no version change |
 | 2.8.0 | 2026-12-06 | #22 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker updated for PR #20 and 2.8.0 on `main` |
 | 2.8.0 | 2026-12-06 | #20 | `claude/inspiring-goodall-lvfwa1` | Password reset by email: *Forgot password?* emails a single-use link (Web) and code (phone apps), valid 30 minutes, stored hashed; the new password signs in at once and signs out other devices; passkeys kept and offered on the reset screens; no account enumeration, per-account and per-IP limits; `APP_WEB_URL`, `PASSWORD_RESET_TTL_MINUTES`, `PASSWORD_RESET_RATE_LIMIT_MAX`; AT-RESET-01…12, AT-PWRESET-01…10 |
@@ -45,6 +46,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | PR | Merged (UTC) | Branch | Title |
 |---|---|---|---|
+| #23 | **Ready to merge** (CI passed 2026-12-06 22:00 on `8a931f3`) | `code4food/modest-allen-5fbd56` | Docs: TRACK.md for PR #21; update TRACK.md in each PR before merge |
 | #21 | 2026-12-06 21:49 | `code4food/modest-allen-5fbd56` | Fix front-end type errors and run the type check in CI |
 | #22 | 2026-12-06 21:43 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md, PR #20 merged, 2.8.0 on main, PR #19 open |
 | #20 | 2026-12-06 21:35 | `claude/inspiring-goodall-lvfwa1` | Release 2.8.0: password reset by email, immediate sign-in, passkeys kept |
@@ -79,7 +81,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | `Claude-did-silly-work-and-forgot-real-stuff` | Merged (through #12) | The 2.6.0 feature-gap work; can be deleted |
 | `claude/compassionate-brahmagupta-8t9dny` | Merged | 2.2.1 docs |
 | `Meta-WhatsApp-shit` | **Not merged** (1 commit) | Parked first attempt at Meta WhatsApp (an earlier 2.4.0); superseded by 2.5.0. Keep or delete |
-| `code4food/modest-allen-5fbd56` | Merged (through #21) | Session 9: TypeScript type check fixed (front end 30 errors → 0) and run in CI for front end and backend; no version change; recreated from `main` for the docs update |
+| `code4food/modest-allen-5fbd56` | Merged (through #21); PR #23 open, ready to merge | Session 9: TypeScript type check fixed (front end 30 errors → 0) and run in CI for front end and backend (#21); recreated from `main` for the tracker update and the new tracker rule (#23); no version change |
 | `claude/modest-fermat-boi86k` | **Not merged** (2 commits), reviewed 2026-12-04 | "Move weather monitoring to a backend agent". Starts from 1.0.0, so it can't be merged. Its wave heights, sunrise/sunset daylight check and position updates are ported in 2.6.1; the backend agent itself (with lost-contact warning, forecast back-off, check-in interval, server-side `WINDY_API_KEY`) is not. 2.6.1 is merged, so it can be deleted, unless you want it as a reference for the agent |
 
 ## Open work
@@ -144,6 +146,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | 2026-12-06 | Session 9 | Front-end `tsc` had 30 errors that CI never saw (CI ran only Jest). Fixed them all; **decision:** `npm run typecheck` runs in CI before the tests for the front end and the backend, so type errors now fail the build |
 | 2026-12-06 21:49 | Session 9 | PR #21 merged (`cfbaab4`) after all three checks passed, including the new *Type check* steps; CI and *Deploy to Azure* pass on `main` with the deploy skipped |
 | 2026-12-06 | Session 9 | **Decision (owner):** update this tracker inside each PR, after its CI passes and before it is merged (see [How to update this file](#how-to-update-this-file)); no more separate docs-only PRs after a merge. Recorded in `CLAUDE.md` |
+| 2026-12-06 22:00 | Session 9 | PR #23: all three checks passed on `8a931f3`; first PR recorded under the new rule (this row, pushed before the merge) |
 
 ### Before session tracking (2025-11 to 2026-04)
 
