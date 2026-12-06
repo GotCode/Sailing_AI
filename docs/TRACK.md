@@ -143,6 +143,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | 2026-12-06 | Session 9 | Front-end `tsc` had 30 errors that CI never saw (CI ran only Jest). Fixed them all; **decision:** `npm run typecheck` runs in CI before the tests for the front end and the backend, so type errors now fail the build |
 | 2026-12-06 21:43 | Session 6 | PR #22 merged (this tracker, `4bcad07`) |
 | 2026-12-06 21:49 | Session 6, Session 9 | **PR #21 reviewed and merged** (`cfbaab4`). Review (Session 6): every change checked against the code (`legDistance` is the leg from the previous waypoint in NM, so the total-miles fix is right; the removed `mapButton` styles were overridden by later definitions); on the PR head, after it took in 2.8.0: type check 0 errors front end and backend, front-end 179, backend 168 and GPX tests pass; all six tabs clicked through in the Web app with no page errors. All three CI checks passed. Found while reviewing: the `run-sailing-ai` skill's test password `Review123!` is shorter than the 12-character rule, so its driver can't register a new user |
+| 2026-12-06 | Session 6 | `run-sailing-ai` skill: test password changed to `Review-harbour-2026` (12+ characters) in `driver.mjs` and `SKILL.md`; test counts in the skill updated (front end 179, backend 168) |
 
 ### Before session tracking (2025-11 to 2026-04)
 
@@ -263,7 +264,6 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 
 | Item | Who | Notes |
 |---|---|---|
-| `run-sailing-ai` test password | Next | `.claude/skills/run-sailing-ai/driver.mjs` uses `Review123!` (10 characters); since 2.6.0 registration needs 12, so on a fresh database the driver stops with "login failed: HTTP 401". Use a 12+ character password there and in the skill's `SKILL.md` |
 | Type-check test files | Later | From PR #21: `__tests__/` is excluded from `tsconfig.json` and ts-jest runs with `diagnostics: false`, so test files are not type-checked |
 | Password reset on the server | You | Set the SMTP settings (`SMTP_URL` or `SMTP_*`, `MAIL_FROM`) and `APP_WEB_URL` in App Settings or `deploy/.env` |
 | PR #19 (2.7.1) | You / next | Update it from `main` and give it a version after 2.8.0, then review and merge |

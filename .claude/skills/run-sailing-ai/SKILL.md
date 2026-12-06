@@ -28,7 +28,7 @@ The first run pulls `mongo:7` (about 1 min). After that it takes ~5 s:
 .claude/skills/run-sailing-ai/start.sh
 ```
 
-Drive the UI. It registers `review@example.com` / `Review123!` (OK if it already
+Drive the UI. It registers `review@example.com` / `Review-harbour-2026` (OK if it already
 exists), signs in, clicks each tab and saves full-page screenshots in
 `.run-logs/shots/` (gitignored). It prints `ok` or `ERROR: <page error>` per tab
 and exits 1 if any uncaught page error happened, or 2 if sign-in failed:
@@ -52,7 +52,7 @@ curl -s localhost:3000/api/health
 ```
 
 ```bash
-TOKEN=$(curl -s -X POST localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"email":"review@example.com","password":"Review123!"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).token')
+TOKEN=$(curl -s -X POST localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"email":"review@example.com","password":"Review-harbour-2026"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).token')
 curl -s localhost:3000/api/routes -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -74,7 +74,9 @@ npm run test:backend
 npm test
 ```
 
-The backend has 155 tests in 15 suites. The API acceptance suites use mongodb-memory-server, which downloads a MongoDB binary on the first run (or set `MONGODB_URI_TEST` to a running MongoDB). The frontend has 142 tests in 13 suites (`npm test`, Jest in Node with native modules mocked).
+The backend has 168 tests in 16 suites. The API acceptance suites use mongodb-memory-server, which downloads a MongoDB binary on the first run (or set `MONGODB_URI_TEST` to a running MongoDB). The frontend has 179 tests in 16 suites (`npm test`, Jest in Node with native modules mocked). CI also runs `npm run typecheck` and `npm run typecheck:backend`, which must report 0 errors.
+
+The test account's password must meet the app's 12-character rule; a shorter one can't register, and the driver then exits 2 with `login failed: HTTP 401`.
 
 ## Run (human path)
 
