@@ -122,6 +122,11 @@ function Get-LanAddress {
 
 # ---------------------------------------------------------------- docker helpers
 function Assert-Docker {
+  # Judge these checks by their exit code only. Under 'Stop', Windows PowerShell 5.1 turns the
+  # redirected error text of a failing native command (e.g. Docker Desktop not running) into a
+  # NativeCommandError and the friendly messages below are never shown. Local to this function;
+  # throw still stops the script.
+  $ErrorActionPreference = 'Continue'
   if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     throw 'Docker is not installed. Install Docker Desktop: https://www.docker.com/products/docker-desktop/'
   }

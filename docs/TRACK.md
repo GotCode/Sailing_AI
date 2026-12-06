@@ -3,16 +3,16 @@
 Progress of the Sailing AI (Lagoon 440) project: releases, pull requests, branches and open
 work. Dates are UTC, from GitHub (when a pull request was merged, or when a commit reached `main`).
 
-**Current release:** 2.8.0 on `main` (released in PR #20; `main` at `0eb558e` after PR #23); **2.8.1 ready to merge** in PR #19; latest GitHub release `2.7.0` (with the offline package pack) · **Last updated:** 2026-12-06 · [Session history](#session-history-chronological)
+**Current release:** 2.8.1 on `main` (merge commit `9cb647c`, PR #19); **2.8.2 ready to merge** in PR #25; latest GitHub release `2.7.0` (with the offline package pack) · **Last updated:** 2026-12-06 · [Session history](#session-history-chronological)
 
 ## Current status
 
 | Area | Status |
 |---|---|
-| `main` | 2.8.0, CI green (type check front end and backend 0 errors, front-end 179 tests, backend 168 tests, Docker image builds). Since PR #21 CI fails on any TypeScript error. PR #19 (2.8.1) ready to merge: CI passed on `3083f78` (front-end 204 tests, backend 168, type check 0 errors) |
+| `main` | 2.8.1, CI green (type check front end and backend 0 errors, front-end 204 tests, backend 168 tests, Docker image builds). Since PR #21 CI fails on any TypeScript error. PR #25 (2.8.2) ready to merge: CI passed 2026-12-06 22:25 on `a9f0c5d` (front-end 207 tests, backend 168, type check 0 errors, Docker images) |
 | Release download | No `2.8.0` release yet (publish one to get its pack). Release `2.7.0` (tag on `149e727`) has `sailing-ai-2.7.0-setup-pack.zip` (256 MB) and its `.sha256`, attached by the *Release setup pack* workflow (first run passed, 2026-12-06 20:38) |
 | Azure deploy | **Switched off** (repository variable `AZURE_DEPLOY` not set). The workflow passes on `main` (runs for `331169f`, `89e79eb`, `149e727`, `8dff1ec`, `ae9be42` and `cfbaab4`: install, build, tests and packaging pass; deploy skipped). To deploy: set the `AZURE_WEBAPP_PUBLISH_PROFILE` secret, set `AZURE_DEPLOY` to `true`, re-run the workflow (see `DEPLOYMENT.md`, Option A, step 4) |
-| Docker stack | Images build in CI; not yet run on a server |
+| Docker stack | Images build in CI. Being tried on the owner's Windows PC (2026-12-06): that PC enforces `AllSigned`, so `deploy\server.ps1` runs as `powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\server.ps1 <command>`, and Docker Desktop must be running (with it stopped, the script crashed instead of saying so: fixed in 2.8.2). Backup not yet run there |
 | Phone apps | Not yet built with EAS; push delivery and the compass not yet tested on a device |
 | Password reset | In the app and API since 2.8.0; needs the SMTP settings and `APP_WEB_URL` on the server (without SMTP the app says reset is unavailable) |
 | Messaging | Code complete (Meta WhatsApp primary, Zernio SMS and backup WhatsApp, SMTP email); needs real provider keys in App Settings or `deploy/.env` |
@@ -33,7 +33,8 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | 2.6.0 | 2026-12-04 | #12 | `claude/inspiring-goodall-lvfwa1` (work restored from `Claude-did-silly-work-and-forgot-real-stuff`) | All feature gaps (route sync, push tokens, profile sync, cloud polars, weather history, polar curves, compass, email alerts, arrival estimate), Mixed mode speed vs comfort, passkeys, Google Maps, installers (Docker, Linux/Windows services, web/mobile builds), CI workflow, `docs/` |
 | 2.6.0 | 2026-12-04 | #13 | `claude/inspiring-goodall-lvfwa1` | Deploy workflow startup failure fixed (`runner` context moved to the test step) |
 | 2.6.0 | 2026-12-04 | #14 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker, session history, architecture diagram, deployment options |
-| 2.8.1 | 2026-12-06 | #19 (ready to merge) | `code4food/dazzling-shannon-upvcp6` | Configuration and setup review (`docs/FEATURE_GAP_REVIEW.md` section 6, C-01 – C-19) and its repository-side fixes: Docker and installers pass through every setting the API reads (incl. the 2.8.0 password-reset settings), installers write the SMTP settings, unused `WINDY_API_KEY` / `AZURE_STORAGE_CONNECTION_STRING` removed, **database backup and restore** (`deploy/server.sh` / `server.ps1` `backup` / `restore`), log rotation for every container, Android `googleServicesFile` from `GOOGLE_SERVICES_JSON`; AT-CONFIG-01…08, AT-BACKUP-01…09 |
+| 2.8.2 | 2026-12-06 | #25 (ready to merge) | `code4food/dazzling-shannon-upvcp6` | Windows scripts show their own error messages: with Docker Desktop stopped, `deploy\server.ps1` crashed with a raw `NativeCommandError` (Windows PowerShell 5.1 under `$ErrorActionPreference = 'Stop'`) instead of "Start Docker Desktop and try again"; `installers\frontend\build-mobile.ps1`'s `eas login` check had the same fault. AT-PWSH-01…03 |
+| 2.8.1 | 2026-12-06 | #19 | `code4food/dazzling-shannon-upvcp6` | Configuration and setup review (`docs/FEATURE_GAP_REVIEW.md` section 6, C-01 – C-19) and its repository-side fixes: Docker and installers pass through every setting the API reads (incl. the 2.8.0 password-reset settings), installers write the SMTP settings, unused `WINDY_API_KEY` / `AZURE_STORAGE_CONNECTION_STRING` removed, **database backup and restore** (`deploy/server.sh` / `server.ps1` `backup` / `restore`), log rotation for every container, Android `googleServicesFile` from `GOOGLE_SERVICES_JSON`; AT-CONFIG-01…08, AT-BACKUP-01…09 |
 | 2.8.0 | 2026-12-06 | #23 | `code4food/modest-allen-5fbd56` | Docs only: new rule, update this tracker in each PR after CI passes and before the merge (`CLAUDE.md`, *How to update this file*); PR #24 recorded; PR #19 branch row brought up to date |
 | 2.8.0 | 2026-12-06 | #24 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker updated for PRs #21 and #22; `run-sailing-ai` test password meets the 12-character rule |
 | 2.8.0 | 2026-12-06 | #21 | `code4food/modest-allen-5fbd56` | No version change: front-end type errors fixed (30 → 0) and `npm run typecheck` run in CI for the front end and backend; route summary total miles fixed (was always 0); `RouteScreen` waypoint coordinates set on add and edit; `PolarChart` highlight at TWA 0 |
@@ -53,7 +54,8 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | #22 | 2026-12-06 21:43 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md, PR #20 merged, 2.8.0 on main, PR #19 open |
 | #21 | 2026-12-06 21:49 | `code4food/modest-allen-5fbd56` | Fix front-end type errors and run the type check in CI |
 | #20 | 2026-12-06 21:35 | `claude/inspiring-goodall-lvfwa1` | Release 2.8.0: password reset by email, immediate sign-in, passkeys kept |
-| #19 | **Ready to merge** (CI passed 2026-12-06 22:14 on `3083f78`) | `code4food/dazzling-shannon-upvcp6` | Release 2.8.1: configuration review, deployment settings, database backups, log rotation, Android push config |
+| #25 | **Ready to merge** (CI passed 2026-12-06 22:25 on `a9f0c5d`) | `code4food/dazzling-shannon-upvcp6` | Release 2.8.2: Windows scripts show their own error messages |
+| #19 | 2026-12-06 22:17 | `code4food/dazzling-shannon-upvcp6` | Release 2.8.1: configuration review, deployment settings, database backups, log rotation, Android push config |
 | #18 | 2026-12-06 20:43 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md, PR #17 merged and release 2.7.0 published with the setup pack |
 | #17 | 2026-12-06 20:29 | `claude/inspiring-goodall-lvfwa1` | Release 2.7.0: offline package pack, dependency check at start, pack attached to releases |
 | #16 | 2026-12-04 08:32 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md, PR #15 merged, 2.6.1 on main, Azure deploy switched off |
@@ -77,9 +79,9 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | Branch | State (2026-12-06) | Notes |
 |---|---|---|
-| `main` | 2.8.0 | Default branch; every push builds and tests the backend, and deploys it to Azure when `AZURE_DEPLOY` is `true` |
+| `main` | 2.8.1 | Default branch; every push builds and tests the backend, and deploys it to Azure when `AZURE_DEPLOY` is `true` |
 | `claude/inspiring-goodall-lvfwa1` | Merged (through #22) | Used for 2.3.0 – 2.8.0, the deploy fix and the docs updates (PRs #8 – #10, #12 – #18, #20, #22); recreated from `main` after each merge |
-| `code4food/dazzling-shannon-upvcp6` | PR #19 ready to merge | Configuration and deployment work, started from `8dff1ec` as 2.7.1; 2.8.0 merged in and the version raised to 2.8.1; `main` (PRs #21 – #24) merged in at `780aaef`; relative-path fix for backup/restore (`3083f78`) |
+| `code4food/dazzling-shannon-upvcp6` | PR #25 ready to merge | Used for 2.8.1 (PR #19, merged 22:17 as `9cb647c`: configuration review and its repository-side fixes, backups, log rotation, Android push setting) and 2.8.2 (PR #25, Windows script error messages); recreated from `main` at `9cb647c` after PR #19 merged |
 | `claude/wonderful-wozniak-utarwe` | Merged | 2.5.0 (PR #11) |
 | `Claude-did-silly-work-and-forgot-real-stuff` | Merged (through #12) | The 2.6.0 feature-gap work; can be deleted |
 | `claude/compassionate-brahmagupta-8t9dny` | Merged | 2.2.1 docs |
@@ -94,7 +96,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | Set `AZURE_WEBAPP_PUBLISH_PROFILE` secret and App Settings | You | Then set the repository variable `AZURE_DEPLOY` to `true` and re-run the *Deploy to Azure* workflow; seed the default polar once |
 | Messaging provider setup | You | Meta WhatsApp template and token, Zernio key (rotate the key shared in chat), SMTP |
 | EAS project and device testing | You / next | `eas init`, push credentials (APNs/FCM), test push delivery and the compass on devices |
-| Configuration and setup checklist | You / Repo | `docs/FEATURE_GAP_REVIEW.md` section 6 (2026-12-06): C-01 – C-19 (repository parts of C-05, C-06, C-07, C-08, C-10, C-11 and C-14 done in 2.8.1 on PR #19; still open for the repository: C-03, C-12, C-16, C-19), covering branch protection, Azure, messaging and SMTP, settings the Docker stack and installers don't pass through, unused settings, database backups, health monitoring, EAS project, push credentials, placeholder app icons, store submission, Maps keys, background monitoring |
+| Configuration and setup checklist | You / Repo | `docs/FEATURE_GAP_REVIEW.md` section 6 (2026-12-06): C-01 – C-19 (repository parts of C-05, C-06, C-07, C-08, C-10, C-11 and C-14 done in 2.8.1, PR #19 merged; still open for the repository: C-03, C-12, C-16, C-19), covering branch protection, Azure, messaging and SMTP, settings the Docker stack and installers don't pass through, unused settings, database backups, health monitoring, EAS project, push credentials, placeholder app icons, store submission, Maps keys, background monitoring |
 | Backend weather-monitoring agent | Decide | `claude/modest-fermat-boi86k` reviewed: its app-side fixes are in 2.6.1. A backend agent would keep alerts working when the app is closed; it needs App Service `B1` with Always On (or an Azure Functions timer) and a server-side `WINDY_API_KEY`. Build it as a new project on current `main`, not by merging that branch |
 | Security follow-ups | Decide | From `docs/FEATURE_GAP_REVIEW.md` §5: breached-password check, change-password endpoint, `expo-secure-store` for tokens, shorter JWTs with refresh, set `CORS_ORIGINS` in production |
 | React Navigation 7 | Next | Fixes known `query-string` / `decode-uri-component` vulnerabilities; major upgrade |
@@ -146,16 +148,21 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | 2026-12-06 20:37 – 20:38 | Owner, Session 6 | Owner published GitHub release **2.7.0**; the *Release setup pack* workflow built, checked (offline install) and attached the pack and checksum on its first run |
 | 2026-12-06 20:43 | Session 6 | PR #18 merged (this tracker, `8dff1ec`) |
 | 2026-12-06 | Session 6 | **Request (owner):** password reset by email, sign in straight after the reset, check passkey support. **Decisions:** single-use 256-bit tokens stored only as SHA-256 hashes, valid 30 minutes; the same reply for every address (no account enumeration) and 3 emails per account per hour; the reset signs in at once and revokes every earlier session (`passwordChangedAt`); passkeys are kept and offered on both reset screens; the email carries the link (Web) and the code (phone apps, no deep-link domain set up yet). **2.8.0** |
+| 2026-12-06 20:56 – 21:24 | Session 10 | Configuration and setup review: `docs/FEATURE_GAP_REVIEW.md` section 6 (C-01 – C-19); PR #19 opened (docs only) |
+| 2026-12-06 21:24 – 21:46 | Session 10 | **Owner:** make the repository-side fixes, then remove the unused settings (`WINDY_API_KEY`, `AZURE_STORAGE_CONNECTION_STRING`) and add the backup command. Done on PR #19 (AT-CONFIG, AT-BACKUP; backup round trip checked against a real MongoDB 7 container); `main` 2.8.0 merged in twice, version 2.8.1 |
 | 2026-12-06 21:35 | Session 6 | **2.8.0** merged (PR #20, `ae9be42`) after all three checks passed; CI and *Deploy to Azure* pass on `main` with the deploy skipped. Checked end to end in the Web app before merging |
 | 2026-12-06 | Session 9 | Front-end `tsc` had 30 errors that CI never saw (CI ran only Jest). Fixed them all; **decision:** `npm run typecheck` runs in CI before the tests for the front end and the backend, so type errors now fail the build |
 | 2026-12-06 21:43 | Session 6 | PR #22 merged (this tracker, `4bcad07`) |
 | 2026-12-06 21:49 | Session 6, Session 9 | **PR #21 reviewed and merged** (`cfbaab4`). Review (Session 6): every change checked against the code (`legDistance` is the leg from the previous waypoint in NM, so the total-miles fix is right; the removed `mapButton` styles were overridden by later definitions); on the PR head, after it took in 2.8.0: type check 0 errors front end and backend, front-end 179, backend 168 and GPX tests pass; all six tabs clicked through in the Web app with no page errors. All three CI checks passed. Found while reviewing: the `run-sailing-ai` skill's test password `Review123!` is shorter than the 12-character rule, so its driver can't register a new user |
 | 2026-12-06 | Session 6 | `run-sailing-ai` skill: test password changed to `Review-harbour-2026` (12+ characters) in `driver.mjs` and `SKILL.md`; test counts in the skill updated (front end 179, backend 168) |
 | 2026-12-06 | Session 9 | **Decision (owner):** update this tracker inside each PR, after its CI passes and before it is merged (see [How to update this file](#how-to-update-this-file)); no more separate docs-only PRs after a merge. Recorded in `CLAUDE.md` |
+| 2026-12-06 21:56 – 22:05 | Owner, Session 10 | Owner ran `server.ps1` on Windows: refused as unsigned (`LocalMachine` policy `AllSigned`, no Group Policy); the one-time `-ExecutionPolicy Bypass` form added to the docs on PR #19 |
 | 2026-12-06 22:00 | Session 9 | PR #23: all three checks passed on `8a931f3`; first PR recorded under the new rule (this row, pushed before the merge) |
 | 2026-12-06 22:03 | Session 6 | PR #24 merged (`54b93e2`: this tracker for PRs #21 and #22, `run-sailing-ai` test password); PR #23 updated from `main` (only `docs/TRACK.md` conflicted) |
 | 2026-12-06 22:07 | Session 6 | PR #23 merged (`0eb558e`) after CI passed on `5d8aafb`; it had been left as a draft, marked ready for review on the owner's request to merge |
 | 2026-12-06 22:10 – 22:14 | Session 6 | **PR #19 reviewed** (owner's request: review and merge). Merged `main` (PRs #21 – #24) into the branch; only `docs/TRACK.md` conflicted. Checked: versions 2.8.1 in every file, change-history rows, blank SMTP lines from the installers leave email off, backup/restore safety (archive checked before it is saved or restored, mode 600, safety backup and confirmation before `--drop`, pruning only with `--keep`). **Bug found and fixed:** `docker compose` runs in `deploy/`, so the help text's `restore deploy/backups/<file>` and any relative `--dir` / `-BackupDir` / `-File` pointed at the wrong folder and stopped with "Could not copy" (nothing changed); both scripts now make them absolute, and the test stand-in for `docker compose cp` fails on a bad path like the real one (AT-BACKUP-09 fails without the fix). On the merged code: type check 0 errors, front-end 204, backend 168 and GPX tests pass; CI passed on `3083f78` at 22:14 |
+| 2026-12-06 22:17 | Owner | **2.8.1** merged (PR #19, `9cb647c`) |
+| 2026-12-06 22:20 – 22:25 | Session 10 | Owner's backup run on Windows: Docker Desktop not running, and `server.ps1` crashed with a raw `NativeCommandError` instead of its own message. Fixed as **2.8.2** (PR #25); CI passed 22:25 on `a9f0c5d` |
 
 ### Before session tracking (2025-11 to 2026-04)
 
@@ -345,6 +352,26 @@ Branch `code4food/modest-allen-5fbd56` · PR #21 (merged 2026-12-06 21:49, `cfba
 - **Decision (owner):** update this tracker in each PR after CI passes and before the merge (PR #23,
   `CLAUDE.md` and *How to update this file*).
 - **Open:** `__tests__/` is excluded from `tsconfig.json` and Jest runs with `diagnostics: false`, so test files are still not type-checked.
+
+### Session 10: Configuration and setup review → 2.8.1, 2.8.2
+
+Branch `code4food/dazzling-shannon-upvcp6` · PR #19 (2.8.1, merged 2026-12-06 22:17, `9cb647c`) · PR #25 (2.8.2)
+
+- **Request (owner):** review the system and list in `docs/FEATURE_GAP_REVIEW.md` all configuration and setup still missing.
+- **Completed:** section 6 of the gap review (C-01 – C-19: repository and CI, backend settings, front-end and stores,
+  not yet verified). Repository-side fixes in 2.8.1: every setting the API reads passed through by the Docker stack and
+  installers (incl. SMTP and, after merging 2.8.0, the password-reset settings) and documented (C-05 – C-07);
+  unused `WINDY_API_KEY` and `AZURE_STORAGE_CONNECTION_STRING` removed with the owner's approval (C-08); `server.sh` /
+  `server.ps1` `backup` and `restore` (C-10); log rotation (C-11); Android `google-services.json` build setting (C-14).
+  Tests AT-CONFIG-01…08, AT-BACKUP-01…09, AT-PWSH-01…03.
+- **Failures found and fixed:** a real-MongoDB test showed `docker compose exec` swallowing the typed restore confirmation
+  (compose calls now read no stdin); relative backup paths (fixed by Session 6 on the same branch); on the owner's PC,
+  `server.ps1` crashed with a raw error when Docker Desktop was stopped (2.8.2).
+- **Decisions (owner):** remove the unused settings (rule 11 approval); backups deleted only with `--keep N`; restore
+  confirms and saves a safety backup first.
+- **Open:** the owner's backup run on Windows (Docker Desktop must be running); the owner's items in gap review
+  section 6 (branch protection, SMTP, Firebase/APNs, icons, scheduled off-site backups, …); PowerShell isn't in CI, so
+  the `.ps1` scripts are checked only in their text.
 
 ## How to update this file
 
