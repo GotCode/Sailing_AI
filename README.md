@@ -1,6 +1,6 @@
-# Lagoon 440 Sailing Application
+# Lagoon 440 Sailing with AI Application
 
-A comprehensive cloud-based mobile application designed for Lagoon 440 catamaran sailing, providing sail configuration recommendations, navigation tracking, route management with real-time wind forecasts, weather monitoring, storm avoidance, and multi-user support.
+A comprehensive AI cloud-based mobile application designed for Lagoon 440 catamaran sailing, providing sail configuration recommendations, navigation tracking, route management with real-time wind forecasts, weather monitoring, storm avoidance, and multi-user support.
 
 ## 🚀 New Features
 
