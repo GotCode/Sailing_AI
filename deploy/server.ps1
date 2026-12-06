@@ -65,6 +65,10 @@ $ErrorActionPreference = 'Stop'
 $DeployDir = $PSScriptRoot
 $EnvFile = Join-Path $DeployDir '.env'
 if (-not $BackupDir) { $BackupDir = Join-Path $DeployDir 'backups' }
+# Paths on the command line are relative to the current folder, but docker compose runs in
+# deploy\ (Push-Location $DeployDir): make them absolute before they are used.
+$BackupDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($BackupDir)
+if ($File) { $File = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($File) }
 
 function Write-Step($msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
 function Write-Note($msg) { Write-Host "    $msg" -ForegroundColor DarkGray }

@@ -46,6 +46,11 @@ while [[ $# -gt 0 ]]; do
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
+# Paths on the command line are relative to the folder the script was started from, but
+# docker compose runs in deploy/ (see compose): make them absolute before they are used.
+abs_path() { if [[ "$1" == /* ]]; then printf '%s' "$1"; else printf '%s/%s' "$PWD" "$1"; fi; }
+BACKUP_DIR="$(abs_path "$BACKUP_DIR")"
+if [[ -n "$RESTORE_FILE" ]]; then RESTORE_FILE="$(abs_path "$RESTORE_FILE")"; fi
 
 step() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 note() { printf '    %s\n' "$*"; }

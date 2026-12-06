@@ -29,7 +29,8 @@ while [[ "$1" == "--env-file" || "$1" == "-f" ]]; do shift 2; done
 case "$1" in
   ps) [[ -n "$FAKE_MONGO_DOWN" ]] || echo mongo; exit 0 ;;
   cp)
-    if [[ "$2" == mongo:* ]]; then printf 'ARCHIVE' > "$3"; else cat "$2" > "$FAKE_STATE/uploaded"; fi
+    # Like docker compose cp: relative paths are relative to its working folder; fails if a path is wrong
+    if [[ "$2" == mongo:* ]]; then printf 'ARCHIVE' > "$3" || exit 1; else cat "$2" > "$FAKE_STATE/uploaded" || exit 1; fi
     exit 0 ;;
   exec)
     cat > /dev/null   # like docker compose exec: consumes stdin
@@ -206,6 +207,22 @@ describeBash('AT-BACKUP: server.sh backup and restore', () => {
     expect(none.status).not.toBe(0);
     expect(none.out).toMatch(/Name the backup to restore/);
   });
+
+  test('AT-BACKUP-09 relative paths work as documented (docker compose runs in deploy/)', () => {
+    const env = setup();
+    // From the repository root, as in the help text: --dir and the restore file relative to it
+    const b = run(env, ['backup', '--dir', 'my-backups']);
+    expect(b.status).toBe(0);
+    const saved = fs.readdirSync(path.join(env.root, 'my-backups'));
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatch(BACKUP_NAME);
+
+    fs.writeFileSync(path.join(env.root, 'good.archive.gz'), 'ARCHIVE');
+    const r = run(env, ['restore', 'good.archive.gz', '--yes']);
+    expect(r.status).toBe(0);
+    expect(fs.readFileSync(path.join(env.state, 'uploaded'), 'utf8')).toBe('ARCHIVE');
+    expect(r.calls.find((c) => c.includes('--drop'))).toBeDefined();
+  });
 });
 
 describe('AT-BACKUP: backups stay private, and server.ps1 follows the same rules', () => {
@@ -217,6 +234,9 @@ describe('AT-BACKUP: backups stay private, and server.ps1 follows the same rules
   test('AT-BACKUP-08 server.ps1 offers backup/restore with the same safety rules', () => {
     const ps = read('deploy/server.ps1');
     expect(ps).toMatch(/ValidateSet\([^)]*'backup', 'restore'\)/);
+    // Relative -BackupDir / -File are made absolute before compose runs in deploy\ (AT-BACKUP-09)
+    expect(ps).toMatch(/\$BackupDir = \$ExecutionContext\.SessionState\.Path\.GetUnresolvedProviderPathFromPSPath\(\$BackupDir\)/);
+    expect(ps).toMatch(/\$File = \$ExecutionContext\.SessionState\.Path\.GetUnresolvedProviderPathFromPSPath\(\$File\)/);
     const backup = ps.slice(ps.indexOf('function Invoke-Backup'), ps.indexOf('function Invoke-Restore'));
     const restore = ps.slice(ps.indexOf('function Invoke-Restore'), ps.indexOf('function Wait-Healthy'));
     // Archives move only with `docker compose cp` (a PowerShell redirect would corrupt binary data)
