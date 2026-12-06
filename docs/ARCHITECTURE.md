@@ -78,6 +78,7 @@ flowchart LR
 | `src/config/maps.ts` | Google Maps keys/flags, default map type |
 | `src/contexts/AuthContext.tsx` | Password and passkey login, register, logout, token persistence, hands token to API clients |
 | `src/services/passkeyApi.ts`, `passkeyClient(.web).ts` | Passkey ceremonies (native via react-native-passkey, web via WebAuthn) and backend calls |
+| `src/services/passwordReset.ts`, `src/screens/PasswordResetScreens.tsx` | Password reset by email: reads `?reset=` links and pasted codes, Forgot / Reset screens, signs in with the returned session |
 | `src/components/PasskeyManager.tsx` | Profile section to add / rename / remove passkeys |
 | `src/utils/sailingCalculations.ts` | Apparent wind, sail recommendation, preventer, storm tactics, distance/bearing/ETA, tide vector, **course to steer** |
 | `src/data/lagoon440Polar.ts` | Factory polar (6 sail configs), interpolation, VMG, reefing table |
@@ -95,11 +96,12 @@ flowchart LR
 
 ## 4. Backend API
 
-Base path `/api`. All routes except `auth/register`, `auth/login`, `health` and `polars/default/lagoon440` require `Authorization: Bearer <JWT>`. Every query is scoped by the authenticated `userId`.
+Base path `/api`. All routes except `auth/register`, `auth/login`, `auth/password/*`, `health` and `polars/default/lagoon440` require `Authorization: Bearer <JWT>`. Every query is scoped by the authenticated `userId`.
 
 | Method & path | Purpose |
 |---|---|
 | `POST /auth/register`, `POST /auth/login` | Create account / sign in (rate limited) → JWT (30 d) |
+| `POST /auth/password/forgot`, `POST /auth/password/reset/verify`, `POST /auth/password/reset` | Password reset by email: single-use link/code (30 min, hashed), new password → JWT; earlier JWTs revoked (rate limited) |
 | `GET/PUT /auth/profile` | Profile, notification preferences, monitoring config |
 | `POST /auth/push-token` | Register Expo push token |
 | `POST /auth/passkeys/{register,login}/{options,verify}`, `GET/PATCH/DELETE /auth/passkeys[/:id]` | Passkey (WebAuthn) registration, password-less sign-in, management (see `PASSKEYS.md`) |
@@ -110,7 +112,7 @@ Base path `/api`. All routes except `auth/register`, `auth/login`, `health` and 
 | `POST /notifications/push`, `/sms`, `/weather-alert` | Alert delivery (SMS only for critical alerts) |
 | `GET /health` | Liveness + DB status |
 
-**Data model (MongoDB):** `User` (email unique, bcrypt hash, preferences, push tokens, random WebAuthn handle) · `Passkey` (userId, credential id, public key, counter, transports) · `WebAuthnChallenge` (single-use, TTL 5 min) · `Route` (userId, waypoints[], active, completed) · `PolarDiagram` (owner optional, polarData[], isPublic, isDefault) · `WeatherHistory` (userId, routeId, forecast, actualConditions). Indexed on `userId` + time.
+**Data model (MongoDB):** `User` (email unique, bcrypt hash, `passwordChangedAt`, preferences, push tokens, random WebAuthn handle) · `Passkey` (userId, credential id, public key, counter, transports) · `WebAuthnChallenge` (single-use, TTL 5 min) · `PasswordReset` (userId, SHA-256 token hash, expiresAt, usedAt; TTL index) · `Route` (userId, waypoints[], active, completed) · `PolarDiagram` (owner optional, polarData[], isPublic, isDefault) · `WeatherHistory` (userId, routeId, forecast, actualConditions). Indexed on `userId` + time.
 
 **Error contract:** validation → 400 `{errors|error}`; missing/foreign/malformed id → 404; auth → 401; unexpected → 500 `{error}` with details only in server logs.
 
@@ -118,6 +120,7 @@ Base path `/api`. All routes except `auth/register`, `auth/login`, `health` and 
 
 * Secrets only in environment (`.env` excluded from git and Docker contexts); installers generate a random `JWT_SECRET` and restrict file permissions.
 * Passkeys (WebAuthn, user verification required, phishing-resistant) and a 12-character password minimum; see `PASSKEYS.md`.
+* Password reset by email: 256-bit single-use tokens stored only as SHA-256 hashes, 30-minute expiry, no account enumeration, per-IP and per-account limits; a reset revokes every earlier session (`passwordChangedAt`).
 * API fails fast without `JWT_SECRET`; `x-powered-by` disabled; configurable CORS allow-list; rate limiting on auth; `trust proxy` only when explicitly configured.
 * Regex inputs escaped; payloads validated; per-user data isolation verified by acceptance tests.
 * Containers run as non-root (`node` user) with health checks; systemd unit hardened (`ProtectSystem=strict`, `NoNewPrivileges`, …).

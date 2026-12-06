@@ -81,7 +81,7 @@ Not yet verified on a device: push delivery (needs an EAS project, APNs/FCM cred
 - 🔧 **Password minimum raised from 6 to 12 characters** in the app and API; passwords over bcrypt's 72-byte limit are refused instead of silently truncated (AT-AUTH-03, AT-SEC-01/02). Existing shorter passwords still sign in.
 
 **Still open (decisions for you)**
-- Add a breached-password check (e.g. the HaveIBeenPwned k-anonymity API) and a change-password endpoint, so users with old short passwords can be prompted to update.
+- Add a breached-password check (e.g. the HaveIBeenPwned k-anonymity API) and a change-password endpoint, so users with old short passwords can be prompted to update. *(2.8.0: password reset by email is in place, AT-RESET-01…12; a signed-in change-password screen is still open.)*
 - JWTs live 30 days with no revocation; the app stores them in `AsyncStorage`. Prefer `expo-secure-store` and shorter tokens with refresh.
 - CORS is open unless `CORS_ORIGINS` is set — set it in production (the Docker stack uses same-origin via nginx, so it isn't needed there).
 - `express-validator`'s `normalizeEmail()` strips dots from Gmail addresses; existing accounts depend on it, so it was left as-is.

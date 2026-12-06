@@ -89,7 +89,12 @@ docker compose up -d --build
 
 * New passwords need **≥ 12 characters**, enforced in the app (`src/utils/passwordPolicy.ts`) and the API (`backend/src/routes/auth.ts`).
 * Passwords longer than **72 bytes** are refused, because bcrypt ignores the rest.
-* **Existing accounts** with shorter passwords can still sign in; the rule applies when a password is set. Encourage those users to add a passkey. A forced reset would need a password-change endpoint, which the API doesn't have yet.
+* **Existing accounts** with shorter passwords can still sign in; the rule applies when a password is set. Encourage those users to add a passkey.
+
+## Forgotten password (2.8.0)
+
+* **Sign-in → Forgot password?** emails a reset link and code (needs SMTP on the backend). The new password signs the user in straight away and signs out other devices.
+* **Passkeys are not touched by a reset**: they keep working, and the confirmation email lists how many the account has (remove one in Profile → Passkeys if a device is lost). Both reset screens show *Sign in with a passkey* when the device supports it, so a user with a passkey doesn't need a reset at all.
 
 ## API reference
 

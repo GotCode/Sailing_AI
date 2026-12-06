@@ -5,6 +5,8 @@
 // inside a request (for example, a registration that saves the user and then
 // cannot issue a login token).
 
+import { appWebUrlProblem } from '../services/passwordReset';
+
 /** Settings that must be set before the server starts. */
 export const REQUIRED_ENV_VARS = ['JWT_SECRET'] as const;
 
@@ -31,6 +33,9 @@ export function findConfigProblems(
       'JWT_SECRET is still the example value from .env.example. Set a long random secret in production.'
     );
   }
+
+  const webUrlProblem = appWebUrlProblem(env.APP_WEB_URL);
+  if (webUrlProblem) problems.push(webUrlProblem);
 
   return problems;
 }

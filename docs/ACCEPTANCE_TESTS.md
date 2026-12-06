@@ -44,6 +44,7 @@ No test sends real push/SMS traffic or calls Windy.com: Zernio and Meta WhatsApp
 | | AT-PLANDAY-01…03 | Route planner daylight check on the shared sun module: evening after 00:00 UTC in western longitudes, polar day and night, independent of the phone's time zone |
 | | AT-WIN-01…04 | Windy wind (GFS) + waves (GFS Wave) merged by time step, `gust-surface` gusts, wind-only when the wave request fails, distant or invalid wave steps ignored |
 | `setupPack` | AT-SETUP-01…06 | Offline package pack: every package once incl. other platforms' native builds; pack used only for the lockfile it was made from; dependency check (missing, stale, pre-existing install accepted, wrong version rejected); both real lockfiles packable (registry URLs with integrity). The pack → offline install round trip (registry unreachable) was checked by hand: 1,297 packages, both projects installed in 28 s |
+| `passwordReset` | AT-PWRESET-01…10 | Password reset in the app: token read from the web link or a pasted code (spaces, whole link), malformed links ignored, request / verify / reset calls, server errors shown as is, offline message, session returned for immediate sign-in, same password rules as registration |
 | `accountSecurity` | AT-SEC-01…07 | 12-character password policy (incl. 72-byte limit); passkey add / sign-in / cancel / error / list / remove client flow |
 | `routeMap` | AT-MAP-01…06 | Google Maps model: marker roles/colours, sail vs motor legs, hazard circles, camera framing, invalid-coordinate filtering |
 
@@ -54,12 +55,13 @@ No test sends real push/SMS traffic or calls Windy.com: Zernio and Meta WhatsApp
 | `auth` | AT-AUTH-01…06 | Register, duplicate email, input validation (12-char minimum, 72-byte maximum), login, no account enumeration, token required |
 | | AT-PROF-01…04 | Profile defaults, no password leak, persisted preferences, idempotent push-token registration |
 | `passkeys` | AT-PASSKEY-01…16 | Real WebAuthn ceremonies via a software authenticator: registration, single-use challenges, phishing origin, user verification, duplicate exclusion, password-less sign-in, cloned-counter / wrong-key / foreign-user-handle rejection, rename/delete ownership, iOS/Android domain-association files |
+| `passwordReset` | AT-RESET-01…12 | Reset email with link and code (only a hash stored, 30-minute expiry); same reply for unknown addresses; 3 emails per account per hour and only the newest link works; 503 without SMTP; new password signs in at once and the old one stops working; single use; expiry; weak or over-72-byte password refused with the link kept; forged/malformed/NoSQL-object tokens refused; earlier sessions revoked; passkeys keep working and the confirmation email mentions them |
 | `routes` | AT-ROUTE-01…10 | Save route, ≥ 2 waypoints, coordinate validation, pagination/order, edit/reorder/delete, malformed id, **per-user isolation**, single active route, failed activation is harmless, auth required |
 | `polars` | AT-POLAR-01…07 | Save, validation, private vs public, clone & customise, ownership, regex-safe search, default Lagoon 440 seed |
 | `weather` | AT-WX-01…04 | Record + filter by route, validation, forecast accuracy (circular direction error), per-user deletion |
 | `notifications` | AT-NOTIF-01…08 | No device, payload validation, opt-out, invalid token filtering, SMS not configured (503), weather alert fan-out, auth required |
 | `platform` | AT-PLAT-01…04 | Health probe, JSON 404, malformed JSON → 400, no `X-Powered-By` |
 
-## Verification status (2026-12-06, 2.7.0)
+## Verification status (2026-12-06, 2.8.0)
 
-All suites were run with real Jest: front-end 169 tests in 15 suites (`npm test`) and backend 155 tests in 15 suites (`npm run test:backend`, mongodb-memory-server), all passing. CI (`.github/workflows/ci.yml`) runs both on every pull request, plus the Docker image builds. Not covered by automated tests: push delivery to a real device and the Magnetometer heading on hardware.
+All suites were run with real Jest: front-end 179 tests in 16 suites (`npm test`) and backend 168 tests in 16 suites (`npm run test:backend`, mongodb-memory-server), all passing. CI (`.github/workflows/ci.yml`) runs both on every pull request, plus the Docker image builds. The password reset flow was also run end to end in the Web app (Chromium, local SMTP sink): forgot → email → link → weak password refused → new password signs in → old password refused → reused link shows "Link expired". Not covered by automated tests: push delivery to a real device and the Magnetometer heading on hardware.

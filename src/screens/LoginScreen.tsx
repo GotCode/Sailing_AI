@@ -19,15 +19,16 @@ import { isPasskeyCancellation, isPasskeySupported } from '../services/passkeyCl
 
 interface LoginScreenProps {
   onNavigateToRegister: () => void;
+  onForgotPassword?: () => void;
 }
 
-export default function LoginScreen({ onNavigateToRegister }: LoginScreenProps) {
+export default function LoginScreen({ onNavigateToRegister, onForgotPassword }: LoginScreenProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   // Errors are shown in the form: React Native's alert dialog does nothing on Web
   const [formError, setFormError] = useState<string | null>(null);
-    const { login, loginWithPasskey } = useAuth();
+  const { login, loginWithPasskey } = useAuth();
   const [passkeyAvailable, setPasskeyAvailable] = useState(false);
 
   useEffect(() => {
@@ -125,6 +126,18 @@ export default function LoginScreen({ onNavigateToRegister }: LoginScreenProps) 
               editable={!isLoading}
             />
           </View>
+
+          {/* Password reset by email */}
+          {onForgotPassword && !DEMO_MODE && (
+            <TouchableOpacity
+              style={styles.forgotRow}
+              onPress={onForgotPassword}
+              disabled={isLoading}
+              accessibilityRole="button"
+            >
+              <Text style={styles.registerLink}>Forgot password?</Text>
+            </TouchableOpacity>
+          )}
 
           {/* Error message (validation or from the server) */}
           {formError && (
@@ -300,6 +313,11 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  forgotRow: {
+    alignSelf: 'flex-end',
+    marginTop: -8,
+    marginBottom: 12,
   },
   registerContainer: {
     flexDirection: 'row',
