@@ -49,7 +49,7 @@ const PolarChart: React.FC<PolarChartProps> = React.memo(({
             key={index}
             style={[
               styles.tableRow,
-              currentTWA && Math.abs(point.twa - currentTWA) < 10 && styles.highlightedRow,
+              currentTWA !== undefined && Math.abs(point.twa - currentTWA) < 10 && styles.highlightedRow,
             ]}
           >
             <Text style={styles.tableCell}>{point.twa}°</Text>

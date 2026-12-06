@@ -69,7 +69,7 @@ const RouteScreen: React.FC = () => {
       setRoute(newRoute);
       Alert.alert('Success', `Imported ${parseResult.waypoints.length} waypoints`);
     } catch (err) {
-      setError(`Failed to import GPX: ${err.message}`);
+      setError(`Failed to import GPX: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
@@ -92,7 +92,7 @@ const RouteScreen: React.FC = () => {
         [{ text: 'OK' }]
       );
     } catch (err) {
-      setError(`Failed to export GPX: ${err.message}`);
+      setError(`Failed to export GPX: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
@@ -135,7 +135,7 @@ const RouteScreen: React.FC = () => {
       // Update existing waypoint
       const updatedWaypoints = route.waypoints.map((wp) =>
         wp.id === editingWaypoint.id
-          ? { ...wp, name: waypointName, latitude: lat, longitude: lon }
+          ? { ...wp, name: waypointName, latitude: lat, longitude: lon, coordinates: { latitude: lat, longitude: lon } }
           : wp
       );
       setRoute({
@@ -150,6 +150,7 @@ const RouteScreen: React.FC = () => {
         name: waypointName,
         latitude: lat,
         longitude: lon,
+        coordinates: { latitude: lat, longitude: lon },
         order: route.waypoints.length,
       };
       setRoute({

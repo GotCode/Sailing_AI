@@ -85,7 +85,7 @@ export default function ProfileScreen() {
           style={styles.viewRoutesButton}
           onPress={() => setShowRoutesModal(true)}
           accessibilityLabel="View saved routes"
-          title="View and manage your saved routes"
+          accessibilityHint="View and manage your saved routes"
         >
           <Text style={styles.viewRoutesButtonText}>View Saved Routes</Text>
         </TouchableOpacity>
