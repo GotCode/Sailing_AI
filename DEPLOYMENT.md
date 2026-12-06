@@ -1,6 +1,6 @@
 # Lagoon 440 Sailing App - Complete Deployment Guide
 
-**Version:** 2.8.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-06 · [Change history](#change-history)
+**Version:** 2.8.1 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-06 · [Change history](#change-history)
 
 ## Contents
 
@@ -68,10 +68,10 @@ The Lagoon 440 Sailing App has two main components (full specification: `docs/AR
 
 In the Docker HTTPS mode, Caddy sits in front of nginx and gets a Let's Encrypt certificate.
 
-### Version comparison: 1.0.0 vs latest (2.8.0)
+### Version comparison: 1.0.0 vs latest (2.8.1)
 
 Compares **1.0.0** (commit `049b7d5`, the beta-tested release) with the **latest** version,
-**2.8.0** (2.8.0 adds password reset by email; 2.6.1 adds wave heights, position tracking and a destination-based daylight check to weather monitoring and route planning; 2.7.0 adds an offline package pack for installing without the internet). Screens, routes, data models and sailing calculations are unchanged, except that 2.4.0 sends SMS and WhatsApp alerts through Zernio instead of Twilio and 2.5.0 sends WhatsApp through Meta first, with Zernio as the backup. 2.0.0 changed the
+**2.8.1** (2.8.0 adds password reset by email; 2.8.1 completes the deployment settings and adds database backups and the Android push build setting; 2.6.1 adds wave heights, position tracking and a destination-based daylight check to weather monitoring and route planning; 2.7.0 adds an offline package pack for installing without the internet). Screens, routes, data models and sailing calculations are unchanged, except that 2.4.0 sends SMS and WhatsApp alerts through Zernio instead of Twilio and 2.5.0 sends WhatsApp through Meta first, with Zernio as the backup. 2.0.0 changed the
 runtime, the deployment and how the backend behaves behind Azure. 2.2.0 moves to Node 22 LTS and
 turns demo mode off by default; 2.2.1 fixes the version display and a Settings screen crash; 2.3.0 moves the app to
 Expo SDK 58 and makes the backend refuse to start without `JWT_SECRET`; 2.4.0 sends critical alerts by SMS and/or WhatsApp through Zernio instead of Twilio SMS. 2.1.0 fixes how weather alerts are
@@ -196,14 +196,21 @@ Details: `docs/INSTALLATION.md`.
    ./deploy/server.sh start                  # LAN: http://<this-machine-ip>:8080
    ```
    Windows (PowerShell): `.\deploy\server.ps1` (add `-OpenFirewall`, as Administrator, to
-   allow port 8080 on private networks).
-3. **Optional settings:** edit `deploy/.env` (Google Maps key, `WINDY_API_KEY`, messaging,
+   allow port 8080 on private networks). If PowerShell refuses with "not digitally signed"
+   (execution policy; files on a network drive count as remote), run it as
+   `powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\server.ps1 <command>`: this
+   applies to that run only. If that is refused too, a Group Policy requires signed scripts:
+   ask your IT team rather than changing the policy.
+3. **Optional settings:** edit `deploy/.env` (Google Maps key, messaging,
    `SMTP_*`, passkeys), then `./deploy/server.sh restart`.
 4. **Public HTTPS (optional):** point a domain's DNS at the machine, forward ports 80 and 443
    to it, then run `./deploy/server.sh start --domain sailing.example.com`. Caddy gets the
    certificate; passkeys then work for every user.
 5. **Operate it:** `./deploy/server.sh status | logs | update | restart | stop`. Data stays in
    the `mongo-data` volume (`stop` keeps it); the default polar is seeded automatically.
+6. **Back up:** `./deploy/server.sh backup` saves the database to `deploy/backups/` (Windows:
+   `.\deploy\server.ps1 backup`); schedule it daily with `--keep 14` and copy the backups off the
+   machine. See [Backup Database](#backup-database) for restoring.
 6. **Phone apps (optional):** build with `EXPO_PUBLIC_API_URL` set to the "Phone app API URL"
    the script prints (and, in HTTPS mode, `EXPO_PUBLIC_PASSKEY_RP_ID=<domain>`).
 
@@ -854,7 +861,16 @@ eas submit --platform android
 The first Play Store upload must be done manually in the Play Console; `eas submit` works after that.
 
 **Push notifications:** Android push requires Firebase Cloud Messaging (FCM) credentials —
-upload them with `eas credentials`. See Part 4.
+upload them with `eas credentials`. See Part 4. The build also needs the Firebase project's
+`google-services.json` (Firebase console → Project settings → your Android app
+`com.sailing.lagoon440`). It is never committed: upload it as an EAS file variable, which
+`app.config.js` reads as `GOOGLE_SERVICES_JSON`:
+
+```bash
+eas env:create --environment production --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --visibility secret
+```
+
+For a local build, put `google-services.json` in the repository root instead (it is git-ignored).
 
 ---
 
@@ -895,7 +911,7 @@ SMS and WhatsApp.
 | Part | App (`src/services/weatherMonitoringService.ts`) | Backend |
 |------|---|---|
 | Schedule | `setInterval` every *N* hours while the app is open | None |
-| Forecast data | Windy.com, called from the device with the user's API key (Settings): wind and gusts from the GFS model, significant wave height from the GFS Wave model (two requests per point checked; if the wave request fails, the wind forecast is still used, with waves at 0) | Not involved (`WINDY_API_KEY` in `.env.example` is unused) |
+| Forecast data | Windy.com, called from the device with the user's API key (Settings): wind and gusts from the GFS model, significant wave height from the GFS Wave model (two requests per point checked; if the wave request fails, the wind forecast is still used, with waves at 0) | Not involved (the server has no Windy key; each user enters their own in the app's Settings) |
 | Points checked | Current position, each unvisited waypoint, every 50 NM toward the next waypoint. Since 2.6.1 the position follows the boat (device location, about every 60 s or 200 m, with the location permission the app already has) and a waypoint is marked reached within 0.1 NM | None |
 | Alert rules | Wind/waves over limits, storm (> 40 kt), squall (gusts > wind + 15 kt), Lagoon 440 storm tactic (≥ 25 kt), daylight arrival: the arrival estimate (planned leg speeds) must fall between 30 min after sunrise and 30 min before sunset **at the destination**, worked out in UTC, and inside the arrival window in the destination's approximate local time (from its longitude). The alert suggests a slower speed to arrive after first light, or standing off when that would be under 2 kt | None |
 | Alert history | In memory; lost on restart | `/api/weather/history` and `/accuracy` exist but the app doesn't call them yet |
@@ -1260,6 +1276,24 @@ az monitor metrics alert create \
 
 ### Backup Database
 
+**Docker server (Option B).** Back up the database with the same script. A backup is a gzip `mongodump` archive of the whole database (accounts, routes, polars, history) in `deploy/backups/`. The script checks each archive before saving it, makes it readable only by you, and never puts it in git or a Docker image. Copy backups to another disk or cloud storage, because a backup on the same machine is lost with it.
+
+```bash
+./deploy/server.sh backup                     # -> deploy/backups/sailing-ai-<UTC date-time>.archive.gz
+./deploy/server.sh backup --keep 14           # ... and delete all but the newest 14 (only with --keep)
+./deploy/server.sh backup --dir /mnt/backup   # another folder, e.g. a mounted disk
+./deploy/server.sh restore deploy/backups/sailing-ai-20261206-120000.archive.gz
+```
+
+```powershell
+.\deploy\server.ps1 backup [-Keep 14] [-BackupDir D:\SailingBackups]
+.\deploy\server.ps1 restore -File .\deploy\backups\sailing-ai-20261206-120000.archive.gz
+```
+
+`restore` replaces **all** data with the backup. It checks the file first, asks you to type `restore` (or pass `--yes` / `-Yes`), saves a safety backup of the current data, stops the API, restores, and starts the API again. To undo a restore, restore the safety backup. For daily backups, schedule `server.sh backup --keep 14` with cron (e.g. `15 3 * * * /path/to/deploy/server.sh backup --keep 14`), or with Windows Task Scheduler (program `powershell.exe`, arguments `-NoProfile -ExecutionPolicy Bypass -File <repo>\deploy\server.ps1 backup -Keep 14`).
+
+**Azure (Cosmos DB).**
+
 ```bash
 # Cosmos DB automatic backups are enabled by default
 # Restore from backup:
@@ -1426,6 +1460,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 2.8.1 | 2026-12-06 | **Deployment configuration completed** (configuration review, `docs/FEATURE_GAP_REVIEW.md` section 6). Docker stack: the API now receives `ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE`, `META_WHATSAPP_TEMPLATE_LANGUAGE`, `ZERNIO_API_URL`, `ANDROID_PACKAGE`, `IOS_BUNDLE_ID` and the rate limits `AUTH_RATE_LIMIT_MAX`, `REGISTER_RATE_LIMIT_MAX`, `PASSKEY_RATE_LIMIT_MAX` (blank = the previous defaults, so existing `deploy/.env` files keep working), all listed in `deploy/.env.example`; every container's logs are rotated (3 × 10 MB). Native installers: the generated `.env` now has the SMTP email settings and the same optional settings (existing `.env` files are kept on upgrade; add the lines by hand if you need them). `PASSKEY_RATE_LIMIT_MAX` documented. App: Android builds use the Firebase `google-services.json` for push when `GOOGLE_SERVICES_JSON` (EAS file variable) is set or the file is in the repository root; the file is git-ignored. **Unused settings removed:** `WINDY_API_KEY` (forecasts come from the device, with each user's key in Settings) and `AZURE_STORAGE_CONNECTION_STRING` were never read by the API and are gone from the example files, the Docker stack, the installers and the guides; values left in an existing `.env` or App Settings are ignored and can be deleted. **Database backup and restore** for the Docker server: `deploy/server.sh backup [--dir DIR] [--keep N]` / `restore FILE [--yes]` and `deploy/server.ps1 backup [-BackupDir DIR] [-Keep N]` / `restore -File FILE [-Yes]` (see Backup Database). Archives are checked before they are saved, readable by the owner only, and excluded from git and Docker builds; old backups are deleted only with `--keep`; restore asks for confirmation, saves a safety backup first and stops the API while it runs; relative paths (`--dir`, the restore file, `-BackupDir`, `-File`) are taken from the folder the command is run in (AT-BACKUP-01…09). Windows: the docs now show how to run `deploy\server.ps1` when the execution policy refuses unsigned scripts (a one-time `-ExecutionPolicy Bypass`, also for scheduled backups). The Docker stack and installers also pass through the 2.8.0 password-reset settings (`APP_WEB_URL`, `PASSWORD_RESET_TTL_MINUTES`, `PASSWORD_RESET_RATE_LIMIT_MAX`). New acceptance tests AT-CONFIG-01…08 check that every setting the API reads is wired into Docker, the installers and the docs, and that no deployment file sets one it doesn't read. |
 | 2.8.0 | 2026-12-06 | **Password reset by email** (app and backend). Sign-in screen: *Forgot password?* → enter the account email → the backend emails a link (`<APP_WEB_URL>/?reset=<token>`) and the same token as a code for the phone apps (*I have a reset code*). Setting a new password (12-character rule) signs the user in at once and signs out every other device (tokens issued before the reset are refused); passkeys keep working, and both reset screens offer *Sign in with a passkey* where the device supports it. Links work once and expire after 30 minutes; only a SHA-256 hash is stored, and used or expired requests are deleted by MongoDB a day later. The reply is the same whether or not the account exists; at most 3 emails per account per hour plus a per-IP limit; a "your password was changed" email follows each reset. New endpoints `POST /api/auth/password/forgot`, `/password/reset/verify`, `/password/reset`; new collection `passwordresets`; `User.passwordChangedAt`. New App Settings (optional): `APP_WEB_URL`, `PASSWORD_RESET_TTL_MINUTES`, `PASSWORD_RESET_RATE_LIMIT_MAX`; password reset needs the SMTP settings. |
 | 2.7.0 | 2026-12-06 | **Offline package pack and dependency check** (`scripts/setup.js`, app and backend). `npm run setup:pack` saves every package in both lockfiles to `setup/` (about 260 MB; all platforms' native packages, so a pack made on one OS installs on another; ignored by git and Docker). `npm run setup` now runs `npm ci` for both projects (exact lockfile versions; it used to run `npm install`), from `setup/` without network access when the pack matches the lockfiles, otherwise from the npm registry. `npm run web`, `npm start`, `npm run android`, `npm run ios` and `npm run dev` in `backend/` first check the dependencies and install only when they are missing or out of date (instant when up to date). Production start, Docker images, CI and the Azure deploy are unchanged. New workflow `.github/workflows/release-setup-pack.yml`: when a GitHub release is published (or by hand for a tag), builds the pack from that release's lockfiles, checks it with an offline install and attaches `sailing-ai-<version>-setup-pack.zip` and its `.sha256` to the release. |
 | 2.6.1 | 2026-12-04 | Weather monitoring (app only): **wave heights** from Windy's GFS Wave model, merged with the GFS wind forecast by time step (wind-only if the wave request fails; doubles Windy requests per check), and gusts read from Windy's `gust-surface` series. Monitoring **follows the boat** (device location; waypoints marked reached within 0.1 NM). **Daylight arrival** judged by sunrise and sunset at the destination in UTC, not the phone's time zone; the arrival window is the destination's approximate local time; alerts suggest a slower speed or standing off until first light. Start button no longer reads stale route/GPS state. **Route planner** daylight check uses the same sun module: it no longer treats polar day as night (invalid dates) or a western-longitude evening after 00:00 UTC as night, departure/arrival shifts keep fractional hours, and waypoint daylight warnings show UTC and approximate local time instead of the phone's time zone. Ported from the `claude/modest-fermat-boi86k` prototype. No backend code changes (version bumped to stay in sync). **Azure deploy switch:** the deploy workflow deploys only when the repository variable `AZURE_DEPLOY` is `true` (off by default; build and tests still run on every push to `main`), and fails with a clear message if it is on but the publish-profile secret is missing. |

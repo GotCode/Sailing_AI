@@ -29,6 +29,13 @@ yarn-error.*
 # macOS
 .DS_Store
 
+# Firebase config for push (supplied at build time, never committed)
+google-services.json
+GoogleService-Info.plist
+
+# Database backups (deploy/server.* backup): user data, never committed
+deploy/backups/
+
 # Environment variables
 .env
 .env.local

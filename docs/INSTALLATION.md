@@ -15,11 +15,15 @@ The native installers and the app build scripts need Node.js 22 (the app build n
 .\deploy\server.ps1 -OpenFirewall                 # also allow port 8080 on private networks (run as Administrator)
 .\deploy\server.ps1 -Domain sailing.example.com   # HTTPS mode: public https://sailing.example.com
 .\deploy\server.ps1 status | logs | update | restart | stop
+.\deploy\server.ps1 backup | restore -File <backup>    # database backup (see Backups below)
 ```
+
+If PowerShell refuses with *"server.ps1 is not digitally signed"* (the execution policy blocks unsigned scripts, and files on a network drive count as remote), run it with a one-time bypass that changes no system setting: `powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\server.ps1 <command>`. If that is refused too, a Group Policy enforces signed scripts (`Get-ExecutionPolicy -List` shows `MachinePolicy` or `UserPolicy`); ask your IT team rather than changing the policy yourself.
 
 ```bash
 ./deploy/server.sh start [--domain sailing.example.com] [--port 8080]
 ./deploy/server.sh status | logs | update | restart | stop
+./deploy/server.sh backup | restore <backup>              # database backup (see Backups below)
 ```
 
 | Mode | Who can use it | Sign-in | Requirements |
@@ -28,6 +32,24 @@ The native installers and the app build scripts need Node.js 22 (the app build n
 | **HTTPS** (`-Domain`) | Anyone on the internet | Email + password **and passkeys** for everyone | A domain whose DNS points at this machine, and ports 80/443 forwarded to it. Caddy gets a free Let's Encrypt certificate automatically |
 
 Phone apps: build with `EXPO_PUBLIC_API_URL` set to the "Phone app API URL" the script prints, and in HTTPS mode `EXPO_PUBLIC_PASSKEY_RP_ID=<domain>`. Data lives in the `mongo-data` Docker volume, and `stop` keeps it.
+
+#### Backups
+
+Back up the database with the same script. A backup is a gzip `mongodump` archive of the whole database (accounts, routes, polars, history) in `deploy/backups/`. The script checks each archive before saving it, makes it readable only by you, and never puts it in git or a Docker image. Copy backups to another disk or cloud storage, because a backup on the same machine is lost with it.
+
+```bash
+./deploy/server.sh backup                     # -> deploy/backups/sailing-ai-<UTC date-time>.archive.gz
+./deploy/server.sh backup --keep 14           # ... and delete all but the newest 14 (only with --keep)
+./deploy/server.sh backup --dir /mnt/backup   # another folder, e.g. a mounted disk
+./deploy/server.sh restore deploy/backups/sailing-ai-20261206-120000.archive.gz
+```
+
+```powershell
+.\deploy\server.ps1 backup [-Keep 14] [-BackupDir D:\SailingBackups]
+.\deploy\server.ps1 restore -File .\deploy\backups\sailing-ai-20261206-120000.archive.gz
+```
+
+`restore` replaces **all** data with the backup. It checks the file first, asks you to type `restore` (or pass `--yes` / `-Yes`), saves a safety backup of the current data, stops the API, restores, and starts the API again. To undo a restore, restore the safety backup. For daily backups, schedule `server.sh backup --keep 14` with cron (e.g. `15 3 * * * /path/to/deploy/server.sh backup --keep 14`), or with Windows Task Scheduler (program `powershell.exe`, arguments `-NoProfile -ExecutionPolicy Bypass -File <repo>\deploy\server.ps1 backup -Keep 14`).
 
 ### Option A — Docker Compose by hand (API + MongoDB + web)
 
@@ -92,6 +114,7 @@ npm install -g eas-cli && eas login && eas init
 eas env:create --environment preview --name EXPO_PUBLIC_API_URL --value https://api.example.com/api --visibility plaintext
 eas env:create --environment preview --name GOOGLE_MAPS_ANDROID_API_KEY --value <key> --visibility secret
 eas env:create --environment preview --name EXPO_PUBLIC_PASSKEY_RP_ID --value sailing.example.com --visibility plaintext
+eas env:create --environment preview --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --visibility secret   # Android push (Firebase)
 
 ./installers/frontend/build-mobile.sh android-apk   # installable APK for testers (QR / download link)
 ./installers/frontend/build-mobile.sh android       # Play Store bundle (.aab)
@@ -134,13 +157,16 @@ extract it in the repository root and run `npm run setup`. Details: `setup/READM
 | `PORT` | API | | default 3000 |
 | `CORS_ORIGINS` | API | | comma-separated; blank = allow all |
 | `TRUST_PROXY` | API | | set `1` behind a reverse proxy |
-| `AUTH_RATE_LIMIT_MAX` / `REGISTER_RATE_LIMIT_MAX` | API | | defaults 5 / 15 min and 3 / hour per IP |
-| `ZERNIO_*` | API | | SMS alerts, and the backup WhatsApp channel (see `backend/.env.example`) |
-| `META_WHATSAPP_*` | API | | WhatsApp alerts through the Meta Cloud API (primary WhatsApp channel) |
+| `AUTH_RATE_LIMIT_MAX` / `REGISTER_RATE_LIMIT_MAX` / `PASSKEY_RATE_LIMIT_MAX` | API | | per client IP; defaults 5 sign-ins / 15 min, 3 registrations / hour, 20 passkey requests / 15 min |
+| `ZERNIO_*` | API | | SMS alerts, and the backup WhatsApp channel (see `backend/.env.example`); `ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE` (default `en_US`), `ZERNIO_API_URL` (default `https://zernio.com/api`) |
+| `META_WHATSAPP_*` | API | | WhatsApp alerts through the Meta Cloud API (primary WhatsApp channel); `META_WHATSAPP_TEMPLATE_LANGUAGE` (default `en_US`) |
 | `WEBAUTHN_RP_ID` / `WEBAUTHN_ORIGINS` / `WEBAUTHN_RP_NAME` | API | for passkeys | see `PASSKEYS.md` |
 | `ANDROID_CERT_SHA256` / `APPLE_TEAM_ID` | API | for native passkeys | served as `/.well-known` association files |
+| `ANDROID_PACKAGE` / `IOS_BUNDLE_ID` | API | | app ids in those files; default `com.sailing.lagoon440` |
 | `EXPO_PUBLIC_PASSKEY_RP_ID` | app | for native passkeys | equals `WEBAUTHN_RP_ID` |
 | `SMTP_URL` or `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_SECURE`, `MAIL_FROM` | API | for email alerts | high and critical weather alerts by email |
+| `APP_WEB_URL` / `PASSWORD_RESET_TTL_MINUTES` / `PASSWORD_RESET_RATE_LIMIT_MAX` | API | for password reset links | the Web app address the emailed reset link opens (default: the first `WEBAUTHN_ORIGINS` entry); link lifetime 5–120 min (default 30); requests per IP per 15 min (default 10). Password reset needs the SMTP settings |
+| `GOOGLE_SERVICES_JSON` | app (Android build) | for Android push | path to the Firebase `google-services.json`; set it as an EAS **file** environment variable, or put the file in the repository root (git-ignored). Read by `app.config.js` |
 | EAS project id (`eas init`, or `EAS_PROJECT_ID`) | app | for push alerts | needed to get device push tokens; push also needs APNs/FCM credentials (`eas credentials`) and a development or production build |
 | `EXPO_PUBLIC_API_URL` | app | ✅ (non-demo) | include `/api` |
 | `EXPO_PUBLIC_DEMO_MODE` | app | | `false` for real accounts |

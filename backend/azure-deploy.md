@@ -1,6 +1,6 @@
 # Azure Deployment Guide for Lagoon 440 Backend API
 
-**Version:** 2.8.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-06 · [Change history](#change-history)
+**Version:** 2.8.1 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-06 · [Change history](#change-history)
 
 This guide covers the backend on Azure in detail. For the whole deployment in order (backend,
 Web app, CI secret, seeding), or for Docker and local host instead, see **Deployment options**
@@ -133,7 +133,6 @@ az webapp config appsettings set \
     TRUST_PROXY=1 \
     MONGODB_URI="<your-cosmos-db-connection-string>" \
     JWT_SECRET="<generate-strong-secret>" \
-    WINDY_API_KEY="<your-windy-api-key>" \
     ZERNIO_API_KEY="<your-zernio-api-key>" \
     ZERNIO_SMS_FROM="<your-zernio-sms-number>" \
     ZERNIO_WHATSAPP_ACCOUNT_ID="<your-zernio-whatsapp-account-id>" \
@@ -466,6 +465,7 @@ Dates are when the change reached `main`. Full history (backend and frontend): `
 
 | Version | Date | Backend changes |
 |---------|------|-----------------|
+| 2.8.1 | 2026-12-06 | No backend code changes. `PASSKEY_RATE_LIMIT_MAX` (default 20 passkey requests per 15 minutes per IP) is now documented in `backend/.env.example` with the other rate limits; like them it can be set as an App Setting. The Docker stack and native installers pass through every setting the API reads (see `DEPLOYMENT.md`). `WINDY_API_KEY` and `AZURE_STORAGE_CONNECTION_STRING` removed from the examples and from Step 6: the API never read them. If they are set as App Settings, they are ignored and can be deleted. |
 | 2.8.0 | 2026-12-06 | Password reset by email: `POST /api/auth/password/forgot` (same reply for every address; 503 without SMTP), `POST /api/auth/password/reset/verify`, `POST /api/auth/password/reset` (sets the password and returns a session). Single-use links, valid 30 minutes, stored as SHA-256 hashes in the new `passwordresets` collection (TTL index removes them a day after expiry). A reset sets `User.passwordChangedAt`, and the auth middleware refuses tokens issued before it. New App Settings (optional): `APP_WEB_URL`, `PASSWORD_RESET_TTL_MINUTES`, `PASSWORD_RESET_RATE_LIMIT_MAX`; reset needs the SMTP settings. |
 | 2.7.0 | 2026-12-06 | Development only: `npm run dev` first checks the backend's dependencies (`predev`, using `scripts/setup.js` from the repo root) and installs them when missing or out of date, from the offline pack in `setup/` when it matches. `npm start`, the Azure deploy and the Docker image are unchanged; the check is skipped when the backend is deployed without the rest of the repo. |
 | 2.6.1 | 2026-12-04 | No backend code or setting changes; version bumped to stay in sync with the app (weather monitoring wave heights, position tracking and daylight check, and the route planner's daylight check, all in the app). Deploy workflow: deploys only when the repository variable `AZURE_DEPLOY` is `true` (off by default; build and tests still run); fails with a clear message if it is on but `AZURE_WEBAPP_PUBLISH_PROFILE` is not set. |
