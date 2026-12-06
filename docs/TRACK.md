@@ -3,15 +3,15 @@
 Progress of the Sailing AI (Lagoon 440) project: releases, pull requests, branches and open
 work. Dates are UTC, from GitHub (when a pull request was merged, or when a commit reached `main`).
 
-**Current release:** 2.6.1 on `main` (merge commit `331169f`, PR #15; docs through PR #16, `89e79eb`); **2.7.0** on `claude/inspiring-goodall-lvfwa1`, not yet merged · **Last updated:** 2026-12-06 · [Session history](#session-history-chronological)
+**Current release:** 2.7.0 on `main` (merge commit `149e727`, PR #17); GitHub release `2.7.0` not yet published · **Last updated:** 2026-12-06 · [Session history](#session-history-chronological)
 
 ## Current status
 
 | Area | Status |
 |---|---|
-| `main` | 2.6.1, CI green (front-end 163 tests, backend 155 tests, Docker image builds) |
-| 2.7.0 (branch) | Offline package pack in `setup/` and a dependency check before the app or backend dev server starts; front-end 169 tests |
-| Azure deploy | **Switched off** (repository variable `AZURE_DEPLOY` not set). The workflow passes on `main` (runs for `331169f` and `89e79eb`: install, build, tests and packaging pass; deploy skipped). To deploy: set the `AZURE_WEBAPP_PUBLISH_PROFILE` secret, set `AZURE_DEPLOY` to `true`, re-run the workflow (see `DEPLOYMENT.md`, Option A, step 4) |
+| `main` | 2.7.0, CI green (front-end 169 tests, backend 155 tests, Docker image builds) |
+| Release download | *Release setup pack* workflow active on `main`; publish release `2.7.0` to get `sailing-ai-2.7.0-setup-pack.zip` attached (not run yet) |
+| Azure deploy | **Switched off** (repository variable `AZURE_DEPLOY` not set). The workflow passes on `main` (runs for `331169f`, `89e79eb` and `149e727`: install, build, tests and packaging pass; deploy skipped). To deploy: set the `AZURE_WEBAPP_PUBLISH_PROFILE` secret, set `AZURE_DEPLOY` to `true`, re-run the workflow (see `DEPLOYMENT.md`, Option A, step 4) |
 | Docker stack | Images build in CI; not yet run on a server |
 | Phone apps | Not yet built with EAS; push delivery and the compass not yet tested on a device |
 | Messaging | Code complete (Meta WhatsApp primary, Zernio SMS and backup WhatsApp, SMTP email); needs real provider keys in App Settings or `deploy/.env` |
@@ -33,13 +33,14 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | 2.6.0 | 2026-12-04 | #13 | `claude/inspiring-goodall-lvfwa1` | Deploy workflow startup failure fixed (`runner` context moved to the test step) |
 | 2.6.0 | 2026-12-04 | #14 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker, session history, architecture diagram, deployment options |
 | 2.6.1 | 2026-12-04 | #16 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker updated for PR #15 |
-| 2.7.0 | not merged | — | `claude/inspiring-goodall-lvfwa1` | Offline package pack (`npm run setup:pack` → `setup/`, every platform's packages, not in git); `npm run setup` uses `npm ci`, from the pack when it matches the lockfiles; dependency check before `npm run web` / `start` / `android` / `ios` and backend `npm run dev` |
+| 2.7.0 | 2026-12-06 | #17 | `claude/inspiring-goodall-lvfwa1` | Offline package pack (`npm run setup:pack` → `setup/`, every platform's packages, not in git); `npm run setup` uses `npm ci`, from the pack when it matches the lockfiles; dependency check before `npm run web` / `start` / `android` / `ios` and backend `npm run dev`; *Release setup pack* workflow attaches the pack to each published release |
 | 2.6.1 | 2026-12-04 | #15 | `claude/inspiring-goodall-lvfwa1` | Weather monitoring, ported from `claude/modest-fermat-boi86k`: wave heights (Windy GFS Wave), `gust-surface` gusts, position follows the boat (waypoints reached within 0.1 NM), daylight arrival from sunrise/sunset at the destination, Start button stale-state fix; route planner daylight check on the same sun module; Azure deploy behind the `AZURE_DEPLOY` switch |
 
 ## Pull requests
 
 | PR | Merged (UTC) | Branch | Title |
 |---|---|---|---|
+| #17 | 2026-12-06 20:29 | `claude/inspiring-goodall-lvfwa1` | Release 2.7.0: offline package pack, dependency check at start, pack attached to releases |
 | #16 | 2026-12-04 08:32 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md, PR #15 merged, 2.6.1 on main, Azure deploy switched off |
 | #15 | 2026-12-04 08:26 | `claude/inspiring-goodall-lvfwa1` | Release 2.6.1: wave heights, position tracking, destination daylight checks, Azure deploy switch |
 | #14 | 2026-12-04 07:57 | `claude/inspiring-goodall-lvfwa1` | Docs: implementation tracker, session log, architecture diagram and deployment options |
@@ -61,8 +62,8 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | Branch | State (2026-12-06) | Notes |
 |---|---|---|
-| `main` | 2.6.1 | Default branch; every push builds and tests the backend, and deploys it to Azure when `AZURE_DEPLOY` is `true` |
-| `claude/inspiring-goodall-lvfwa1` | 2.7.0, not merged | Used for 2.3.0 – 2.7.0, the deploy fix and the docs updates (PRs #8 – #10, #12 – #16); recreated from `main` after each merge |
+| `main` | 2.7.0 | Default branch; every push builds and tests the backend, and deploys it to Azure when `AZURE_DEPLOY` is `true` |
+| `claude/inspiring-goodall-lvfwa1` | Merged (through #17) | Used for 2.3.0 – 2.7.0, the deploy fix and the docs updates (PRs #8 – #10, #12 – #17); recreated from `main` after each merge |
 | `claude/wonderful-wozniak-utarwe` | Merged | 2.5.0 (PR #11) |
 | `Claude-did-silly-work-and-forgot-real-stuff` | Merged (through #12) | The 2.6.0 feature-gap work; can be deleted |
 | `claude/compassionate-brahmagupta-8t9dny` | Merged | 2.2.1 docs |
@@ -122,6 +123,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | 2026-12-06 | Session 6 | Fresh clone to the owner's computer (`U:\AI_SW_DEV\Sailing_AI`) done by the owner: the session can't reach that computer (no folder shared through Remote Control) |
 | 2026-12-06 | Session 6 | **Decision (owner):** keep all npm packages with the repo in `setup/` and install from there; **decision:** the pack stays out of git (about 260 MB, renewed with every lockfile change) and is made with `npm run setup:pack`. **2.7.0** |
 | 2026-12-06 | Session 6 | **Decision (owner):** keep the pack with each GitHub release as a download. Creating releases is refused to this session (HTTP 403), so the owner publishes the release and the new *Release setup pack* workflow builds, checks and attaches `sailing-ai-<version>-setup-pack.zip` |
+| 2026-12-06 20:29 | Session 6 | **2.7.0** merged (PR #17); *Deploy to Azure* passes with the deploy skipped; *Release setup pack* workflow registered |
 
 ### Before session tracking (2025-11 to 2026-04)
 
@@ -199,7 +201,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 
 ### Session 6: Command to run → 2.3.0, 2.4.0, 2.6.0 release, tracker
 
-[`session_01VXRFAFS5DjfwBQS2o222Tj`](https://claude.ai/code/session_01VXRFAFS5DjfwBQS2o222Tj) · 2026-12-04 02:57 – ongoing · branch `claude/inspiring-goodall-lvfwa1` · PRs #8, #9, #10, #12, #13, #14, #15, #16
+[`session_01VXRFAFS5DjfwBQS2o222Tj`](https://claude.ai/code/session_01VXRFAFS5DjfwBQS2o222Tj) · 2026-12-04 02:57 – ongoing · branch `claude/inspiring-goodall-lvfwa1` · PRs #8, #9, #10, #12, #13, #14, #15, #16, #17
 
 **Completed**
 
@@ -241,7 +243,6 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 
 | Item | Who | Notes |
 |---|---|---|
-| Merge 2.7.0 (offline package pack) | You | Branch `claude/inspiring-goodall-lvfwa1` |
 | Publish release 2.7.0 after the merge | You | GitHub → Releases → Draft a new release, tag `2.7.0` on `main`; the workflow attaches the pack (or run `npm run setup:pack` locally) |
 | Test 2.6.1 at sea or with a simulated location | You / next | Wave heights need a Windy key with access to the GFS Wave model; location tracking needs the permission |
 | Set `AZURE_WEBAPP_PUBLISH_PROFILE` and the App Settings, set `AZURE_DEPLOY` to `true`, then deploy | You | `DEPLOYMENT.md`, Option A, steps 3–6 |
