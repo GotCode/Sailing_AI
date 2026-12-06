@@ -1,6 +1,8 @@
 # Keep build contexts small and free of secrets
 **/node_modules
 **/.env
+# Database backups hold user data: never in a build context or image
+deploy/backups
 **/.env.*
 !**/.env.example
 .git

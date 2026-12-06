@@ -15,11 +15,13 @@ The native installers and the app build scripts need Node.js 22 (the app build n
 .\deploy\server.ps1 -OpenFirewall                 # also allow port 8080 on private networks (run as Administrator)
 .\deploy\server.ps1 -Domain sailing.example.com   # HTTPS mode: public https://sailing.example.com
 .\deploy\server.ps1 status | logs | update | restart | stop
+.\deploy\server.ps1 backup | restore -File <backup>    # database backup (see Backups below)
 ```
 
 ```bash
 ./deploy/server.sh start [--domain sailing.example.com] [--port 8080]
 ./deploy/server.sh status | logs | update | restart | stop
+./deploy/server.sh backup | restore <backup>              # database backup (see Backups below)
 ```
 
 | Mode | Who can use it | Sign-in | Requirements |
@@ -28,6 +30,24 @@ The native installers and the app build scripts need Node.js 22 (the app build n
 | **HTTPS** (`-Domain`) | Anyone on the internet | Email + password **and passkeys** for everyone | A domain whose DNS points at this machine, and ports 80/443 forwarded to it. Caddy gets a free Let's Encrypt certificate automatically |
 
 Phone apps: build with `EXPO_PUBLIC_API_URL` set to the "Phone app API URL" the script prints, and in HTTPS mode `EXPO_PUBLIC_PASSKEY_RP_ID=<domain>`. Data lives in the `mongo-data` Docker volume, and `stop` keeps it.
+
+#### Backups
+
+Back up the database with the same script. A backup is a gzip `mongodump` archive of the whole database (accounts, routes, polars, history) in `deploy/backups/`. The script checks each archive before saving it, makes it readable only by you, and never puts it in git or a Docker image. Copy backups to another disk or cloud storage, because a backup on the same machine is lost with it.
+
+```bash
+./deploy/server.sh backup                     # -> deploy/backups/sailing-ai-<UTC date-time>.archive.gz
+./deploy/server.sh backup --keep 14           # ... and delete all but the newest 14 (only with --keep)
+./deploy/server.sh backup --dir /mnt/backup   # another folder, e.g. a mounted disk
+./deploy/server.sh restore deploy/backups/sailing-ai-20261206-120000.archive.gz
+```
+
+```powershell
+.\deploy\server.ps1 backup [-Keep 14] [-BackupDir D:\SailingBackups]
+.\deploy\server.ps1 restore -File .\deploy\backups\sailing-ai-20261206-120000.archive.gz
+```
+
+`restore` replaces **all** data with the backup. It checks the file first, asks you to type `restore` (or pass `--yes` / `-Yes`), saves a safety backup of the current data, stops the API, restores, and starts the API again. To undo a restore, restore the safety backup. For daily backups, schedule `server.sh backup --keep 14` with cron (e.g. `15 3 * * * /path/to/deploy/server.sh backup --keep 14`), or `server.ps1 backup -Keep 14` with Task Scheduler.
 
 ### Option A — Docker Compose by hand (API + MongoDB + web)
 

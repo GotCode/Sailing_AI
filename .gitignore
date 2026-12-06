@@ -33,6 +33,9 @@ yarn-error.*
 google-services.json
 GoogleService-Info.plist
 
+# Database backups (deploy/server.* backup): user data, never committed
+deploy/backups/
+
 # Environment variables
 .env
 .env.local
