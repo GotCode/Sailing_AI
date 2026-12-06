@@ -136,6 +136,31 @@ describe('AT-CONFIG: deployment configuration', () => {
     }
   );
 
+  test('AT-CONFIG-08 no unused server settings: everything the deployment files set is read by the API', () => {
+    const read_by_api = new Set([...settings, ...TEST_ONLY]);
+    const compose = read('deploy/docker-compose.yml') + read('deploy/docker-compose.https.yml');
+    const usedByCompose = (n: string) => compose.includes(`\${${n}:`) || compose.includes(`\${${n}}`);
+    const keys = (text: string) => [...text.matchAll(/^#?\s*([A-Z][A-Z0-9_]+)=/gm)].map((m) => m[1]);
+    const apiEnv = [...composeService(read('deploy/docker-compose.yml'), 'api').matchAll(/^ {6}([A-Z][A-Z0-9_]+):/gm)].map(
+      (m) => m[1]
+    );
+
+    const unused = [
+      ...keys(read('backend/.env.example')).filter((n) => !read_by_api.has(n)).map((n) => `backend/.env.example: ${n}`),
+      ...apiEnv.filter((n) => !read_by_api.has(n)).map((n) => `docker-compose api: ${n}`),
+      // deploy/.env.example also feeds the compose file itself (ports, domain, web build args)
+      ...keys(read('deploy/.env.example'))
+        .filter((n) => !read_by_api.has(n) && !usedByCompose(n))
+        .map((n) => `deploy/.env.example: ${n}`),
+      ...['installers/backend/install.sh', 'installers/backend/install.ps1'].flatMap((f) =>
+        keys(read(f).slice(read(f).indexOf('NODE_ENV=production')))
+          .filter((n) => !read_by_api.has(n))
+          .map((n) => `${f}: ${n}`)
+      ),
+    ];
+    expect(unused).toEqual([]);
+  });
+
   describe('AT-CONFIG-07 Android push (FCM) build setting in app.config.js', () => {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const appConfig = require('../../app.config.js');

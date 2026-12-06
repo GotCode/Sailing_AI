@@ -90,8 +90,8 @@ cp .env.example .env
 # Required environment variables:
 # - JWT_SECRET (REQUIRED - server won't start without it)
 # - MONGODB_URI
-# - WINDY_API_KEY (optional)
-# - TWILIO_* (optional for SMS)
+# - ZERNIO_*, META_WHATSAPP_*, SMTP_* (optional, for SMS, WhatsApp and email alerts)
+# Windy forecasts need no server key: each user enters their own in the app's Settings.
 
 npm run dev  # Development mode
 npm run build && npm start  # Production mode
@@ -161,11 +161,10 @@ JWT_SECRET=your-secure-random-secret-key-here
 # Database
 MONGODB_URI=mongodb://localhost:27017/lagoon440
 
-# Optional
-WINDY_API_KEY=your-windy-api-key
-TWILIO_ACCOUNT_SID=your-twilio-sid
-TWILIO_AUTH_TOKEN=your-twilio-token
-TWILIO_PHONE_NUMBER=+1234567890
+# Optional: SMS, WhatsApp and email alerts (see backend/.env.example)
+# ZERNIO_API_KEY=your-zernio-api-key
+# ZERNIO_SMS_FROM=+15551234567
+# SMTP_URL=smtps://user:password@smtp.example.com:465
 NODE_ENV=development
 PORT=3000
 ```
