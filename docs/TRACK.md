@@ -3,15 +3,15 @@
 Progress of the Sailing AI (Lagoon 440) project: releases, pull requests, branches and open
 work. Dates are UTC, from GitHub (when a pull request was merged, or when a commit reached `main`).
 
-**Current release:** 2.8.0 on `main` (released in PR #20; `main` now at `cfbaab4` after PR #21); latest GitHub release `2.7.0` (with the offline package pack) · **Last updated:** 2026-12-06 · [Session history](#session-history-chronological)
+**Current release:** 2.8.0 on `main` (released in PR #20; `main` now at `54b93e2` after PR #24); latest GitHub release `2.7.0` (with the offline package pack) · **Last updated:** 2026-12-06 · [Session history](#session-history-chronological)
 
 ## Current status
 
 | Area | Status |
 |---|---|
-| `main` | 2.8.0, CI green (type check front end and backend 0 errors, front-end 179 tests, backend 168 tests, Docker image builds). Since PR #21 CI fails on any TypeScript error |
+| `main` | 2.8.0, CI green (type check front end and backend 0 errors, front-end 179 tests, backend 168 tests, Docker image builds). Since PR #21 CI fails on any TypeScript error; PR #23 (docs only) ready to merge |
 | Release download | No `2.8.0` release yet (publish one to get its pack). Release `2.7.0` (tag on `149e727`) has `sailing-ai-2.7.0-setup-pack.zip` (256 MB) and its `.sha256`, attached by the *Release setup pack* workflow (first run passed, 2026-12-06 20:38) |
-| Azure deploy | **Switched off** (repository variable `AZURE_DEPLOY` not set). The workflow passes on `main` (runs for `331169f`, `89e79eb`, `149e727`, `8dff1ec` and `ae9be42`: install, build, tests and packaging pass; deploy skipped). To deploy: set the `AZURE_WEBAPP_PUBLISH_PROFILE` secret, set `AZURE_DEPLOY` to `true`, re-run the workflow (see `DEPLOYMENT.md`, Option A, step 4) |
+| Azure deploy | **Switched off** (repository variable `AZURE_DEPLOY` not set). The workflow passes on `main` (runs for `331169f`, `89e79eb`, `149e727`, `8dff1ec`, `ae9be42` and `cfbaab4`: install, build, tests and packaging pass; deploy skipped). To deploy: set the `AZURE_WEBAPP_PUBLISH_PROFILE` secret, set `AZURE_DEPLOY` to `true`, re-run the workflow (see `DEPLOYMENT.md`, Option A, step 4) |
 | Docker stack | Images build in CI; not yet run on a server |
 | Phone apps | Not yet built with EAS; push delivery and the compass not yet tested on a device |
 | Password reset | In the app and API since 2.8.0; needs the SMTP settings and `APP_WEB_URL` on the server (without SMTP the app says reset is unavailable) |
@@ -33,6 +33,8 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | 2.6.0 | 2026-12-04 | #12 | `claude/inspiring-goodall-lvfwa1` (work restored from `Claude-did-silly-work-and-forgot-real-stuff`) | All feature gaps (route sync, push tokens, profile sync, cloud polars, weather history, polar curves, compass, email alerts, arrival estimate), Mixed mode speed vs comfort, passkeys, Google Maps, installers (Docker, Linux/Windows services, web/mobile builds), CI workflow, `docs/` |
 | 2.6.0 | 2026-12-04 | #13 | `claude/inspiring-goodall-lvfwa1` | Deploy workflow startup failure fixed (`runner` context moved to the test step) |
 | 2.6.0 | 2026-12-04 | #14 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker, session history, architecture diagram, deployment options |
+| 2.8.0 | 2026-12-06 | #23 (ready to merge) | `code4food/modest-allen-5fbd56` | Docs only: new rule, update this tracker in each PR after CI passes and before the merge (`CLAUDE.md`, *How to update this file*); PR #24 recorded; PR #19 branch row brought up to date |
+| 2.8.0 | 2026-12-06 | #24 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker updated for PRs #21 and #22; `run-sailing-ai` test password meets the 12-character rule |
 | 2.8.0 | 2026-12-06 | #21 | `code4food/modest-allen-5fbd56` | No version change: front-end type errors fixed (30 → 0) and `npm run typecheck` run in CI for the front end and backend; route summary total miles fixed (was always 0); `RouteScreen` waypoint coordinates set on add and edit; `PolarChart` highlight at TWA 0 |
 | 2.8.0 | 2026-12-06 | #22 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker updated for PR #20 |
 | 2.8.0 | 2026-12-06 | #20 | `claude/inspiring-goodall-lvfwa1` | Password reset by email: *Forgot password?* emails a single-use link (Web) and code (phone apps), valid 30 minutes, stored hashed; the new password signs in at once and signs out other devices; passkeys kept and offered on the reset screens; no account enumeration, per-account and per-IP limits; `APP_WEB_URL`, `PASSWORD_RESET_TTL_MINUTES`, `PASSWORD_RESET_RATE_LIMIT_MAX`; AT-RESET-01…12, AT-PWRESET-01…10 |
@@ -45,10 +47,12 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | PR | Merged (UTC) | Branch | Title |
 |---|---|---|---|
+| #23 | **Ready to merge** (CI passed 2026-12-06 22:00 on `8a931f3`) | `code4food/modest-allen-5fbd56` | Docs: TRACK.md for PR #21; update TRACK.md in each PR before merge |
+| #24 | 2026-12-06 22:03 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md for PR #21 and #22; run-sailing-ai test password meets the 12-character rule |
 | #22 | 2026-12-06 21:43 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md, PR #20 merged, 2.8.0 on main, PR #19 open |
 | #21 | 2026-12-06 21:49 | `code4food/modest-allen-5fbd56` | Fix front-end type errors and run the type check in CI |
 | #20 | 2026-12-06 21:35 | `claude/inspiring-goodall-lvfwa1` | Release 2.8.0: password reset by email, immediate sign-in, passkeys kept |
-| #19 | **Open** | `code4food/dazzling-shannon-upvcp6` | Release 2.7.1: configuration review, complete deployment settings, log rotation, Android push config (opened 2026-12-06 21:24 on top of `8dff1ec`) |
+| #19 | **Open** | `code4food/dazzling-shannon-upvcp6` | Release 2.8.1: configuration review, deployment settings, database backups, log rotation, Android push config (opened 2026-12-06 21:24 on top of `8dff1ec` as 2.7.1; `main` merged in and renamed 2.8.1 by 21:52) |
 | #18 | 2026-12-06 20:43 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md, PR #17 merged and release 2.7.0 published with the setup pack |
 | #17 | 2026-12-06 20:29 | `claude/inspiring-goodall-lvfwa1` | Release 2.7.0: offline package pack, dependency check at start, pack attached to releases |
 | #16 | 2026-12-04 08:32 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md, PR #15 merged, 2.6.1 on main, Azure deploy switched off |
@@ -74,12 +78,12 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 |---|---|---|
 | `main` | 2.8.0 | Default branch; every push builds and tests the backend, and deploys it to Azure when `AZURE_DEPLOY` is `true` |
 | `claude/inspiring-goodall-lvfwa1` | Merged (through #22) | Used for 2.3.0 – 2.8.0, the deploy fix and the docs updates (PRs #8 – #10, #12 – #18, #20, #22); recreated from `main` after each merge |
-| `code4food/dazzling-shannon-upvcp6` | **Not merged** (PR #19 open, 3 commits) | 2.7.1 configuration and deployment work, started from `8dff1ec` before 2.8.0 was merged: its version (2.7.1) is now behind `main` (2.8.0), so it needs `main` merged in and a new version (2.8.1 or 2.9.0) before it can be merged |
+| `code4food/dazzling-shannon-upvcp6` | **Not merged** (PR #19 open, 7 commits) | Configuration and deployment work, started from `8dff1ec` as 2.7.1; 2.8.0 merged in and the version raised to 2.8.1. 7 commits behind `main` (PRs #21, #22, #24), so its CI has not yet run the new type check |
 | `claude/wonderful-wozniak-utarwe` | Merged | 2.5.0 (PR #11) |
 | `Claude-did-silly-work-and-forgot-real-stuff` | Merged (through #12) | The 2.6.0 feature-gap work; can be deleted |
 | `claude/compassionate-brahmagupta-8t9dny` | Merged | 2.2.1 docs |
 | `Meta-WhatsApp-shit` | **Not merged** (1 commit) | Parked first attempt at Meta WhatsApp (an earlier 2.4.0); superseded by 2.5.0. Keep or delete |
-| `code4food/modest-allen-5fbd56` | Merged (PR #21, `cfbaab4`) | Session 9: TypeScript type check fixed (front end 30 errors → 0) and run in CI for front end and backend; no version change |
+| `code4food/modest-allen-5fbd56` | Merged (PR #21, `cfbaab4`); PR #23 open, ready to merge | Session 9: TypeScript type check fixed (front end 30 errors → 0) and run in CI for front end and backend; recreated from `main` for PR #23 (tracker rule); no version change |
 | `claude/modest-fermat-boi86k` | **Not merged** (2 commits), reviewed 2026-12-04 | "Move weather monitoring to a backend agent". Starts from 1.0.0, so it can't be merged. Its wave heights, sunrise/sunset daylight check and position updates are ported in 2.6.1; the backend agent itself (with lost-contact warning, forecast back-off, check-in interval, server-side `WINDY_API_KEY`) is not. 2.6.1 is merged, so it can be deleted, unless you want it as a reference for the agent |
 
 ## Open work
@@ -92,6 +96,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | Backend weather-monitoring agent | Decide | `claude/modest-fermat-boi86k` reviewed: its app-side fixes are in 2.6.1. A backend agent would keep alerts working when the app is closed; it needs App Service `B1` with Always On (or an Azure Functions timer) and a server-side `WINDY_API_KEY`. Build it as a new project on current `main`, not by merging that branch |
 | Security follow-ups | Decide | From `docs/FEATURE_GAP_REVIEW.md` §5: breached-password check, change-password endpoint, `expo-secure-store` for tokens, shorter JWTs with refresh, set `CORS_ORIGINS` in production |
 | React Navigation 7 | Next | Fixes known `query-string` / `decode-uri-component` vulnerabilities; major upgrade |
+| Type-check the test files | Next | `__tests__/` is excluded from `tsconfig.json` and Jest runs ts-jest with `diagnostics: false`, so CI's type check (PR #21) does not cover tests |
 | Shared rate-limit store | Later | Rate limits are in memory per instance (Redis needed for strict limits when scaled out) |
 
 ## Session history (chronological)
@@ -144,6 +149,9 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | 2026-12-06 21:43 | Session 6 | PR #22 merged (this tracker, `4bcad07`) |
 | 2026-12-06 21:49 | Session 6, Session 9 | **PR #21 reviewed and merged** (`cfbaab4`). Review (Session 6): every change checked against the code (`legDistance` is the leg from the previous waypoint in NM, so the total-miles fix is right; the removed `mapButton` styles were overridden by later definitions); on the PR head, after it took in 2.8.0: type check 0 errors front end and backend, front-end 179, backend 168 and GPX tests pass; all six tabs clicked through in the Web app with no page errors. All three CI checks passed. Found while reviewing: the `run-sailing-ai` skill's test password `Review123!` is shorter than the 12-character rule, so its driver can't register a new user |
 | 2026-12-06 | Session 6 | `run-sailing-ai` skill: test password changed to `Review-harbour-2026` (12+ characters) in `driver.mjs` and `SKILL.md`; test counts in the skill updated (front end 179, backend 168) |
+| 2026-12-06 | Session 9 | **Decision (owner):** update this tracker inside each PR, after its CI passes and before it is merged (see [How to update this file](#how-to-update-this-file)); no more separate docs-only PRs after a merge. Recorded in `CLAUDE.md` |
+| 2026-12-06 22:00 | Session 9 | PR #23: all three checks passed on `8a931f3`; first PR recorded under the new rule (this row, pushed before the merge) |
+| 2026-12-06 22:03 | Session 6 | PR #24 merged (`54b93e2`: this tracker for PRs #21 and #22, `run-sailing-ai` test password); PR #23 updated from `main` (only `docs/TRACK.md` conflicted) |
 
 ### Before session tracking (2025-11 to 2026-04)
 
@@ -309,7 +317,7 @@ Not in the cloud session list; the commit's time zone suggests it ran on the own
 
 ### Session 9: Type check in CI
 
-Branch `code4food/modest-allen-5fbd56` · PR #21 · no version change (tooling and fixes only)
+Branch `code4food/modest-allen-5fbd56` · PR #21 (merged 2026-12-06 21:49, `cfbaab4`) and this tracker update · no version change (tooling and fixes only)
 
 - **Background:** `npx tsc --noEmit -p tsconfig.json` reported 30 errors in the app; the CI
   `frontend` job only ran `npm test`, so they were never caught. The backend already type-checked clean.
@@ -328,11 +336,23 @@ Branch `code4food/modest-allen-5fbd56` · PR #21 · no version change (tooling a
   root `typecheck:backend` added and both included in `npm run ci`.
 - **Checks:** front-end type check 0 errors, backend 0; `npm test` 169 passed, `npm run test:gpx` passed,
   `npm run test:backend` 155 passed.
+- **Merge:** `main` moved twice while the PR was open (2.8.0, then its tracker update); both times
+  only `docs/TRACK.md` conflicted (timeline rows) and was resolved by keeping both sides.
+- **Decision (owner):** update this tracker in each PR after CI passes and before the merge (PR #23,
+  `CLAUDE.md` and *How to update this file*).
 - **Open:** `__tests__/` is excluded from `tsconfig.json` and Jest runs with `diagnostics: false`, so test files are still not type-checked.
 
 ## How to update this file
 
-Add a row to **Releases** and **Pull requests** when a pull request is merged, update
-**Branches** when one is created, merged or deleted, and move items in **Open work** as they
+Update this file inside each pull request, after its CI passes and before it is merged:
+
+1. When CI passes on the PR, push one docs-only commit to the same PR. Add the PR to
+   **Releases** and **Pull requests** as *Ready to merge* (with the time CI passed and the head
+   commit), and update **Branches**, **Current status** and the timeline.
+2. That commit runs CI again; merge only when it passes.
+3. The merge time and merge commit are not known until the merge. The next PR's update fills them
+   in (step 1), so no separate docs-only PR is needed after a merge.
+
+Also update **Branches** when one is created, merged or deleted, and move items in **Open work** as they
 are done. At the end of each session, add it to **Session history** (a timeline row for each
 decision, and an entry with completed, decisions, failures and open items), in start order. Keep **Current status** and **Last updated** current.

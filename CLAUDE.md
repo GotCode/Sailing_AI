@@ -6,7 +6,7 @@ Guidance for Claude Code when working in this repository.
 
 - **Frontend**: Expo / React Native app in the repo root (`App.tsx`, `src/`, `app.json`, `package.json`). Targets Web, iOS and Android.
 - **Backend**: Node.js/Express API in `backend/` (`backend/src/`, `backend/package.json`), deployed to Azure App Service.
-- **Architecture**: read `docs/ARCHITECTURE.md` first (system diagram, dependent services, modules, API). Other docs: `docs/INSTALLATION.md`, `docs/ACCEPTANCE_TESTS.md`, `docs/FEATURE_GAP_REVIEW.md`, `docs/PASSKEYS.md`, `docs/GOOGLE_MAPS_SETUP.md`, `docs/TRACK.md` (releases, PRs, branches and open work: update it when a PR is merged or a branch changes).
+- **Architecture**: read `docs/ARCHITECTURE.md` first (system diagram, dependent services, modules, API). Other docs: `docs/INSTALLATION.md`, `docs/ACCEPTANCE_TESTS.md`, `docs/FEATURE_GAP_REVIEW.md`, `docs/PASSKEYS.md`, `docs/GOOGLE_MAPS_SETUP.md`, `docs/TRACK.md` (releases, PRs, branches and open work: update it in each PR after its CI passes and before it is merged, and when a branch changes).
 - **Tests**: front-end acceptance tests in `__tests__/acceptance/` (Jest + ts-jest in Node; native modules mocked through `jest.config.js` → `__tests__/mocks/`). API acceptance tests in `backend/src/__tests__/acceptance/` (supertest + mongodb-memory-server, or `MONGODB_URI_TEST`).
 - **Deployment tooling**: `deploy/` (Docker Compose stack, `server.ps1` / `server.sh`, Caddy HTTPS, nginx), `installers/` (backend service installers, front-end build scripts), `eas.json` (mobile builds). CI: `.github/workflows/ci.yml` (pull requests and `main`) and `azure-deploy.yml` (build and test on push to `main`; deploys only when the repository variable `AZURE_DEPLOY` is `true`), `release-setup-pack.yml` (attaches the offline package pack to each published release).
 
@@ -43,6 +43,7 @@ Guidance for Claude Code when working in this repository.
 - Every new feature gets acceptance tests named `AT-<AREA>-NN` and an entry in `docs/ACCEPTANCE_TESTS.md`.
 - Keep `docs/ARCHITECTURE.md` (architecture spec and technology) current when adding modules, services or dependencies.
 - Offline-first: on-device logic must work without a network; cloud calls go through `src/services/apiClient.ts` and `src/services/session.ts` and degrade quietly (demo mode / offline).
+- **TRACK.md before every merge.** When a PR's CI passes, push one docs-only commit to that same PR that updates `docs/TRACK.md`: the PR's row in **Releases** and **Pull requests** as *Ready to merge* with the CI time and the head commit, **Branches**, **Current status**, and a timeline row. Merge only after CI passes again on that commit. The merge time and merge commit are filled in by the next PR's update, so no separate docs-only PR is needed after a merge.
 - Safety-relevant sailing maths (TWA normalisation, course to steer, comfort routing) must keep their regression tests.
 
 ## Deployment note
