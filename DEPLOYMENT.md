@@ -14,6 +14,7 @@
   - [2.3 iOS](#23-ios)
   - [2.4 Android](#24-android)
 - [Parts 3–8: Features, testing and operations](#part-3-weather-monitoring-setup)
+  - [Backup and restore](#backup-database)
 - [Upgrading from the free tiers](#upgrading-from-the-free-tiers)
 - [Change history](#change-history)
 
@@ -208,10 +209,12 @@ Details: `docs/INSTALLATION.md`.
    certificate; passkeys then work for every user.
 5. **Operate it:** `./deploy/server.sh status | logs | update | restart | stop`. Data stays in
    the `mongo-data` volume (`stop` keeps it); the default polar is seeded automatically.
-6. **Back up:** `./deploy/server.sh backup` saves the database to `deploy/backups/` (Windows:
-   `.\deploy\server.ps1 backup`); schedule it daily with `--keep 14` and copy the backups off the
-   machine. See [Backup Database](#backup-database) for restoring.
-6. **Phone apps (optional):** build with `EXPO_PUBLIC_API_URL` set to the "Phone app API URL"
+6. **Back up:** `./deploy/server.sh backup` saves the whole database to `deploy/backups/`
+   (Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\server.ps1 backup`).
+   Schedule it daily with `--keep 14` / `-Keep 14`, copy the backups off the machine, and keep a
+   private copy of `deploy/.env`, which backups don't include. `restore` brings a backup back and
+   saves a safety backup first. See [Backup Database](#backup-database).
+7. **Phone apps (optional):** build with `EXPO_PUBLIC_API_URL` set to the "Phone app API URL"
    the script prints (and, in HTTPS mode, `EXPO_PUBLIC_PASSKEY_RP_ID=<domain>`).
 
 Without the script: `cd deploy && cp .env.example .env` (set `JWT_SECRET`), then
@@ -1276,23 +1279,188 @@ az monitor metrics alert create \
 
 ### Backup Database
 
-**Docker server (Option B).** Back up the database with the same script. A backup is a gzip `mongodump` archive of the whole database (accounts, routes, polars, history) in `deploy/backups/`. The script checks each archive before saving it, makes it readable only by you, and never puts it in git or a Docker image. Copy backups to another disk or cloud storage, because a backup on the same machine is lost with it.
+Backups protect accounts, routes and history if the server's disk fails, the machine is
+replaced, or data is deleted by mistake. How you back up depends on where the database runs:
+
+| Where the database runs | How to back it up |
+|---|---|
+| Docker server (Option B, `deploy/server.*`) | `server.sh backup` / `server.ps1 backup`, below |
+| Native service (`installers/backend/install.*`, your own MongoDB) | `mongodump` / `mongorestore`, see [Native service](#native-service-installers) |
+| Azure (Option A, Cosmos DB) | Automatic Cosmos DB backups, see [Azure (Cosmos DB)](#azure-cosmos-db) |
+
+#### What a backup contains
+
+One gzip `mongodump` archive of the whole `lagoon440` database: user accounts (password
+hashes, profiles, notification settings, push tokens), passkeys, saved routes, polar
+diagrams, weather history, and pending password-reset requests. Files are named
+`sailing-ai-<UTC date>-<UTC time>.archive.gz`, for example
+`sailing-ai-20261206-223300.archive.gz`.
+
+A backup does **not** contain `deploy/.env` (the `JWT_SECRET`, messaging, SMTP and Maps keys).
+Keep a copy of `deploy/.env` somewhere safe and private, such as a password manager. If you
+restore on a new machine without it, the data comes back, but everyone must sign in again
+and you have to re-enter the provider keys. Passkeys keep working only if the server uses the
+same domain (`WEBAUTHN_RP_ID`) as before.
+
+#### Before you start
+
+- **Docker must be running** (Docker Desktop on Windows/macOS), and the Sailing AI server must
+  be started (`server.sh start` / `server.ps1 start`). Backup and restore work on the running
+  database container.
+- **Windows:** if PowerShell refuses `server.ps1` as "not digitally signed" (the execution
+  policy is `AllSigned` or `RemoteSigned`), run every command below as
+  `powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\server.ps1 <command>`. This
+  applies to that one run and changes no system setting. In the same PowerShell, run npm as
+  `npm.cmd` (for example `npm.cmd run web`), because `npm.ps1` is unsigned too.
+
+#### Back up
 
 ```bash
 ./deploy/server.sh backup                     # -> deploy/backups/sailing-ai-<UTC date-time>.archive.gz
-./deploy/server.sh backup --keep 14           # ... and delete all but the newest 14 (only with --keep)
-./deploy/server.sh backup --dir /mnt/backup   # another folder, e.g. a mounted disk
-./deploy/server.sh restore deploy/backups/sailing-ai-20261206-120000.archive.gz
+./deploy/server.sh backup --keep 14           # ... and delete all but the newest 14 backups
+./deploy/server.sh backup --dir /mnt/backup   # save to another folder, e.g. a mounted disk
 ```
 
 ```powershell
-.\deploy\server.ps1 backup [-Keep 14] [-BackupDir D:\SailingBackups]
-.\deploy\server.ps1 restore -File .\deploy\backups\sailing-ai-20261206-120000.archive.gz
+powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\server.ps1 backup
+powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\server.ps1 backup -Keep 14
+powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\server.ps1 backup -BackupDir D:\SailingBackups
 ```
 
-`restore` replaces **all** data with the backup. It checks the file first, asks you to type `restore` (or pass `--yes` / `-Yes`), saves a safety backup of the current data, stops the API, restores, and starts the API again. To undo a restore, restore the safety backup. For daily backups, schedule `server.sh backup --keep 14` with cron (e.g. `15 3 * * * /path/to/deploy/server.sh backup --keep 14`), or with Windows Task Scheduler (program `powershell.exe`, arguments `-NoProfile -ExecutionPolicy Bypass -File <repo>\deploy\server.ps1 backup -Keep 14`).
+A successful run (Windows, 2026-12-06):
 
-**Azure (Cosmos DB).**
+```text
+==> Backing up database 'lagoon440'
+    Saved U:\AI_SW_DEV\Sailing_AI\deploy\backups\sailing-ai-20261206-223300.archive.gz (7 KB)
+    Keep a copy off this PC (another disk or cloud storage).
+```
+
+What the command does:
+- Dumps the database inside the MongoDB container.
+- Reads the archive back with a dry-run restore to check it.
+- Copies it out and only then gives it its final name. If any step fails, no backup file is
+  left behind.
+- On Linux and macOS, makes the file readable only by you (mode `600`, folder `700`). On
+  Windows, limits the folder to you, Administrators and SYSTEM.
+- Never puts `deploy/backups/` in git or a Docker image (`.gitignore`, `.dockerignore`).
+- Deletes old backups **only** when you pass `--keep N` / `-Keep N`. It then keeps the newest
+  N and touches no other files in the folder.
+
+To check the permissions, run `ls -l deploy/backups` on Linux or macOS: it should show
+`-rw-------`. On Windows, run `icacls .\deploy\backups`: it should list only your account,
+`BUILTIN\Administrators` and `NT AUTHORITY\SYSTEM`.
+
+#### Schedule a daily backup
+
+**Linux/macOS (cron).** Run `crontab -e` as a user that can use Docker, and add a line like
+this one. It runs daily at 03:15 and keeps 14 backups:
+
+```bash
+15 3 * * * /home/sailing/Sailing_AI/deploy/server.sh backup --keep 14 >> /home/sailing/sailing-backup.log 2>&1
+```
+
+**Windows (Task Scheduler).** Create the task in PowerShell, signed in as the user who runs
+Docker Desktop. It runs daily at 03:15 and keeps 14 backups:
+
+```powershell
+schtasks /Create /TN "Sailing AI backup" /SC DAILY /ST 03:15 /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\SailingAI\deploy\server.ps1 backup -Keep 14"
+```
+
+- **Use a local path or a UNC path** (`\\server\share\...`) in `/TR`, not a mapped drive
+  letter such as `U:`. Mapped drives belong to your logon session, and a scheduled task
+  doesn't see them.
+- **Docker Desktop runs only while you're signed in**, so keep the task's default "Run only
+  when user is logged on" and set Docker Desktop to start at sign-in. A run while you are
+  signed out fails with "Docker is installed but not running", and no backup is written.
+- **Check the result** in Task Scheduler (*Last Run Result* `0x0`), and look in
+  `deploy\backups` now and then.
+
+#### Keep a copy off the machine
+
+A backup on the same disk is lost with that disk. Copy `deploy/backups` to another disk, NAS
+or cloud folder after each backup. These commands copy new files and never delete anything at
+the destination:
+
+```bash
+rsync -a deploy/backups/ /mnt/nas/sailing-ai-backups/
+```
+
+```powershell
+robocopy .\deploy\backups \\nas\backups\sailing-ai *.archive.gz /XO
+```
+
+To run the copy straight after a scheduled backup, add it to the same cron line, or create a
+second scheduled task. The backups hold personal data and password hashes, so keep the
+destination private.
+
+#### Restore
+
+`restore` replaces **all** data in the database with the backup. Use it after data loss, to
+move the server to a new machine, or to test your backups.
+
+```bash
+./deploy/server.sh restore deploy/backups/sailing-ai-20261206-223300.archive.gz
+```
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\server.ps1 restore -File .\deploy\backups\sailing-ai-20261206-223300.archive.gz
+```
+
+Steps the command takes:
+1. Checks that the file is a readable Sailing AI backup. If it isn't, nothing is changed.
+2. Asks you to type `restore`. Any other answer cancels, and nothing is changed. For scripts,
+   pass `--yes` / `-Yes` to skip the question.
+3. Saves a **safety backup** of the current data in the backups folder.
+4. Stops the API, so nobody writes while the data is replaced.
+5. Replaces the `lagoon440` database with the backup.
+6. Starts the API and waits until it reports healthy.
+
+**To undo a restore**, restore the safety backup the command printed ("Safety backup of the
+current data: …"). If step 5 fails, the error message gives the exact undo command.
+
+**Move the server to a new machine:**
+1. Install Docker, then clone the repository on the new machine.
+2. Copy your saved `deploy/.env` into `deploy/`.
+3. Run `server.sh start` / `server.ps1 start`.
+4. Copy the backup file over and run `restore` with it.
+
+**Test your backups** every few months: restore the newest one on a spare machine, or on this
+one while nobody is using it, and sign in. A backup you have never restored is not yet proven.
+
+#### Troubleshooting backup and restore
+
+| Message | What to do |
+|---|---|
+| "not digitally signed" (Windows) | Use the `powershell -NoProfile -ExecutionPolicy Bypass -File …` form above. If that is refused too, a Group Policy enforces signed scripts: ask your IT team |
+| "Docker is installed but not running" / "Docker is not running" | Start Docker Desktop (or the Docker service) and wait until it reports the engine running |
+| "deploy/.env not found" / "The database container is not running" | Start the server first: `server.sh start` / `server.ps1 start` |
+| "--keep must be a whole number of 1 or more" | Give `--keep` a number such as `14` (Linux/macOS). On Windows, `-Keep 0` (the default) keeps every backup |
+| "mongodump failed", "could not be read back", "Could not copy…", "The backup file is empty" (each ends "no backup was written") | Check `server.sh logs` / `server.ps1 logs` and the free disk space, then run the backup again |
+| "Backup file not found or empty" | Check the file path. Relative paths are relative to the folder you run the command from |
+| "… is not a readable Sailing AI backup; nothing was changed" | The file is damaged or isn't a Sailing AI backup. Try an older backup |
+| "Restore cancelled; nothing was changed" | You didn't type `restore`. Run the command again |
+| "mongorestore failed. Undo with: …" | Run the undo command it prints. It restores the safety backup taken just before |
+| "Restored, but the API did not report healthy" | The data is restored. Check `logs`, then `restart` |
+
+#### Native service (installers)
+
+Without Docker (`installers/backend/install.sh` / `install.ps1`, with your own MongoDB), use
+MongoDB's own tools (MongoDB Database Tools) with the `MONGODB_URI` from the service's `.env`:
+
+```bash
+mongodump --uri "mongodb://localhost:27017/lagoon440" --archive=sailing-ai-$(date -u +%Y%m%d-%H%M%S).archive.gz --gzip
+# Restore: stop the service first, so nobody writes while the data is replaced
+sudo systemctl stop sailing-ai-api
+mongorestore --uri "mongodb://localhost:27017" --archive=sailing-ai-<date-time>.archive.gz --gzip --nsInclude 'lagoon440.*' --drop
+sudo systemctl start sailing-ai-api
+```
+
+Keep these archives private, and copy them off the machine, as described above. Also turn on
+MongoDB authentication for a native server, because the installers connect without a password
+by default.
+
+#### Azure (Cosmos DB)
+
 
 ```bash
 # Cosmos DB automatic backups are enabled by default
@@ -1367,7 +1535,7 @@ before upgrading.
 - [ ] Enable database encryption
 - [ ] Regular security updates
 - [ ] Monitor logs for suspicious activity
-- [ ] Backup data regularly
+- [ ] Back up data daily, with a copy off the machine and a tested restore ([Backup Database](#backup-database)); keep `deploy/.env` in a private place too
 
 ## Troubleshooting
 
@@ -1460,6 +1628,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 2.8.2 | 2026-12-06 | Docs only: **Backup Database** rewritten as a full backup-and-restore guide. It covers what a backup contains (and that `deploy/.env` isn't included), requirements (Docker running, Windows execution policy, `npm.cmd`), backup with a real Windows run, permission checks, daily schedules (cron and `schtasks`, including the mapped-drive and Docker Desktop sign-in limits), off-machine copies (`rsync`, `robocopy`), restore step by step with undo, moving to a new machine, restore tests, a troubleshooting table of the scripts' messages, and `mongodump`/`mongorestore` for native-service installs. Option B step 6 updated; Security Checklist links to it. |
 | 2.8.2 | 2026-12-06 | **Windows scripts show their own error messages.** In Windows PowerShell 5.1, `deploy\server.ps1` stopped with a raw `NativeCommandError` ("failed to connect to the docker API ... dockerDesktopLinuxEngine") instead of "Docker is installed but not running. Start Docker Desktop and try again." when Docker Desktop wasn't running, for every command. The Docker checks are now judged by their exit code only; `installers\frontend\build-mobile.ps1`'s `eas login` check had the same fault and is fixed the same way. New acceptance tests AT-PWSH-01…03 check that every PowerShell script runs native commands with redirected error output where they can't stop the script. No app or API changes (version bumped to stay in sync). |
 | 2.8.1 | 2026-12-06 | **Deployment configuration completed** (configuration review, `docs/FEATURE_GAP_REVIEW.md` section 6). Docker stack: the API now receives `ZERNIO_WHATSAPP_TEMPLATE_LANGUAGE`, `META_WHATSAPP_TEMPLATE_LANGUAGE`, `ZERNIO_API_URL`, `ANDROID_PACKAGE`, `IOS_BUNDLE_ID` and the rate limits `AUTH_RATE_LIMIT_MAX`, `REGISTER_RATE_LIMIT_MAX`, `PASSKEY_RATE_LIMIT_MAX` (blank = the previous defaults, so existing `deploy/.env` files keep working), all listed in `deploy/.env.example`; every container's logs are rotated (3 × 10 MB). Native installers: the generated `.env` now has the SMTP email settings and the same optional settings (existing `.env` files are kept on upgrade; add the lines by hand if you need them). `PASSKEY_RATE_LIMIT_MAX` documented. App: Android builds use the Firebase `google-services.json` for push when `GOOGLE_SERVICES_JSON` (EAS file variable) is set or the file is in the repository root; the file is git-ignored. **Unused settings removed:** `WINDY_API_KEY` (forecasts come from the device, with each user's key in Settings) and `AZURE_STORAGE_CONNECTION_STRING` were never read by the API and are gone from the example files, the Docker stack, the installers and the guides; values left in an existing `.env` or App Settings are ignored and can be deleted. **Database backup and restore** for the Docker server: `deploy/server.sh backup [--dir DIR] [--keep N]` / `restore FILE [--yes]` and `deploy/server.ps1 backup [-BackupDir DIR] [-Keep N]` / `restore -File FILE [-Yes]` (see Backup Database). Archives are checked before they are saved, readable by the owner only, and excluded from git and Docker builds; old backups are deleted only with `--keep`; restore asks for confirmation, saves a safety backup first and stops the API while it runs; relative paths (`--dir`, the restore file, `-BackupDir`, `-File`) are taken from the folder the command is run in (AT-BACKUP-01…09). Windows: the docs now show how to run `deploy\server.ps1` when the execution policy refuses unsigned scripts (a one-time `-ExecutionPolicy Bypass`, also for scheduled backups). The Docker stack and installers also pass through the 2.8.0 password-reset settings (`APP_WEB_URL`, `PASSWORD_RESET_TTL_MINUTES`, `PASSWORD_RESET_RATE_LIMIT_MAX`). New acceptance tests AT-CONFIG-01…08 check that every setting the API reads is wired into Docker, the installers and the docs, and that no deployment file sets one it doesn't read. |
 | 2.8.0 | 2026-12-06 | **Password reset by email** (app and backend). Sign-in screen: *Forgot password?* → enter the account email → the backend emails a link (`<APP_WEB_URL>/?reset=<token>`) and the same token as a code for the phone apps (*I have a reset code*). Setting a new password (12-character rule) signs the user in at once and signs out every other device (tokens issued before the reset are refused); passkeys keep working, and both reset screens offer *Sign in with a passkey* where the device supports it. Links work once and expire after 30 minutes; only a SHA-256 hash is stored, and used or expired requests are deleted by MongoDB a day later. The reply is the same whether or not the account exists; at most 3 emails per account per hour plus a per-IP limit; a "your password was changed" email follows each reset. New endpoints `POST /api/auth/password/forgot`, `/password/reset/verify`, `/password/reset`; new collection `passwordresets`; `User.passwordChangedAt`. New App Settings (optional): `APP_WEB_URL`, `PASSWORD_RESET_TTL_MINUTES`, `PASSWORD_RESET_RATE_LIMIT_MAX`; password reset needs the SMTP settings. |

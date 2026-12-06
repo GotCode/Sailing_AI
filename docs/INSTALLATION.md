@@ -51,6 +51,8 @@ Back up the database with the same script. A backup is a gzip `mongodump` archiv
 
 `restore` replaces **all** data with the backup. It checks the file first, asks you to type `restore` (or pass `--yes` / `-Yes`), saves a safety backup of the current data, stops the API, restores, and starts the API again. To undo a restore, restore the safety backup. For daily backups, schedule `server.sh backup --keep 14` with cron (e.g. `15 3 * * * /path/to/deploy/server.sh backup --keep 14`), or with Windows Task Scheduler (program `powershell.exe`, arguments `-NoProfile -ExecutionPolicy Bypass -File <repo>\deploy\server.ps1 backup -Keep 14`).
 
+Docker and the server must be running. Backups don't include `deploy/.env` (the `JWT_SECRET` and provider keys), so keep a private copy of it too. On Windows, give a scheduled task a local or UNC path, not a mapped drive such as `U:`, and keep Docker Desktop starting at sign-in. **The full guide**, with schedules, off-machine copies, restore on a new machine, a troubleshooting table and backups for native-service installs, is in `DEPLOYMENT.md` under [Backup Database](../DEPLOYMENT.md#backup-database).
+
 ### Option A — Docker Compose by hand (API + MongoDB + web)
 
 Requires Docker Desktop / Docker Engine.
