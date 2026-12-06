@@ -713,7 +713,7 @@ const RouteScreenEnhanced: React.FC = () => {
             style={styles.actionButton}
             onPress={(e) => { e.stopPropagation(); moveWaypoint(index, 'up'); }}
             disabled={index === 0}
-            accessibilityLabel="Move waypoint up in the route order" title="Move waypoint up in the route order"
+            accessibilityLabel="Move waypoint up in the route order"
           >
             <Text style={[styles.actionButtonText, index === 0 && styles.actionButtonDisabled]}>↑</Text>
           </TouchableOpacity>
@@ -722,7 +722,7 @@ const RouteScreenEnhanced: React.FC = () => {
             style={styles.actionButton}
             onPress={(e) => { e.stopPropagation(); moveWaypoint(index, 'down'); }}
             disabled={index === currentRoute!.waypoints.length - 1}
-            accessibilityLabel="Move waypoint down in the route order" title="Move waypoint down in the route order"
+            accessibilityLabel="Move waypoint down in the route order"
           >
             <Text style={[styles.actionButtonText, index === currentRoute!.waypoints.length - 1 && styles.actionButtonDisabled]}>↓</Text>
           </TouchableOpacity>
@@ -730,7 +730,7 @@ const RouteScreenEnhanced: React.FC = () => {
           <TouchableOpacity
             style={[styles.actionButton, styles.editButton]}
             onPress={(e) => { e.stopPropagation(); openWaypointModal(item); }}
-            accessibilityLabel="Edit this waypoint's details" title="Edit this waypoint's details"
+            accessibilityLabel="Edit this waypoint's details"
           >
             <Text style={styles.actionButtonText}>✎</Text>
           </TouchableOpacity>
@@ -738,7 +738,7 @@ const RouteScreenEnhanced: React.FC = () => {
           <TouchableOpacity
             style={[styles.actionButton, styles.deleteButton]}
             onPress={(e) => { e.stopPropagation(); deleteWaypoint(item.id); }}
-            accessibilityLabel="Delete this waypoint from the route" title="Delete this waypoint from the route"
+            accessibilityLabel="Delete this waypoint from the route"
           >
             <Text style={styles.actionButtonText}>✕</Text>
           </TouchableOpacity>
@@ -798,11 +798,11 @@ const RouteScreenEnhanced: React.FC = () => {
 
       {/* Action Buttons */}
       <View style={styles.actionBar}>
-        <TouchableOpacity style={styles.primaryButton} onPress={() => openWaypointModal()} accessibilityLabel="Add a new waypoint to the route" title="Add a new waypoint to the route">
+        <TouchableOpacity style={styles.primaryButton} onPress={() => openWaypointModal()} accessibilityLabel="Add a new waypoint to the route">
           <Text style={styles.buttonText}>+ Add Waypoint</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.secondaryButton} onPress={handleImportGPX} accessibilityLabel="Import waypoints from a GPX file" title="Import waypoints from a GPX file">
+        <TouchableOpacity style={styles.secondaryButton} onPress={handleImportGPX} accessibilityLabel="Import waypoints from a GPX file">
           <Text style={styles.buttonText}>Import GPX</Text>
         </TouchableOpacity>
 
@@ -810,7 +810,7 @@ const RouteScreenEnhanced: React.FC = () => {
           style={[styles.secondaryButton, (!currentRoute || currentRoute.waypoints.length === 0) && styles.buttonDisabled]}
           onPress={handleExportRoute}
           disabled={!currentRoute || currentRoute.waypoints.length === 0}
-          accessibilityLabel="Export the current route to a GPX file" title="Export the current route to a GPX file"
+          accessibilityLabel="Export the current route to a GPX file"
         >
           <Text style={styles.buttonText}>Export</Text>
         </TouchableOpacity>
@@ -820,7 +820,6 @@ const RouteScreenEnhanced: React.FC = () => {
           onPress={saveRouteToProfile}
           disabled={!currentRoute || currentRoute.waypoints.length === 0}
           accessibilityLabel="Save the planned route to your profile"
-          title="Save the planned route to your profile"
         >
           <Text style={styles.buttonText}>Save to Profile</Text>
         </TouchableOpacity>

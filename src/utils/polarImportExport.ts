@@ -15,7 +15,7 @@ export async function exportPolarToJSON(polar: PolarDiagram): Promise<string> {
     await FileSystem.writeAsStringAsync(filePath, jsonString);
     return filePath;
   } catch (error) {
-    throw new Error(`Failed to export polar diagram: ${error.message}`);
+    throw new Error(`Failed to export polar diagram: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -41,7 +41,7 @@ export function importPolarFromJSON(jsonString: string): PolarDiagram {
 
     return polar;
   } catch (error) {
-    throw new Error(`Failed to import polar diagram: ${error.message}`);
+    throw new Error(`Failed to import polar diagram: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -94,7 +94,7 @@ export async function exportPolarToCSV(
     await FileSystem.writeAsStringAsync(filePath, csv);
     return filePath;
   } catch (error) {
-    throw new Error(`Failed to export polar to CSV: ${error.message}`);
+    throw new Error(`Failed to export polar to CSV: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 

@@ -16,9 +16,11 @@
     "build:backend": "cd backend && npm run build",
     "test:backend": "cd backend && npm test",
     "test:gpx": "node --test scripts/test-gpx.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck:backend": "cd backend && npm run typecheck",
     "test": "jest",
     "test:acceptance": "jest __tests__/acceptance && cd backend && npm test -- src/__tests__/acceptance",
-    "ci": "npm run setup && npm run test:gpx && npm test && npm run build:backend && npm run test:backend"
+    "ci": "npm run setup && npm run typecheck && npm run typecheck:backend && npm run test:gpx && npm test && npm run build:backend && npm run test:backend"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

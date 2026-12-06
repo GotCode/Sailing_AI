@@ -21,6 +21,8 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --legacy-peer-deps
+      - name: Type check
+        run: npm run typecheck
       - run: npm test -- --ci
 
   backend:
@@ -48,6 +50,8 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
+      - name: Type check
+        run: npm run typecheck
       - run: npm run build
       - run: npm run build:seed
       - run: npm test -- --ci

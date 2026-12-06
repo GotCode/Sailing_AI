@@ -35,6 +35,7 @@ Guidance for Claude Code when working in this repository.
 - Backend dev: `cd backend && npm run dev`
 - Backend build/test: `npm run build:backend`, `npm run test:backend`
 - Front-end tests: `npm test`; all acceptance suites: `npm run test:acceptance`
+- Type check (run in CI): `npm run typecheck` (front end), `npm run typecheck:backend` (or `cd backend && npm run typecheck`)
 - Multi-user server in Docker: `deploy/server.ps1` (Windows) or `deploy/server.sh`
 
 ## Conventions

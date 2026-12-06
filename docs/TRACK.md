@@ -68,6 +68,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | `Claude-did-silly-work-and-forgot-real-stuff` | Merged (through #12) | The 2.6.0 feature-gap work; can be deleted |
 | `claude/compassionate-brahmagupta-8t9dny` | Merged | 2.2.1 docs |
 | `Meta-WhatsApp-shit` | **Not merged** (1 commit) | Parked first attempt at Meta WhatsApp (an earlier 2.4.0); superseded by 2.5.0. Keep or delete |
+| `code4food/modest-allen-5fbd56` | **Open** (draft PR) | Session 9: TypeScript type check fixed (front end 30 errors → 0) and run in CI for front end and backend; no version change |
 | `claude/modest-fermat-boi86k` | **Not merged** (2 commits), reviewed 2026-12-04 | "Move weather monitoring to a backend agent". Starts from 1.0.0, so it can't be merged. Its wave heights, sunrise/sunset daylight check and position updates are ported in 2.6.1; the backend agent itself (with lost-contact warning, forecast back-off, check-in interval, server-side `WINDY_API_KEY`) is not. 2.6.1 is merged, so it can be deleted, unless you want it as a reference for the agent |
 
 ## Open work
@@ -125,6 +126,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | 2026-12-06 | Session 6 | **Decision (owner):** keep the pack with each GitHub release as a download. Creating releases is refused to this session (HTTP 403), so the owner publishes the release and the new *Release setup pack* workflow builds, checks and attaches `sailing-ai-<version>-setup-pack.zip` |
 | 2026-12-06 20:29 | Session 6 | **2.7.0** merged (PR #17); *Deploy to Azure* passes with the deploy skipped; *Release setup pack* workflow registered |
 | 2026-12-06 20:37 – 20:38 | Owner, Session 6 | Owner published GitHub release **2.7.0**; the *Release setup pack* workflow built, checked (offline install) and attached the pack and checksum on its first run |
+| 2026-12-06 | Session 9 | Front-end `tsc` had 30 errors that CI never saw (CI ran only Jest). Fixed them all; **decision:** `npm run typecheck` runs in CI before the tests for the front end and the backend, so type errors now fail the build |
 
 ### Before session tracking (2025-11 to 2026-04)
 
@@ -283,6 +285,29 @@ Not in the cloud session list; the commit's time zone suggests it ran on the own
 - **Failures / open:** lockfiles not updated (`npm ci` failed); tests not reconciled with 2.5.0
   (8 failures); workflow files left in `deploy/github/` because it could not write
   `.github/workflows/`. All fixed by Session 6 in PR #12.
+
+### Session 9: Type check in CI
+
+Branch `code4food/modest-allen-5fbd56` · draft PR · no version change (tooling and fixes only)
+
+- **Background:** `npx tsc --noEmit -p tsconfig.json` reported 30 errors in the app; the CI
+  `frontend` job only ran `npm test`, so they were never caught. The backend already type-checked clean.
+- **Completed:** every error fixed properly (no `any`, no `@ts-ignore`):
+  - `catch` variables of type `unknown` narrowed with `instanceof Error` (`polarImportExport.ts`, `RouteScreen.tsx`).
+  - `title` props on `TouchableOpacity` removed (not a React Native prop; react-native-web drops it,
+    so no tooltip was ever shown); where the text added detail and no hint existed it became `accessibilityHint`.
+  - **Bug:** the route summary's total miles summed `distanceFromPrevious`, a field that does not exist,
+    so it always showed 0; now sums `legDistance`, as the route planner sets it.
+  - **Bug:** `RouteScreen` waypoints lacked `coordinates` (and editing one left them stale); both paths now set them.
+  - `PolarChart`: row highlight used `currentTWA && …`, which put `0` into a style and skipped TWA 0; now `currentTWA !== undefined`.
+  - Duplicate `mapButton` / `mapButtonText` style keys: the earlier, already overridden copies removed (no visual change).
+  - Type declarations for `open-location-code` (`src/types/open-location-code.d.ts`).
+- **CI:** `typecheck` script in `package.json` (`tsc --noEmit -p tsconfig.json`) and `backend/package.json`
+  (`tsc --noEmit`), each run as a *Type check* step in the `frontend` and `backend` jobs of `ci.yml`;
+  root `typecheck:backend` added and both included in `npm run ci`.
+- **Checks:** front-end type check 0 errors, backend 0; `npm test` 169 passed, `npm run test:gpx` passed,
+  `npm run test:backend` 155 passed.
+- **Open:** `__tests__/` is excluded from `tsconfig.json` and Jest runs with `diagnostics: false`, so test files are still not type-checked.
 
 ## How to update this file
 
