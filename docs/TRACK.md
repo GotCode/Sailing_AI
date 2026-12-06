@@ -143,6 +143,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | 2026-12-06 21:35 | Session 6 | **2.8.0** merged (PR #20, `ae9be42`) after all three checks passed; CI and *Deploy to Azure* pass on `main` with the deploy skipped. Checked end to end in the Web app before merging |
 | 2026-12-06 | Session 9 | Front-end `tsc` had 30 errors that CI never saw (CI ran only Jest). Fixed them all; **decision:** `npm run typecheck` runs in CI before the tests for the front end and the backend, so type errors now fail the build |
 | 2026-12-06 21:49 | Session 9 | PR #21 merged (`cfbaab4`) after all three checks passed, including the new *Type check* steps; CI and *Deploy to Azure* pass on `main` with the deploy skipped |
+| 2026-12-06 | Session 9 | **Decision (owner):** update this tracker inside each PR, after its CI passes and before it is merged (see [How to update this file](#how-to-update-this-file)); no more separate docs-only PRs after a merge. Recorded in `CLAUDE.md` |
 
 ### Before session tracking (2025-11 to 2026-04)
 
@@ -328,11 +329,21 @@ Branch `code4food/modest-allen-5fbd56` · PR #21 (merged 2026-12-06 21:49, `cfba
   `npm run test:backend` 155 passed.
 - **Merge:** `main` moved twice while the PR was open (2.8.0, then its tracker update); both times
   only `docs/TRACK.md` conflicted (timeline rows) and was resolved by keeping both sides.
+- **Decision (owner):** update this tracker in each PR after CI passes and before the merge (PR #23,
+  `CLAUDE.md` and *How to update this file*).
 - **Open:** `__tests__/` is excluded from `tsconfig.json` and Jest runs with `diagnostics: false`, so test files are still not type-checked.
 
 ## How to update this file
 
-Add a row to **Releases** and **Pull requests** when a pull request is merged, update
-**Branches** when one is created, merged or deleted, and move items in **Open work** as they
+Update this file inside each pull request, after its CI passes and before it is merged:
+
+1. When CI passes on the PR, push one docs-only commit to the same PR. Add the PR to
+   **Releases** and **Pull requests** as *Ready to merge* (with the time CI passed and the head
+   commit), and update **Branches**, **Current status** and the timeline.
+2. That commit runs CI again; merge only when it passes.
+3. The merge time and merge commit are not known until the merge. The next PR's update fills them
+   in (step 1), so no separate docs-only PR is needed after a merge.
+
+Also update **Branches** when one is created, merged or deleted, and move items in **Open work** as they
 are done. At the end of each session, add it to **Session history** (a timeline row for each
 decision, and an entry with completed, decisions, failures and open items), in start order. Keep **Current status** and **Last updated** current.
