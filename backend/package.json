@@ -5,6 +5,7 @@
   "main": "dist/server.js",
   "scripts": {
     "build": "tsc",
+    "typecheck": "tsc --noEmit",
     "start": "node dist/index.js",
     "predev": "node -e \"require('fs').existsSync('../scripts/setup.js') && require('child_process').execFileSync(process.execPath, ['../scripts/setup.js', 'check', '--only', 'backend'], { stdio: 'inherit' })\"",
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",

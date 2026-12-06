@@ -1032,7 +1032,7 @@ const SailingScreenEnhanced: React.FC = () => {
 
     // Calculate total miles
     const totalMiles = plannedRoute.waypoints.reduce((sum, wp, i) => {
-      return i > 0 ? sum + (wp.distanceFromPrevious || 0) : sum;
+      return i > 0 ? sum + (wp.legDistance || 0) : sum;
     }, 0);
 
     // Calculate total time
@@ -1057,7 +1057,7 @@ const SailingScreenEnhanced: React.FC = () => {
             style={[styles.radioButton, sailingMode === SailingMode.COMFORT && styles.radioButtonSelected]}
             onPress={() => setSailingMode(SailingMode.COMFORT)}
             accessibilityLabel="Comfort sailing mode"
-            title="Comfort sailing mode - prioritizes safety and ease of sailing"
+            accessibilityHint="Comfort sailing mode - prioritizes safety and ease of sailing"
           >
             <View style={styles.radioCircle}>
               {sailingMode === SailingMode.COMFORT && <View style={styles.radioSelected} />}
@@ -1069,7 +1069,7 @@ const SailingScreenEnhanced: React.FC = () => {
             style={[styles.radioButton, sailingMode === SailingMode.SPEED && styles.radioButtonSelected]}
             onPress={() => setSailingMode(SailingMode.SPEED)}
             accessibilityLabel="Speed sailing mode"
-            title="Speed sailing mode - optimizes for maximum speed"
+            accessibilityHint="Speed sailing mode - optimizes for maximum speed"
           >
             <View style={styles.radioCircle}>
               {sailingMode === SailingMode.SPEED && <View style={styles.radioSelected} />}
@@ -1081,7 +1081,7 @@ const SailingScreenEnhanced: React.FC = () => {
             style={[styles.radioButton, sailingMode === SailingMode.MIXED && styles.radioButtonSelected]}
             onPress={() => setSailingMode(SailingMode.MIXED)}
             accessibilityLabel="Mixed sailing mode"
-            title="Mixed sailing mode - balances speed and comfort"
+            accessibilityHint="Mixed sailing mode - balances speed and comfort"
           >
             <View style={styles.radioCircle}>
               {sailingMode === SailingMode.MIXED && <View style={styles.radioSelected} />}
@@ -1105,7 +1105,7 @@ const SailingScreenEnhanced: React.FC = () => {
               onPress={loadSimulationRoute}
               style={[styles.simulationButton, simulationRunning && styles.simulationButtonRunning]}
               accessibilityLabel={simulationRunning ? "Stop simulation" : "Start route simulation"}
-              title={simulationRunning ? "Stop the current route simulation" : "Start a route simulation with weather changes"}
+              accessibilityHint={simulationRunning ? "Stop the current route simulation" : "Start a route simulation with weather changes"}
             >
               <Text style={styles.simulationButtonText}>
                 {simulationRunning ? 'Stop Sim' : 'Simulation'}
@@ -1116,7 +1116,6 @@ const SailingScreenEnhanced: React.FC = () => {
               style={styles.loadButton}
               accessibilityLabel="Load Saved Routes"
               accessibilityHint="View and load previously saved routes"
-              title="Load and manage your saved routes"
             >
               <Text style={styles.loadButtonText}>Load</Text>
             </TouchableOpacity>
@@ -1137,7 +1136,6 @@ const SailingScreenEnhanced: React.FC = () => {
                 style={[styles.gpsButton, dims.isTablet && { flex: 0.4 }]}
                 accessibilityLabel="Use GPS for start point"
                 accessibilityHint="Set start point to current GPS location"
-                title="Set start point to current GPS location"
               >
                 <Text style={styles.gpsButtonText}>GPS</Text>
               </TouchableOpacity>
@@ -1146,7 +1144,6 @@ const SailingScreenEnhanced: React.FC = () => {
                 style={[styles.mapButton, dims.isTablet && { flex: 0.4 }]}
                 accessibilityLabel="Open Map"
                 accessibilityHint="Open Google Maps to select start location"
-                title="Open Google Maps to select start location"
               >
                 <Text style={styles.mapButtonText}>Open Map</Text>
               </TouchableOpacity>
@@ -1178,7 +1175,6 @@ const SailingScreenEnhanced: React.FC = () => {
                 style={[styles.mapButton, dims.isTablet && { flex: 0.4 }]}
                 accessibilityLabel="Open Map"
                 accessibilityHint="Open Google Maps to select end location"
-                title="Open Google Maps to select end location"
               >
                 <Text style={styles.mapButtonText}>Open Map</Text>
               </TouchableOpacity>
@@ -1213,7 +1209,6 @@ const SailingScreenEnhanced: React.FC = () => {
               style={styles.pickDateButton}
               accessibilityLabel="Pick Date"
               accessibilityHint="Open calendar to select start date"
-              title="Open calendar dialog to select start date"
             >
               <Text style={styles.pickDateButtonText}>📅</Text>
             </TouchableOpacity>
@@ -1229,7 +1224,6 @@ const SailingScreenEnhanced: React.FC = () => {
           style={styles.reverseButton}
           accessibilityLabel="Reverse Route"
           accessibilityHint="Swap start and end points"
-          title="Swap start and end points of the route"
         >
           <Text style={styles.reverseButtonText}>⇅ Reverse Route</Text>
         </TouchableOpacity>
@@ -2091,17 +2085,6 @@ const styles = StyleSheet.create({
   labelButtons: {
     flexDirection: 'row',
     gap: 6,
-  },
-  mapButton: {
-    backgroundColor: '#4CAF50',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-  },
-  mapButtonText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: 'bold',
   },
   coordDisplay: {
     fontSize: 11,
