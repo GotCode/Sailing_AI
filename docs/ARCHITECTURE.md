@@ -139,7 +139,9 @@ flowchart LR
 
 Alternatives: native service via `installers/backend` (Linux systemd / Windows NSSM or Scheduled Task), or Azure App Service via GitHub Actions. Details in `INSTALLATION.md`.
 
+Development setup: `scripts/setup.js` installs the app and backend dependencies (`npm ci`), from an offline package pack in `setup/` (`npm run setup:pack`, every platform's packages, not in git) when it matches the lockfiles, and checks them before the app or the backend dev server starts.
+
 ## 7. Quality
 
 * Acceptance tests: `docs/ACCEPTANCE_TESTS.md` (front-end logic suites + backend HTTP suites with an isolated database).
-* CI (`.github/workflows/ci.yml`, on every pull request and push to `main`): front-end tests, backend build + tests against a MongoDB service container, Docker image builds. Deploy (`.github/workflows/azure-deploy.yml`, on push to `main`): backend tests gate the Azure deploy, which runs only when the repository variable `AZURE_DEPLOY` is `true` (off by default).
+* CI (`.github/workflows/ci.yml`, on every pull request and push to `main`): front-end tests, backend build + tests against a MongoDB service container, Docker image builds. Deploy (`.github/workflows/azure-deploy.yml`, on push to `main`): backend tests gate the Azure deploy, which runs only when the repository variable `AZURE_DEPLOY` is `true` (off by default). Release setup pack (`.github/workflows/release-setup-pack.yml`, when a release is published): builds the offline package pack for that release, checks it with an offline install and attaches it to the release.

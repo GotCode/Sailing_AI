@@ -1,0 +1,68 @@
+# Attaches the offline package pack (setup/, see setup/README.md) to a GitHub release, so each
+# release can be installed without the npm registry. Runs when a release is published, or by
+# hand for an existing release tag (Actions -> Release setup pack -> Run workflow).
+#
+# The pack is built from the release's own lockfiles, checked with an offline install, then
+# uploaded as sailing-ai-<tag>-setup-pack.zip plus a .sha256 checksum file.
+name: Release setup pack
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach the pack to (for example 2.7.0)
+        required: true
+
+permissions:
+  contents: write # upload release assets
+
+concurrency:
+  group: release-setup-pack-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Check the release has the setup script
+        run: |
+          if [ ! -f scripts/setup.js ]; then
+            echo "::error title=No setup script::Tag $TAG has no scripts/setup.js (added in 2.7.0); nothing to pack."
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build the pack
+        run: node scripts/setup.js pack
+
+      # Proves the pack is complete: install both projects from it with no registry access
+      - name: Install from the pack, offline
+        env:
+          npm_config_registry: http://127.0.0.1:9/
+        run: node scripts/setup.js install --offline
+
+      - name: Zip the pack with a checksum
+        run: |
+          name="sailing-ai-${TAG}-setup-pack.zip"
+          zip -q -r -X "$name" setup/manifest.json setup/npm-cache setup/README.md
+          sha256sum "$name" > "$name.sha256"
+          echo "PACK=$name" >> "$GITHUB_ENV"
+          ls -l "$name"
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$PACK" "$PACK.sha256" --clobber --repo "$GITHUB_REPOSITORY"

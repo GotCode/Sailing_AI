@@ -8,7 +8,7 @@ Guidance for Claude Code when working in this repository.
 - **Backend**: Node.js/Express API in `backend/` (`backend/src/`, `backend/package.json`), deployed to Azure App Service.
 - **Architecture**: read `docs/ARCHITECTURE.md` first (system diagram, dependent services, modules, API). Other docs: `docs/INSTALLATION.md`, `docs/ACCEPTANCE_TESTS.md`, `docs/FEATURE_GAP_REVIEW.md`, `docs/PASSKEYS.md`, `docs/GOOGLE_MAPS_SETUP.md`, `docs/TRACK.md` (releases, PRs, branches and open work: update it when a PR is merged or a branch changes).
 - **Tests**: front-end acceptance tests in `__tests__/acceptance/` (Jest + ts-jest in Node; native modules mocked through `jest.config.js` → `__tests__/mocks/`). API acceptance tests in `backend/src/__tests__/acceptance/` (supertest + mongodb-memory-server, or `MONGODB_URI_TEST`).
-- **Deployment tooling**: `deploy/` (Docker Compose stack, `server.ps1` / `server.sh`, Caddy HTTPS, nginx), `installers/` (backend service installers, front-end build scripts), `eas.json` (mobile builds). CI: `.github/workflows/ci.yml` (pull requests and `main`) and `azure-deploy.yml` (build and test on push to `main`; deploys only when the repository variable `AZURE_DEPLOY` is `true`).
+- **Deployment tooling**: `deploy/` (Docker Compose stack, `server.ps1` / `server.sh`, Caddy HTTPS, nginx), `installers/` (backend service installers, front-end build scripts), `eas.json` (mobile builds). CI: `.github/workflows/ci.yml` (pull requests and `main`) and `azure-deploy.yml` (build and test on push to `main`; deploys only when the repository variable `AZURE_DEPLOY` is `true`), `release-setup-pack.yml` (attaches the offline package pack to each published release).
 
 ## Rules
 
@@ -30,7 +30,7 @@ Guidance for Claude Code when working in this repository.
 
 ## Commands
 
-- Setup: `npm run setup`
+- Setup: `npm run setup` (`npm ci` for app and backend; uses the offline pack in `setup/` when it matches the lockfiles). Make the pack: `npm run setup:pack`. `npm run web` / `npm start` / backend `npm run dev` run `scripts/setup.js check` first
 - Frontend (Web): `npm run web`
 - Backend dev: `cd backend && npm run dev`
 - Backend build/test: `npm run build:backend`, `npm run test:backend`

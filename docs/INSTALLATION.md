@@ -106,6 +106,25 @@ Windows: `.\installers\frontend\build-mobile.ps1 -Target android-apk`.
 | `preview` | Android `.apk`, internal distribution | off |
 | `production` | `.aab` / `.ipa`, store submission, auto-incremented build number | off |
 
+## Offline install (package pack)
+
+For development machines and app builds without internet access, keep the npm packages with the
+repository:
+
+```bash
+npm run setup:pack      # once, online: every package for the app and backend -> setup/ (~260 MB)
+npm run setup           # installs from setup/ when it matches the lockfiles, else from the registry
+```
+
+The pack holds every platform's native packages, so one made on Linux installs on Windows and
+macOS. It is ignored by git and Docker: copy the `setup/` folder to another clone of the same
+commit to install there. Re-pack after a pull that changes `package-lock.json` or
+`backend/package-lock.json` (an out-of-date pack is never used). `npm run web`, `npm start` and
+`npm run dev` (backend) check the dependencies first and install only when needed. Each
+published GitHub release (from 2.7.0) also carries the pack as a download,
+`sailing-ai-<version>-setup-pack.zip`, attached by `.github/workflows/release-setup-pack.yml`:
+extract it in the repository root and run `npm run setup`. Details: `setup/README.md`.
+
 ## Configuration reference
 
 | Variable | Component | Required | Notes |

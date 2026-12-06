@@ -1,6 +1,6 @@
 # Lagoon 440 Sailing App - Complete Deployment Guide
 
-**Version:** 2.6.1 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-04 · [Change history](#change-history)
+**Version:** 2.7.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-06 · [Change history](#change-history)
 
 ## Contents
 
@@ -68,10 +68,10 @@ The Lagoon 440 Sailing App has two main components (full specification: `docs/AR
 
 In the Docker HTTPS mode, Caddy sits in front of nginx and gets a Let's Encrypt certificate.
 
-### Version comparison: 1.0.0 vs latest (2.6.1)
+### Version comparison: 1.0.0 vs latest (2.7.0)
 
 Compares **1.0.0** (commit `049b7d5`, the beta-tested release) with the **latest** version,
-**2.6.1** (2.6.1 adds wave heights, position tracking and a destination-based daylight check to weather monitoring and route planning). Screens, routes, data models and sailing calculations are unchanged, except that 2.4.0 sends SMS and WhatsApp alerts through Zernio instead of Twilio and 2.5.0 sends WhatsApp through Meta first, with Zernio as the backup. 2.0.0 changed the
+**2.7.0** (2.6.1 adds wave heights, position tracking and a destination-based daylight check to weather monitoring and route planning; 2.7.0 adds an offline package pack for installing without the internet). Screens, routes, data models and sailing calculations are unchanged, except that 2.4.0 sends SMS and WhatsApp alerts through Zernio instead of Twilio and 2.5.0 sends WhatsApp through Meta first, with Zernio as the backup. 2.0.0 changed the
 runtime, the deployment and how the backend behaves behind Azure. 2.2.0 moves to Node 22 LTS and
 turns demo mode off by default; 2.2.1 fixes the version display and a Settings screen crash; 2.3.0 moves the app to
 Expo SDK 58 and makes the backend refuse to start without `JWT_SECRET`; 2.4.0 sends critical alerts by SMS and/or WhatsApp through Zernio instead of Twilio SMS. 2.1.0 fixes how weather alerts are
@@ -107,7 +107,7 @@ The backend is a thin, stateless API, so a small App Service plan is enough for 
 | Deployment repeatability | Steps failed on new subscriptions (unregistered providers, East US capacity, failed-state Cosmos accounts) with no guidance | Provider registration, region choice, failed-account recovery and CI publish-profile setup documented, each with a troubleshooting entry |
 | Weather alert delivery | No alert ever reached push/SMS (token never passed); a storm produced dozens of duplicate alerts per check; starting a simulation crashed | Alerts reach the backend (outside demo mode); one alert per type per location, de-duplicated between checks; simulation fixed (2.1.0) |
 | CI pipeline | `actions/checkout@v3`, `setup-node@v3` (deprecated Node 16 action runtime) | `@v4` actions; builds on Node 22 |
-| Automated tests (backend) | 1 test (health endpoint) | 155 backend tests (unit and API acceptance: auth, passkeys, routes, polars, weather, notifications, rate limiting, configuration, API errors) and 163 front-end acceptance tests; CI runs both on every pull request |
+| Automated tests (backend) | 1 test (health endpoint) | 155 backend tests (unit and API acceptance: auth, passkeys, routes, polars, weather, notifications, rate limiting, configuration, API errors) and 169 front-end acceptance tests; CI runs both on every pull request |
 | Repository hygiene | Coverage reports committed | Coverage reports ignored |
 | Availability on free tier | n/a (B1, Always On) | F1 adds cold starts and a daily CPU cap; App Service stops the app when the cap is reached |
 
@@ -218,7 +218,14 @@ Everything on your own computer, for development and testing. Web is the default
 
 1. **Install:** Node.js 22.13 or later, Git, and MongoDB Community Server (or start one with
    Docker: `docker run -d -p 27017:27017 --name mongo mongo:7`).
-2. **Install dependencies** from the repository root: `npm run setup`.
+2. **Install dependencies** from the repository root: `npm run setup` (`npm ci` for the app
+   and the backend, so the installed versions match the lockfiles exactly). Optional: run
+   `npm run setup:pack` once while online to keep every package in `setup/` (about 260 MB, not
+   kept in git); `npm run setup` then installs from there without the internet. The app and the
+   backend check their dependencies when started (`npm run web`, `npm run dev`) and install only
+   when they are missing or out of date, from `setup/` when it matches. Releases from 2.7.0
+   also carry the pack as a download (`sailing-ai-<version>-setup-pack.zip`): extract it in the
+   repository root instead of running `setup:pack`. See `setup/README.md`.
 3. **Configure the backend:** `cd backend && cp .env.example .env`, then set `JWT_SECRET`
    (and `MONGODB_URI` if MongoDB isn't at `mongodb://localhost:27017/lagoon440`). Leave the
    messaging and SMTP lines commented out unless you need them ([Part 1, Step 1](#step-1-backend-configuration-environment-variables)).
@@ -1410,6 +1417,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 2.7.0 | 2026-12-06 | **Offline package pack and dependency check** (`scripts/setup.js`, app and backend). `npm run setup:pack` saves every package in both lockfiles to `setup/` (about 260 MB; all platforms' native packages, so a pack made on one OS installs on another; ignored by git and Docker). `npm run setup` now runs `npm ci` for both projects (exact lockfile versions; it used to run `npm install`), from `setup/` without network access when the pack matches the lockfiles, otherwise from the npm registry. `npm run web`, `npm start`, `npm run android`, `npm run ios` and `npm run dev` in `backend/` first check the dependencies and install only when they are missing or out of date (instant when up to date). Production start, Docker images, CI and the Azure deploy are unchanged. New workflow `.github/workflows/release-setup-pack.yml`: when a GitHub release is published (or by hand for a tag), builds the pack from that release's lockfiles, checks it with an offline install and attaches `sailing-ai-<version>-setup-pack.zip` and its `.sha256` to the release. |
 | 2.6.1 | 2026-12-04 | Weather monitoring (app only): **wave heights** from Windy's GFS Wave model, merged with the GFS wind forecast by time step (wind-only if the wave request fails; doubles Windy requests per check), and gusts read from Windy's `gust-surface` series. Monitoring **follows the boat** (device location; waypoints marked reached within 0.1 NM). **Daylight arrival** judged by sunrise and sunset at the destination in UTC, not the phone's time zone; the arrival window is the destination's approximate local time; alerts suggest a slower speed or standing off until first light. Start button no longer reads stale route/GPS state. **Route planner** daylight check uses the same sun module: it no longer treats polar day as night (invalid dates) or a western-longitude evening after 00:00 UTC as night, departure/arrival shifts keep fractional hours, and waypoint daylight warnings show UTC and approximate local time instead of the phone's time zone. Ported from the `claude/modest-fermat-boi86k` prototype. No backend code changes (version bumped to stay in sync). **Azure deploy switch:** the deploy workflow deploys only when the repository variable `AZURE_DEPLOY` is `true` (off by default; build and tests still run on every push to `main`), and fails with a clear message if it is on but the publish-profile secret is missing. |
 | 2.6.0 | 2026-12-04 | Docs: Architecture Overview has the current system diagram (app modules, backend routes, MongoDB, Expo Push, Meta WhatsApp, Zernio, SMTP; Windy, Google Maps and GPS from the device) and a where-it-runs table. New **Deployment options** section with step-by-step deployment on Azure, Docker or local host. Web map note corrected (Google Maps or offline chart, not Leaflet). Implementation tracker added: `docs/TRACK.md`. Deploy workflow fixed: it failed at startup because job-level `env` used the `runner` context (PR #13). |
 | 2.6.0 | 2026-12-04 | **Passkeys** (WebAuthn, `@simplewebauthn/server` + `@simplewebauthn/browser` / `react-native-passkey`) for sign-in, and a **12-character minimum** for new passwords. **Google Maps** as the default route map (react-native-maps Google provider on iOS/Android, Maps JavaScript API on Web, offline chart fallback). **Push tokens** are now obtained and registered on sign-in (`expo-notifications`), and tokens Expo reports as `DeviceNotRegistered` are pruned. **Email weather alerts** (nodemailer, `SMTP_*`). **Mixed sailing mode** weighs speed and comfort: in uncomfortable sea states it reduces speed or adds distance. Offline-first **route sync** across devices, cloud **polar library**, forecast-accuracy history, monitoring settings synced to the profile (thresholds, push/email; SMS/WhatsApp still use their own Save button), compass heading. New `CORS_ORIGINS`, `WEBAUTHN_*`, `SMTP_*` settings (see Part 1, Step 1). Front-end and backend acceptance tests (`npm test`, `npm run test:acceptance`); Docker Compose / Caddy server deployment (`deploy/`), backend installers and front-end build scripts (`installers/`), architecture and setup docs in `docs/`. New dependencies need `npm install` (lockfiles not yet regenerated). Before release: lockfiles updated so `npm ci` works (Docker builds, CI, Azure deploy); shell scripts marked executable; installers require Node.js 22 (app build 22.13+); `expo-notifications` ~58.1.11; CI workflow (`.github/workflows/ci.yml`) and the test-gated deploy workflow put in place; tests reconciled with 2.5.0 (rate-limit, 404, passkey and email-result tests; KML test now parses the export); the app type-check skips the Jest test files and web map code no longer needs DOM types; feature gap review and test catalogue updated. |
