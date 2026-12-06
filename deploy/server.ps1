@@ -37,6 +37,12 @@
   .\deploy\server.ps1 backup                       # database backup -> deploy\backups
   .\deploy\server.ps1 backup -Keep 14              # ... and delete all but the newest 14
   .\deploy\server.ps1 restore -File .\deploy\backups\sailing-ai-20261206-120000.archive.gz
+
+.NOTES
+  "server.ps1 is not digitally signed"? The execution policy blocks unsigned scripts (files on a
+  network drive count as remote). Run it for this time only, without changing any setting:
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\server.ps1 backup
+  If that is refused too, a Group Policy requires signed scripts: ask your IT team.
 #>
 [CmdletBinding()]
 param(

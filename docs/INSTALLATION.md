@@ -18,6 +18,8 @@ The native installers and the app build scripts need Node.js 22 (the app build n
 .\deploy\server.ps1 backup | restore -File <backup>    # database backup (see Backups below)
 ```
 
+If PowerShell refuses with *"server.ps1 is not digitally signed"* (the execution policy blocks unsigned scripts, and files on a network drive count as remote), run it with a one-time bypass that changes no system setting: `powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\server.ps1 <command>`. If that is refused too, a Group Policy enforces signed scripts (`Get-ExecutionPolicy -List` shows `MachinePolicy` or `UserPolicy`); ask your IT team rather than changing the policy yourself.
+
 ```bash
 ./deploy/server.sh start [--domain sailing.example.com] [--port 8080]
 ./deploy/server.sh status | logs | update | restart | stop
@@ -47,7 +49,7 @@ Back up the database with the same script. A backup is a gzip `mongodump` archiv
 .\deploy\server.ps1 restore -File .\deploy\backups\sailing-ai-20261206-120000.archive.gz
 ```
 
-`restore` replaces **all** data with the backup. It checks the file first, asks you to type `restore` (or pass `--yes` / `-Yes`), saves a safety backup of the current data, stops the API, restores, and starts the API again. To undo a restore, restore the safety backup. For daily backups, schedule `server.sh backup --keep 14` with cron (e.g. `15 3 * * * /path/to/deploy/server.sh backup --keep 14`), or `server.ps1 backup -Keep 14` with Task Scheduler.
+`restore` replaces **all** data with the backup. It checks the file first, asks you to type `restore` (or pass `--yes` / `-Yes`), saves a safety backup of the current data, stops the API, restores, and starts the API again. To undo a restore, restore the safety backup. For daily backups, schedule `server.sh backup --keep 14` with cron (e.g. `15 3 * * * /path/to/deploy/server.sh backup --keep 14`), or with Windows Task Scheduler (program `powershell.exe`, arguments `-NoProfile -ExecutionPolicy Bypass -File <repo>\deploy\server.ps1 backup -Keep 14`).
 
 ### Option A — Docker Compose by hand (API + MongoDB + web)
 
