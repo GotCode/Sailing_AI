@@ -1,11 +1,12 @@
 {
   "name": "lagoon440-backend",
-  "version": "2.6.1",
+  "version": "2.7.0",
   "description": "Backend API for Lagoon 440 Sailing App",
   "main": "dist/server.js",
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
+    "predev": "node -e \"require('fs').existsSync('../scripts/setup.js') && require('child_process').execFileSync(process.execPath, ['../scripts/setup.js', 'check', '--only', 'backend'], { stdio: 'inherit' })\"",
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "test": "jest --runInBand --detectOpenHandles --coverage",
     "deploy": "az webapp up --name lagoon440-api --resource-group lagoon440-rg --runtime \"NODE:22-lts\"",

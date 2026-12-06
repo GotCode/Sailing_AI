@@ -139,6 +139,8 @@ flowchart LR
 
 Alternatives: native service via `installers/backend` (Linux systemd / Windows NSSM or Scheduled Task), or Azure App Service via GitHub Actions. Details in `INSTALLATION.md`.
 
+Development setup: `scripts/setup.js` installs the app and backend dependencies (`npm ci`), from an offline package pack in `setup/` (`npm run setup:pack`, every platform's packages, not in git) when it matches the lockfiles, and checks them before the app or the backend dev server starts.
+
 ## 7. Quality
 
 * Acceptance tests: `docs/ACCEPTANCE_TESTS.md` (front-end logic suites + backend HTTP suites with an isolated database).

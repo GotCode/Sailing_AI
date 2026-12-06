@@ -24,7 +24,7 @@ Guidance for Claude Code when working in this repository.
 
 ## Commands
 
-- Setup: `npm run setup`
+- Setup: `npm run setup` (`npm ci` for app and backend; uses the offline pack in `setup/` when it matches the lockfiles). Make the pack: `npm run setup:pack`. `npm run web` / `npm start` / backend `npm run dev` run `scripts/setup.js check` first
 - Frontend (Web): `npm run web`
 - Backend dev: `cd backend && npm run dev`
 - Backend build/test: `npm run build:backend`, `npm run test:backend`

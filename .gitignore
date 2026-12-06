@@ -62,3 +62,7 @@ backend/dist-seed/
 
 # Local backups of temporary export files
 _backup_*/
+
+# Offline package pack (npm run setup:pack): ~260 MB, made per lockfile, not kept in git
+setup/*
+!setup/README.md

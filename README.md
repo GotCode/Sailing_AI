@@ -119,6 +119,8 @@ This runs `npm run setup` (installs frontend and backend dependencies), `npm run
 npm run setup
 ```
 
+   To install without the internet later (on a boat, behind a firewall), run `npm run setup:pack` once while online: it saves every package for both projects in `setup/` (about 260 MB, not kept in git), and `npm run setup` then installs from there. See `setup/README.md`.
+
 ```bash
 npm run build:backend
 ```
