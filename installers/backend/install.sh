@@ -107,6 +107,11 @@ SMTP_USER=
 SMTP_PASS=
 SMTP_SECURE=false
 # MAIL_FROM=Sailing AI <alerts@example.com>
+# Password reset by email (needs SMTP): address of the Web app the emailed link opens
+# (default: the first WEBAUTHN_ORIGINS entry), link lifetime and requests per IP per 15 minutes
+# APP_WEB_URL=https://sailing.example.com
+# PASSWORD_RESET_TTL_MINUTES=30
+# PASSWORD_RESET_RATE_LIMIT_MAX=10
 EOF
 else
   log "Keeping existing $ENV_FILE"

@@ -77,6 +77,11 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       MAIL_FROM: ${MAIL_FROM:-}
+      # Password reset by email (needs SMTP). Blank APP_WEB_URL = the passkey origin
+      # (WEBAUTHN_ORIGINS, set by server.sh / server.ps1); blank limits = defaults (30 min, 10 / 15 min)
+      APP_WEB_URL: ${APP_WEB_URL:-}
+      PASSWORD_RESET_TTL_MINUTES: ${PASSWORD_RESET_TTL_MINUTES:-}
+      PASSWORD_RESET_RATE_LIMIT_MAX: ${PASSWORD_RESET_RATE_LIMIT_MAX:-}
     ports:
       - "127.0.0.1:${API_PORT:-3000}:3000"
 

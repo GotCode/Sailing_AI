@@ -163,6 +163,7 @@ extract it in the repository root and run `npm run setup`. Details: `setup/READM
 | `ANDROID_PACKAGE` / `IOS_BUNDLE_ID` | API | | app ids in those files; default `com.sailing.lagoon440` |
 | `EXPO_PUBLIC_PASSKEY_RP_ID` | app | for native passkeys | equals `WEBAUTHN_RP_ID` |
 | `SMTP_URL` or `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_SECURE`, `MAIL_FROM` | API | for email alerts | high and critical weather alerts by email |
+| `APP_WEB_URL` / `PASSWORD_RESET_TTL_MINUTES` / `PASSWORD_RESET_RATE_LIMIT_MAX` | API | for password reset links | the Web app address the emailed reset link opens (default: the first `WEBAUTHN_ORIGINS` entry); link lifetime 5–120 min (default 30); requests per IP per 15 min (default 10). Password reset needs the SMTP settings |
 | `GOOGLE_SERVICES_JSON` | app (Android build) | for Android push | path to the Firebase `google-services.json`; set it as an EAS **file** environment variable, or put the file in the repository root (git-ignored). Read by `app.config.js` |
 | EAS project id (`eas init`, or `EAS_PROJECT_ID`) | app | for push alerts | needed to get device push tokens; push also needs APNs/FCM credentials (`eas credentials`) and a development or production build |
 | `EXPO_PUBLIC_API_URL` | app | ✅ (non-demo) | include `/api` |

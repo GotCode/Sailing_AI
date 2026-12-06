@@ -17,6 +17,7 @@ A comprehensive AI cloud-based mobile application designed for Lagoon 440 catama
 ### Cloud Backend & User Accounts
 - **Azure-Hosted API**: Scalable cloud infrastructure
 - **User Authentication**: Secure login system with JWT tokens
+- **Password Reset by Email**: *Forgot password?* emails a single-use link (and a code for the phone apps); the new password signs you in at once. Passkeys keep working (see `docs/PASSKEYS.md`)
 - **Multi-User Support**: Each user has their own routes and settings
 - **Route Sync**: Routes saved to cloud, accessible from any device
 - **Profile Management**: Customize notification preferences and monitoring settings

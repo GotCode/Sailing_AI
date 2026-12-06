@@ -32,6 +32,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | 2.6.0 | 2026-12-04 | #12 | `claude/inspiring-goodall-lvfwa1` (work restored from `Claude-did-silly-work-and-forgot-real-stuff`) | All feature gaps (route sync, push tokens, profile sync, cloud polars, weather history, polar curves, compass, email alerts, arrival estimate), Mixed mode speed vs comfort, passkeys, Google Maps, installers (Docker, Linux/Windows services, web/mobile builds), CI workflow, `docs/` |
 | 2.6.0 | 2026-12-04 | #13 | `claude/inspiring-goodall-lvfwa1` | Deploy workflow startup failure fixed (`runner` context moved to the test step) |
 | 2.6.0 | 2026-12-04 | #14 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker, session history, architecture diagram, deployment options |
+| 2.7.0 | 2026-12-06 | #18 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker updated for PR #17 and the 2.7.0 release download |
 | 2.6.1 | 2026-12-04 | #16 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker updated for PR #15 |
 | 2.7.0 | 2026-12-06 | #17 | `claude/inspiring-goodall-lvfwa1` | GitHub release `2.7.0` with the pack as a download. Offline package pack (`npm run setup:pack` → `setup/`, every platform's packages, not in git); `npm run setup` uses `npm ci`, from the pack when it matches the lockfiles; dependency check before `npm run web` / `start` / `android` / `ios` and backend `npm run dev`; *Release setup pack* workflow attaches the pack to each published release |
 | 2.6.1 | 2026-12-04 | #15 | `claude/inspiring-goodall-lvfwa1` | Weather monitoring, ported from `claude/modest-fermat-boi86k`: wave heights (Windy GFS Wave), `gust-surface` gusts, position follows the boat (waypoints reached within 0.1 NM), daylight arrival from sunrise/sunset at the destination, Start button stale-state fix; route planner daylight check on the same sun module; Azure deploy behind the `AZURE_DEPLOY` switch |
@@ -40,6 +41,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | PR | Merged (UTC) | Branch | Title |
 |---|---|---|---|
+| #18 | 2026-12-06 20:43 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md, PR #17 merged and release 2.7.0 published with the setup pack |
 | #17 | 2026-12-06 20:29 | `claude/inspiring-goodall-lvfwa1` | Release 2.7.0: offline package pack, dependency check at start, pack attached to releases |
 | #16 | 2026-12-04 08:32 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md, PR #15 merged, 2.6.1 on main, Azure deploy switched off |
 | #15 | 2026-12-04 08:26 | `claude/inspiring-goodall-lvfwa1` | Release 2.6.1: wave heights, position tracking, destination daylight checks, Azure deploy switch |
@@ -63,8 +65,8 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | Branch | State (2026-12-06) | Notes |
 |---|---|---|
 | `main` | 2.7.0 | Default branch; every push builds and tests the backend, and deploys it to Azure when `AZURE_DEPLOY` is `true` |
-| `claude/inspiring-goodall-lvfwa1` | Merged (through #17) | Used for 2.3.0 – 2.7.0, the deploy fix and the docs updates (PRs #8 – #10, #12 – #17); recreated from `main` after each merge |
-| `code4food/dazzling-shannon-upvcp6` | Open (PR #19) | 2.7.1: configuration and setup review in `docs/FEATURE_GAP_REVIEW.md` section 6, and its repository-side fixes (C-05, C-06, C-07, C-08, C-10, C-11, C-14) with AT-CONFIG-01…08 and AT-BACKUP-01…08 |
+| `claude/inspiring-goodall-lvfwa1` | Merged (through #20) | Used for 2.3.0 – 2.7.0, the deploy fix and the docs updates (PRs #8 – #10, #12 – #18, #20); recreated from `main` after each merge |
+| `code4food/dazzling-shannon-upvcp6` | Open (PR #19) | 2.8.1: configuration and setup review in `docs/FEATURE_GAP_REVIEW.md` section 6, and its repository-side fixes (C-05, C-06, C-07, C-08, C-10, C-11, C-14) with AT-CONFIG-01…08 and AT-BACKUP-01…08 |
 | `claude/wonderful-wozniak-utarwe` | Merged | 2.5.0 (PR #11) |
 | `Claude-did-silly-work-and-forgot-real-stuff` | Merged (through #12) | The 2.6.0 feature-gap work; can be deleted |
 | `claude/compassionate-brahmagupta-8t9dny` | Merged | 2.2.1 docs |
@@ -78,7 +80,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | Set `AZURE_WEBAPP_PUBLISH_PROFILE` secret and App Settings | You | Then set the repository variable `AZURE_DEPLOY` to `true` and re-run the *Deploy to Azure* workflow; seed the default polar once |
 | Messaging provider setup | You | Meta WhatsApp template and token, Zernio key (rotate the key shared in chat), SMTP |
 | EAS project and device testing | You / next | `eas init`, push credentials (APNs/FCM), test push delivery and the compass on devices |
-| Configuration and setup checklist | You / Repo | `docs/FEATURE_GAP_REVIEW.md` section 6 (2026-12-06): C-01 – C-19 (repository parts of C-05, C-06, C-07, C-08, C-10, C-11 and C-14 done in 2.7.1 on PR #19; still open for the repository: C-03, C-12, C-16, C-19), covering branch protection, Azure, messaging and SMTP, settings the Docker stack and installers don't pass through, unused settings, database backups, health monitoring, EAS project, push credentials, placeholder app icons, store submission, Maps keys, background monitoring |
+| Configuration and setup checklist | You / Repo | `docs/FEATURE_GAP_REVIEW.md` section 6 (2026-12-06): C-01 – C-19 (repository parts of C-05, C-06, C-07, C-08, C-10, C-11 and C-14 done in 2.8.1 on PR #19; still open for the repository: C-03, C-12, C-16, C-19), covering branch protection, Azure, messaging and SMTP, settings the Docker stack and installers don't pass through, unused settings, database backups, health monitoring, EAS project, push credentials, placeholder app icons, store submission, Maps keys, background monitoring |
 | Backend weather-monitoring agent | Decide | `claude/modest-fermat-boi86k` reviewed: its app-side fixes are in 2.6.1. A backend agent would keep alerts working when the app is closed; it needs App Service `B1` with Always On (or an Azure Functions timer) and a server-side `WINDY_API_KEY`. Build it as a new project on current `main`, not by merging that branch |
 | Security follow-ups | Decide | From `docs/FEATURE_GAP_REVIEW.md` §5: breached-password check, change-password endpoint, `expo-secure-store` for tokens, shorter JWTs with refresh, set `CORS_ORIGINS` in production |
 | React Navigation 7 | Next | Fixes known `query-string` / `decode-uri-component` vulnerabilities; major upgrade |
@@ -127,6 +129,8 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | 2026-12-06 | Session 6 | **Decision (owner):** keep the pack with each GitHub release as a download. Creating releases is refused to this session (HTTP 403), so the owner publishes the release and the new *Release setup pack* workflow builds, checks and attaches `sailing-ai-<version>-setup-pack.zip` |
 | 2026-12-06 20:29 | Session 6 | **2.7.0** merged (PR #17); *Deploy to Azure* passes with the deploy skipped; *Release setup pack* workflow registered |
 | 2026-12-06 20:37 – 20:38 | Owner, Session 6 | Owner published GitHub release **2.7.0**; the *Release setup pack* workflow built, checked (offline install) and attached the pack and checksum on its first run |
+| 2026-12-06 20:43 | Session 6 | PR #18 merged (this tracker, `8dff1ec`) |
+| 2026-12-06 | Session 6 | **Request (owner):** password reset by email, sign in straight after the reset, check passkey support. **Decisions:** single-use 256-bit tokens stored only as SHA-256 hashes, valid 30 minutes; the same reply for every address (no account enumeration) and 3 emails per account per hour; the reset signs in at once and revokes every earlier session (`passwordChangedAt`); passkeys are kept and offered on both reset screens; the email carries the link (Web) and the code (phone apps, no deep-link domain set up yet). **2.8.0** on the branch, not yet merged |
 
 ### Before session tracking (2025-11 to 2026-04)
 
