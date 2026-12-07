@@ -1012,16 +1012,8 @@ const SailingScreenEnhanced: React.FC = () => {
   const handlePlanRoute = async () => {
     setStatusMessage('Planning route...');
 
-    // Get wind threshold from Polar tab storage (default 3 knots)
-    let threshold = 3;
-    try {
-      const storedThreshold = await AsyncStorage.getItem('engineWindThreshold');
-      if (storedThreshold) {
-        threshold = parseFloat(storedThreshold);
-      }
-    } catch (err) {
-      console.log('Using default wind threshold');
-    }
+    // Wind threshold to run the engine: Settings → Passage settings (default 3 knots)
+    const threshold = (await loadPassageSettings()).engineThresholdKts;
 
     // Ensure start and destination are parsed
     if (startPoint.latitude === 0 && startPoint.longitude === 0) {
@@ -1114,11 +1106,7 @@ const SailingScreenEnhanced: React.FC = () => {
     // If we have a current route, trigger re-plan
     if (plannedRoute && startPoint.latitude !== 0 && destination.latitude !== 0) {
       try {
-        let threshold = 3;
-        try {
-          const storedThreshold = await AsyncStorage.getItem('engineWindThreshold');
-          if (storedThreshold) threshold = parseFloat(storedThreshold);
-        } catch (_) {}
+        const threshold = (await loadPassageSettings()).engineThresholdKts;
 
         let ensureDaytimeArrival = true;
         try {

@@ -427,10 +427,10 @@ import { circleDateLabel, routeWeatherTimeline } from '../../src/utils/routeWeat
 
 describe('#5 Buffer time in Settings → Passage settings', () => {
   it('AT-V3-SET-01 settings are clamped, saved on the device and read back', async () => {
-    expect(normalizePassageSettings({ bufferPct: 250, planningSpeedKts: -3, arrivalHourUtc: 30 })).toEqual({ bufferPct: 100, planningSpeedKts: 1, arrivalHourUtc: 23 });
+    expect(normalizePassageSettings({ bufferPct: 250, planningSpeedKts: -3, arrivalHourUtc: 30 })).toEqual({ bufferPct: 100, planningSpeedKts: 1, arrivalHourUtc: 23, engineThresholdKts: 3 });
     expect(normalizePassageSettings({ bufferPct: 'abc' as any })).toMatchObject({ bufferPct: 20, planningSpeedKts: 5, arrivalHourUtc: 7 });
     await savePassageSettings({ bufferPct: 35, planningSpeedKts: 6, arrivalHourUtc: 8 });
-    expect(await loadPassageSettings()).toEqual({ bufferPct: 35, planningSpeedKts: 6, arrivalHourUtc: 8 });
+    expect(await loadPassageSettings()).toEqual({ bufferPct: 35, planningSpeedKts: 6, arrivalHourUtc: 8, engineThresholdKts: 3 });
   });
 });
 
@@ -469,5 +469,47 @@ describe('#9 The Forecasted Weather Along The Route: date inside each circle', (
     ];
     const tl = routeWeatherTimeline(corridor, t0, 5, waypoints);
     expect(tl[1].time.toISOString()).toBe('2026-12-10T22:00:00.000Z');
+  });
+});
+
+import * as fsNode from 'fs';
+import * as pathNode from 'path';
+import AsyncStorageMock from '@react-native-async-storage/async-storage';
+import { LEGACY_ENGINE_THRESHOLD_STORAGE, PASSAGE_SETTINGS_STORAGE } from '../../src/services/passageSettings';
+
+describe('Wind threshold to run the engine in Settings → Passage settings', () => {
+  it('AT-V3-SET-02 a threshold saved on the Polar tab before v3.0 is kept', async () => {
+    await AsyncStorageMock.removeItem(PASSAGE_SETTINGS_STORAGE);
+    await AsyncStorageMock.setItem(LEGACY_ENGINE_THRESHOLD_STORAGE, '5');
+    expect((await loadPassageSettings()).engineThresholdKts).toBe(5);
+  });
+
+  it('AT-V3-SET-03 the threshold is clamped to 0–20 kts and saved where the planner reads it', async () => {
+    expect(normalizePassageSettings({ engineThresholdKts: 40 }).engineThresholdKts).toBe(20);
+    expect(normalizePassageSettings({}).engineThresholdKts).toBe(3);
+    await savePassageSettings({ engineThresholdKts: 4 });
+    expect((await loadPassageSettings()).engineThresholdKts).toBe(4);
+    expect(await AsyncStorageMock.getItem(LEGACY_ENGINE_THRESHOLD_STORAGE)).toBe('4');
+  });
+});
+
+describe('About: version and copyright', () => {
+  const root = pathNode.join(__dirname, '..', '..');
+  const read = (p: string) => fsNode.readFileSync(pathNode.join(root, p), 'utf8');
+
+  it('AT-V3-ABOUT-01 the version is 3.0.0 and matches everywhere it is kept', () => {
+    const version = JSON.parse(read('app.json')).expo.version;
+    expect(version).toBe('3.0.0');
+    for (const p of ['package.json', 'backend/package.json']) expect(JSON.parse(read(p)).version).toBe(version);
+    for (const p of ['package-lock.json', 'backend/package-lock.json']) {
+      const lock = JSON.parse(read(p));
+      expect(lock.version).toBe(version);
+      expect(lock.packages[''].version).toBe(version);
+    }
+    for (const p of ['DEPLOYMENT.md', 'backend/azure-deploy.md']) expect(read(p)).toContain(`**Version:** ${version}`);
+  });
+
+  it('AT-V3-ABOUT-02 About shows the copyright', () => {
+    expect(read('src/screens/SettingsScreen.tsx')).toContain('(c) 2025 copyrights, created by Code4Food, Enjoyed!');
   });
 });

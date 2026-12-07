@@ -475,6 +475,7 @@ const SettingsScreen: React.FC = () => {
           Features include route planning, AI-powered weather monitoring, polar diagrams, and sail configuration recommendations.
         </Text>
         <Text style={styles.version}>Version {APP_VERSION}</Text>
+        <Text style={styles.copyright}>(c) 2025 copyrights, created by Code4Food, Enjoyed!</Text>
       </View>
 
             </View>
@@ -623,6 +624,11 @@ const styles = StyleSheet.create({
   version: {
     fontSize: 12,
     color: '#999',
+  },
+  copyright: {
+    fontSize: 12,
+    color: '#666',
+    marginTop: 4,
   },
   formatOptions: {
     marginVertical: 12,

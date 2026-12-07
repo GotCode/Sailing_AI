@@ -1,5 +1,6 @@
-// Settings → "Passage settings" group (v3.0 #5): buffer time, and the speed and morning arrival
-// hour used to recommend the Arrive by time on the Sailing tab.
+// Settings → "Passage settings" group (v3.0 #5): buffer time, the speed and morning arrival hour
+// used to recommend the Arrive by time on the Sailing tab, and the wind threshold to run the
+// engine (moved from the Polar tab).
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { GroupBox, ButtonRow } from './InnerTabs';
@@ -17,6 +18,7 @@ const toDraft = (s: PassageSettings): Draft => ({
   bufferPct: String(s.bufferPct),
   planningSpeedKts: String(s.planningSpeedKts),
   arrivalHourUtc: String(s.arrivalHourUtc),
+  engineThresholdKts: String(s.engineThresholdKts),
 });
 
 export default function PassageSettingsGroup() {
@@ -38,7 +40,11 @@ export default function PassageSettingsGroup() {
       const s = await savePassageSettings(draft as any);
       setSaved(s);
       setDraft(toDraft(s));
-      reportStatus('success', 'Passage settings', `Saved: buffer time ${s.bufferPct}%, ${s.planningSpeedKts} kts, arrive ${String(s.arrivalHourUtc).padStart(2, '0')}:00 UTC`);
+      reportStatus(
+        'success',
+        'Passage settings',
+        `Saved: buffer time ${s.bufferPct}%, ${s.planningSpeedKts} kts, arrive ${String(s.arrivalHourUtc).padStart(2, '0')}:00 UTC, engine below ${s.engineThresholdKts} kts`
+      );
     } catch (e) {
       reportError('Passage settings', e);
     }
@@ -67,6 +73,12 @@ export default function PassageSettingsGroup() {
       {field('bufferPct', 'Buffer time', '%', 'Extra time added to the passage time for the latest arrival (0–100%).')}
       {field('planningSpeedKts', 'Planning speed', 'kts', 'Average speed used to work out the most days a passage can take.')}
       {field('arrivalHourUtc', 'Morning arrival', ':00 UTC', 'Recommended arrival hour at the destination (default 7 = 07:00 UTC).')}
+      {field(
+        'engineThresholdKts',
+        'Wind threshold to run engine',
+        'kts',
+        'The planner uses the engine when the wind is below this speed (0–20, default 3).'
+      )}
       <ButtonRow style={styles.actions}>
         <TouchableOpacity style={[styles.save, !changed && styles.disabled]} onPress={save} disabled={!changed} accessibilityLabel="Save passage settings">
           <Text style={styles.saveText}>Save</Text>

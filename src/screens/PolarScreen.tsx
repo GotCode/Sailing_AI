@@ -5,11 +5,9 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Alert,
   Modal,
   TextInput,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LAGOON_440_POLAR } from '../data/lagoon440Polar';
 import { PolarDiagram } from '../types/polar';
 import PolarChart from '../components/PolarChart';
@@ -30,43 +28,18 @@ const PolarScreen: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
 
-  // Engine activation threshold (default 3 knots)
-  const [engineThreshold, setEngineThreshold] = useState<number>(3);
-
   const windSpeedNum = parseFloat(windSpeed) || 12;
   const twaNum = parseFloat(currentTWA) || 90;
   const speedNum = parseFloat(currentSpeed) || 0;
   // Sails recommended for the wind entered on the Polar Diagram tab (shown on the 3D sail plan)
   const recommendedSails = recommendSailConfiguration(windSpeedNum, twaNum, SailingMode.MIXED, currentPolar);
 
-  // Load engine threshold and the selected polar on mount
+  // Load the selected polar on mount (the engine threshold is in Settings → Passage settings)
   useEffect(() => {
-    loadEngineThreshold();
     getActivePolar().then((polar) => {
       if (polar) setCurrentPolar(polar);
     });
   }, []);
-
-  const loadEngineThreshold = async () => {
-    try {
-      const stored = await AsyncStorage.getItem('engineWindThreshold');
-      if (stored) {
-        setEngineThreshold(parseFloat(stored) || 3);
-      }
-    } catch (err) {
-      console.error('Failed to load engine threshold:', err);
-    }
-  };
-
-  const saveEngineThreshold = async (value: number) => {
-    try {
-      await AsyncStorage.setItem('engineWindThreshold', value.toString());
-      setEngineThreshold(value);
-      Alert.alert('Saved', `Engine activation threshold set to ${value} knots`);
-    } catch (err) {
-      Alert.alert('Error', 'Failed to save engine threshold');
-    }
-  };
 
   return (
     <View style={styles.container}>
@@ -164,55 +137,6 @@ const PolarScreen: React.FC = () => {
             render: () => (
               <View style={styles.scrollContent}>
                 <CatamaranSailView recommended={recommendedSails.configuration} windSpeed={windSpeedNum} twa={twaNum} />
-              </View>
-            ),
-          },
-          {
-            key: 'engine',
-            label: 'Engine',
-            render: () => (
-              <View style={styles.scrollContent}>
-        {/* Engine Activation Settings */}
-        <View style={styles.enginePanel}>
-          <Text style={styles.panelTitle}>Wind Threshold To Run Engine</Text>
-          <Text style={styles.engineDescription}>
-            Use engine when wind speed falls below the threshold. Adjust the value as needed.
-          </Text>
-          <View style={styles.engineInputRow}>
-            <Text style={styles.label}>Use Engine when Wind Speed &lt; (knots)</Text>
-            <View style={styles.engineInputContainer}>
-              <TouchableOpacity
-                style={styles.counterButton}
-                onPress={() => {
-                  const newVal = Math.max(0, engineThreshold - 1);
-                  setEngineThreshold(newVal);
-                }}
-              >
-                <Text style={styles.counterButtonText}>−</Text>
-              </TouchableOpacity>
-              <Text style={styles.counterValue}>{engineThreshold}</Text>
-              <TouchableOpacity
-                style={styles.counterButton}
-                onPress={() => {
-                  const newVal = Math.min(20, engineThreshold + 1);
-                  setEngineThreshold(newVal);
-                }}
-              >
-                <Text style={styles.counterButtonText}>+</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.saveThresholdButton}
-                onPress={() => saveEngineThreshold(engineThreshold)}
-              >
-                <Text style={styles.saveButtonText}>Save</Text>
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.engineNote}>
-              Default: 3 knots. Engine will activate when wind speed is below this value.
-            </Text>
-          </View>
-        </View>
-
               </View>
             ),
           },
