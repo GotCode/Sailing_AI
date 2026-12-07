@@ -38,6 +38,33 @@ import RouteMapView from '../components/RouteMapView';
 import SavedRoutesModal from '../components/SavedRoutesModal';
 import { saveRoute as storeRoute, deleteRoute as removeStoredRoute, onRoutesChanged } from '../services/routeStore';
 import { getActivePolar } from '../services/polarCloud';
+import * as DocumentPicker from 'expo-document-picker';
+import PassagePlanPanel from '../components/PassagePlanPanel';
+import PassagePlanSummaryCard from '../components/PassagePlanSummaryCard';
+import PreDepartureChecklist from '../components/PreDepartureChecklist';
+import { clearGrib, ensureGribLoaded, getGribSummary, GribSummary, loadGribBytes } from '../services/gribStore';
+import { downloadRouteGrib } from '../services/gfsGribDownload';
+import { WEATHER_SOURCE_LABELS, WeatherSourceId } from '../services/weatherSource';
+import { readPickedBytes } from '../utils/pickedFile';
+import { describePlanB, formatPlanBPorts, parsePlanBPorts } from '../utils/planB';
+import { checklistFor, checklistWarning, toggleChecklistItem } from '../utils/preDepartureChecklist';
+import {
+  EXAMPLE_DESTINATION,
+  EXAMPLE_DISCLAIMER,
+  EXAMPLE_PLAN_B_PORTS,
+  EXAMPLE_START,
+} from '../data/exampleRoutes';
+import { ChecklistItem } from '../types/sailing';
+
+const ONBOARDING_EXAMPLE_SEEN = 'onboarding_example_seen';
+
+/** "YYYY-MM-DD HH:MM" (UTC) -> Date, or null */
+function parseUtcDateTime(text: string): Date | null {
+  const m = text.trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
+  return Number.isNaN(d.getTime()) ? null : d;
+}
 import { useCompassHeading } from '../hooks/useCompassHeading';
 import { MS_TO_KNOTS, selectBoatHeading } from '../utils/compass';
 import { useAuth } from '../contexts/AuthContext';
@@ -71,6 +98,14 @@ const SailingScreenEnhanced: React.FC = () => {
   const [startInput, setStartInput] = useState('');
   const [destInput, setDestInput] = useState('');
   const [startDate, setStartDate] = useState<string>(new Date().toISOString().split('T')[0]); // YYYY-MM-DD
+  // Passage plan inputs (G-24, G-25), offline weather (G-21, G-27), checklist (G-26)
+  const [arriveByInput, setArriveByInput] = useState('');
+  const [bufferPctInput, setBufferPctInput] = useState('20');
+  const [planBText, setPlanBText] = useState('');
+  const [gribSummary, setGribSummary] = useState<GribSummary | null>(null);
+  const [gribBusy, setGribBusy] = useState(false);
+  const [checklist, setChecklist] = useState<ChecklistItem[]>(() => checklistFor(null));
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
   // ===== Sailing Mode (Radio Buttons) =====
   const [sailingMode, setSailingMode] = useState<SailingMode>(SailingMode.MIXED);
@@ -211,6 +246,109 @@ const SailingScreenEnhanced: React.FC = () => {
     }
   };
 
+  // Offline GRIB kept on the device, and the first-run example offer
+  useEffect(() => {
+    ensureGribLoaded().then(() => setGribSummary(getGribSummary()));
+    AsyncStorage.getItem(ONBOARDING_EXAMPLE_SEEN).then((seen) => setShowOnboarding(!seen));
+  }, []);
+
+  const dismissOnboarding = () => {
+    setShowOnboarding(false);
+    AsyncStorage.setItem(ONBOARDING_EXAMPLE_SEEN, 'true');
+  };
+
+  /** Onboarding: fill the planner with the Copenhagen -> Oslo example passage */
+  const loadExamplePassage = () => {
+    dismissOnboarding();
+    setStartInput(`${EXAMPLE_START.latitude}, ${EXAMPLE_START.longitude}`);
+    setDestInput(`${EXAMPLE_DESTINATION.latitude}, ${EXAMPLE_DESTINATION.longitude}`);
+    setStartPoint({ latitude: EXAMPLE_START.latitude, longitude: EXAMPLE_START.longitude });
+    setDestination({ latitude: EXAMPLE_DESTINATION.latitude, longitude: EXAMPLE_DESTINATION.longitude });
+    setPlanBText(formatPlanBPorts(EXAMPLE_PLAN_B_PORTS));
+    const tomorrow = new Date(Date.now() + 24 * 3600000);
+    setStartDate(tomorrow.toISOString().split('T')[0]);
+    setArriveByInput('');
+    setBufferPctInput('20');
+    setCorridorWeather(null);
+    setPlannedRoute(null);
+    setStatusMessage('Example loaded: Copenhagen → Oslo');
+    Alert.alert(
+      'Example: Copenhagen → Oslo',
+      `${EXAMPLE_START.name} to ${EXAMPLE_DESTINATION.name}, with Plan B ports at Helsingør, Gothenburg, Skagen and Strömstad.\n\n` +
+        'Next: tap "Fetch Weather", then "Auto Plan Route". The Route tab can load the full example with waypoints through the Kattegat and Oslofjord.\n\n' +
+        EXAMPLE_DISCLAIMER
+    );
+  };
+
+  const planBPortsFromInput = () => {
+    const { ports, invalid } = parsePlanBPorts(planBText);
+    if (invalid.length > 0) {
+      Alert.alert('Plan B ports', `These lines were not understood and are left out:\n• ${invalid.join('\n• ')}`);
+    }
+    return ports;
+  };
+
+  const handleImportGrib = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+      if (result.canceled) return;
+      setGribBusy(true);
+      const asset = result.assets[0];
+      const bytes = await readPickedBytes(asset as any);
+      const summary = await loadGribBytes(bytes, asset.name ?? 'GRIB file', 'file');
+      setGribSummary(summary);
+      setCorridorWeather(null);
+      Alert.alert(
+        'GRIB loaded',
+        `${summary.steps} forecast steps, ${summary.firstTime.slice(0, 16).replace('T', ' ')} to ${summary.lastTime.slice(0, 16).replace('T', ' ')} UTC` +
+          `${summary.hasWaves ? ', with waves' : ''}. Planning and weather monitoring use it with no network.` +
+          (summary.persisted ? '' : '\n\nThe file is too large to keep: it will be gone when the app restarts.')
+      );
+    } catch (e) {
+      Alert.alert('GRIB import failed', (e as Error).message);
+    } finally {
+      setGribBusy(false);
+    }
+  };
+
+  const handleDownloadGrib = async () => {
+    const start = startPoint.latitude !== 0 || startPoint.longitude !== 0 ? startPoint : await parseLocationInput(startInput);
+    const dest = destination.latitude !== 0 || destination.longitude !== 0 ? destination : await parseLocationInput(destInput);
+    if (!start || !dest) {
+      Alert.alert('Start and destination needed', 'Enter the start and end points first: the GRIB covers the route plus 200 nm.');
+      return;
+    }
+    const ports = parsePlanBPorts(planBText).ports.map((p) => ({ latitude: p.latitude, longitude: p.longitude }));
+    setGribBusy(true);
+    setStatusMessage('Downloading NOAA GFS GRIB...');
+    try {
+      const { summary } = await downloadRouteGrib([start, dest, ...ports]);
+      setGribSummary(summary);
+      setCorridorWeather(null);
+      setStatusMessage('GRIB downloaded');
+      Alert.alert('GRIB downloaded', `NOAA GFS: ${summary.steps} steps to ${summary.lastTime.slice(0, 16).replace('T', ' ')} UTC${summary.hasWaves ? ', with waves' : ''}. Kept on this device for offline use.`);
+    } catch (e) {
+      setStatusMessage('GRIB download failed');
+      Alert.alert('GRIB download failed', (e as Error).message);
+    } finally {
+      setGribBusy(false);
+    }
+  };
+
+  const handleClearGrib = async () => {
+    await clearGrib();
+    setGribSummary(null);
+    setCorridorWeather(null);
+  };
+
+  const toggleChecklist = (id: string) => {
+    setChecklist((items) => {
+      const next = toggleChecklistItem(items, id);
+      setPlannedRoute((r) => (r ? { ...r, checklist: next } : r));
+      return next;
+    });
+  };
+
   const saveRouteToProfile = async (route: Route) => {
     try {
       // Saved on the device immediately and synced to the cloud when online
@@ -232,6 +370,8 @@ const SailingScreenEnhanced: React.FC = () => {
       setStartPoint(start.coordinates);
       setDestination(end.coordinates);
       setPlannedRoute(route);
+      setPlanBText(formatPlanBPorts(route.passagePlan?.planBPorts ?? []));
+      setChecklist(checklistFor(route));
       setShowSavedRoutesModal(false);
       setStatusMessage(`Route "${route.name}" loaded`);
     }
@@ -772,20 +912,8 @@ const SailingScreenEnhanced: React.FC = () => {
 
   // ===== Fetch Weather for Route Corridor =====
   const handleFetchWeather = async () => {
-    // Check for Windy API key first (stored as 'windy_api_key' by SettingsScreen)
-    const windyApiKey = await AsyncStorage.getItem('windy_api_key');
-    if (!windyApiKey || windyApiKey === 'YOUR_WINDY_API_KEY') {
-      Alert.alert(
-        'Windy API Key Required',
-        'Please configure your Windy.com API key in Settings to fetch weather data.\n\nGo to Settings > Windy API Key to add your key.',
-        [
-          { text: 'OK', style: 'default' },
-        ]
-      );
-      setStatusMessage('Windy API key not configured');
-      return;
-    }
-
+    // Forecasts come from a GRIB on the device, Windy (with a key) or Open-Meteo (no key):
+    // see services/weatherSource.ts
     setStatusMessage('Parsing locations...');
 
     // Parse start location
@@ -811,8 +939,20 @@ const SailingScreenEnhanced: React.FC = () => {
     setStatusMessage('Fetching weather data...');
 
     try {
-      const weather = await fetchRouteCorridorWeather(startCoords, destCoords, 50);
+      const arriveBy = parseUtcDateTime(arriveByInput);
+      const departure = arriveBy ? new Date(arriveBy.getTime() - 48 * 3600000) : new Date(startDate);
+      const weather = await fetchRouteCorridorWeather(startCoords, destCoords, 50, { departure });
+      if (weather.weatherPoints.length === 0) {
+        setCorridorWeather(null);
+        setStatusMessage('No weather available');
+        Alert.alert(
+          'No forecast available',
+          `${(weather.errors ?? []).slice(0, 3).join('\n')}\n\nOffline? Import a GRIB file (for example from Saildocs), or download one for the route while you have a connection.`
+        );
+        return;
+      }
       setCorridorWeather(weather);
+      const sourceNames = (weather.sources ?? []).map((s) => WEATHER_SOURCE_LABELS[s as WeatherSourceId] ?? s).join(', ');
 
       // Estimate bytes fetched (rough calculation based on data points)
       const bytesEstimate = JSON.stringify(weather).length;
@@ -821,6 +961,7 @@ const SailingScreenEnhanced: React.FC = () => {
       setStatusMessage(`Weather fetched: ${bytesEstimate.toLocaleString()} bytes`);
       Alert.alert(
         'Weather Data Fetched',
+        `Source: ${sourceNames || 'unknown'}\n` +
         `Route: ${weather.weatherPoints.length} points\n` +
         `Data size: ${bytesEstimate.toLocaleString()} bytes\n\n` +
         `Avg Wind: ${weather.averageWindSpeed.toFixed(1)} kts\n` +
@@ -895,9 +1036,16 @@ const SailingScreenEnhanced: React.FC = () => {
         startDate: new Date(startDate),
         // Plan with the polar chosen on the Polar tab (factory Lagoon 440 if none)
         polar: (await getActivePolar()) ?? undefined,
+        arriveBy: parseUtcDateTime(arriveByInput) ?? undefined,
+        timeBufferPct: Number.isFinite(parseFloat(bufferPctInput)) ? parseFloat(bufferPctInput) : 20,
+        planBPorts: planBPortsFromInput(),
+        corridorWeather: corridorWeather ?? undefined,
       };
+      if (arriveByInput.trim() && !config.arriveBy) {
+        Alert.alert('Arrive by', 'Use the format YYYY-MM-DD HH:MM (UTC). Planning from the start date instead.');
+      }
 
-      const route = await planRoute(config);
+      const route = { ...(await planRoute(config)), checklist };
       setPlannedRoute(route);
       setShowWaypointsModal(true);
       setStatusMessage(`Route planned: ${route.waypoints.length} waypoints`);
@@ -913,6 +1061,10 @@ const SailingScreenEnhanced: React.FC = () => {
 
   // ===== Export Route to Route Tab =====
   const exportToRouteTab = () => {
+    const warning = checklistWarning(checklist);
+    if (plannedRoute && warning) {
+      Alert.alert('Pre-departure checklist', `${warning}\n\nThe route is exported anyway: complete the checklist before you leave.`);
+    }
     if (plannedRoute) {
       // Store the route for the Route tab to pick up
       AsyncStorage.setItem('activeRoute', JSON.stringify(plannedRoute));
@@ -953,9 +1105,13 @@ const SailingScreenEnhanced: React.FC = () => {
           maxDailyDistance: 150,
           preferredWaypointInterval: 50,
           startDate: new Date(startDate),
+          polar: (await getActivePolar()) ?? undefined,
+          timeBufferPct: plannedRoute.passagePlan?.bufferPct,
+          planBPorts: plannedRoute.passagePlan?.planBPorts,
         };
 
         const result = await replanRouteForStorm(plannedRoute, config, affectedWaypoints);
+        result.newRoute.checklist = plannedRoute.checklist;
 
         if (result.requiresConfirmation) {
           // >24hr deviation — require user acceptance
@@ -1122,6 +1278,24 @@ const SailingScreenEnhanced: React.FC = () => {
           </View>
         </View>
 
+        {/* First run: offer the Copenhagen -> Oslo example */}
+        {showOnboarding && (
+          <View style={{ backgroundColor: '#E3F2FD', borderRadius: 8, padding: 12, marginBottom: 10 }}>
+            <Text style={{ fontWeight: '700', color: '#0D47A1', marginBottom: 4 }}>New to Sailing AI?</Text>
+            <Text style={{ color: '#333', fontSize: 13 }}>
+              Load the Copenhagen → Oslo example to see passage planning: weather along the route, polar-based timing, daylight arrival, Plan B ports and the pre-departure checklist.
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+              <TouchableOpacity onPress={loadExamplePassage} style={{ backgroundColor: '#0066CC', borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }} accessibilityLabel="Load the example passage">
+                <Text style={{ color: '#FFF', fontWeight: '600' }}>Load example</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={dismissOnboarding} style={{ paddingHorizontal: 12, paddingVertical: 8 }} accessibilityLabel="Dismiss the example offer">
+                <Text style={{ color: '#0066CC', fontWeight: '600' }}>No thanks</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
         {/* Start Point */}
         <View style={[styles.subsection, { flexDirection: dims.isMobile ? 'column' : 'row', gap: 12 }]}>
           <View style={[styles.pointContainer, dims.isMobile ? { flex: 1 } : { flex: 1 }]}>
@@ -1217,6 +1391,24 @@ const SailingScreenEnhanced: React.FC = () => {
             Planned departure date for route planning and weather forecasts
           </Text>
         </View>
+
+        {/* Passage plan: arrive-by, time buffer, Plan B ports, offline GRIB, example */}
+        <PassagePlanPanel
+          arriveBy={arriveByInput}
+          onArriveByChange={setArriveByInput}
+          bufferPct={bufferPctInput}
+          onBufferPctChange={setBufferPctInput}
+          planBText={planBText}
+          onPlanBTextChange={setPlanBText}
+          grib={gribSummary}
+          gribBusy={gribBusy}
+          onImportGrib={handleImportGrib}
+          onDownloadGrib={handleDownloadGrib}
+          onClearGrib={handleClearGrib}
+          onLoadExample={loadExamplePassage}
+        />
+
+        <PreDepartureChecklist items={checklist} onToggle={toggleChecklist} />
 
         {/* Reverse Route Button */}
         <TouchableOpacity
@@ -1361,8 +1553,11 @@ const SailingScreenEnhanced: React.FC = () => {
             </View>
           </View>
 
-          {/* Suggested Start Time */}
-          {calculateSuggestedStartTime() && (
+          {/* Passage plan from the planner (polar + forecast timing) */}
+          {plannedRoute?.passagePlan && <PassagePlanSummaryCard plan={plannedRoute.passagePlan} />}
+
+          {/* Rough start time before a route is planned */}
+          {!plannedRoute?.passagePlan && calculateSuggestedStartTime() && (
             <View style={styles.suggestedStartBox}>
               <Text style={styles.suggestedStartTitle}>Suggested Departure Time</Text>
               <View style={styles.suggestedStartContent}>
@@ -1378,7 +1573,7 @@ const SailingScreenEnhanced: React.FC = () => {
                 </View>
               </View>
               <Text style={styles.suggestedStartHint}>
-                Based on route distance and wind conditions for daylight arrival
+                Rough estimate from distance and average wind. "Auto Plan Route" works out the departure from your polar and the forecast for each leg.
               </Text>
             </View>
           )}
@@ -1713,6 +1908,11 @@ const SailingScreenEnhanced: React.FC = () => {
               <Text style={styles.routeInfo}>
                 {plannedRoute.name}
               </Text>
+              {plannedRoute.passagePlan && (
+                <View style={{ paddingHorizontal: 12 }}>
+                  <PassagePlanSummaryCard plan={plannedRoute.passagePlan} />
+                </View>
+              )}
 
               <FlatList
                 data={plannedRoute.waypoints}
@@ -1751,7 +1951,19 @@ const SailingScreenEnhanced: React.FC = () => {
                             Gusts: {item.weatherForecast.gustSpeed.toFixed(0)} kts
                           </Text>
                         </View>
+                        {item.forecastTime && (
+                          <Text style={[styles.waypointWeatherText, { fontSize: 11, color: item.forecastBeyondRange ? '#D32F2F' : '#666' }]}>
+                            Forecast for {new Date(item.forecastTime).toISOString().slice(0, 16).replace('T', ' ')} UTC
+                            {item.weatherSource ? ` · ${WEATHER_SOURCE_LABELS[item.weatherSource as WeatherSourceId] ?? item.weatherSource}` : ''}
+                            {item.forecastBeyondRange ? ' · beyond the forecast range' : ''}
+                          </Text>
+                        )}
                       </View>
+                    )}
+                    {item.nearestPlanB && (
+                      <Text style={[styles.waypointSail, { color: '#4A148C' }]}>
+                        🛟 Plan B: {describePlanB(item.nearestPlanB)}
+                      </Text>
                     )}
 
                     {/* Tide Info (estimated based on time) */}

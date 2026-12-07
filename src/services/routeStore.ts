@@ -126,7 +126,19 @@ export function toServerRoute(route: Route) {
       cog: w.cog,
       sog: w.sog,
       routingNote: w.routingNote?.slice(0, 300),
+      weatherSource: w.weatherSource,
+      forecastBeyondRange: w.forecastBeyondRange,
     })),
+    ...(route.passagePlan
+      ? {
+          passagePlan: {
+            ...route.passagePlan,
+            planBPorts: (route.passagePlan.planBPorts ?? []).slice(0, 10),
+            notes: (route.passagePlan.notes ?? []).slice(0, 20).map((n) => n.slice(0, 300)),
+          },
+        }
+      : {}),
+    ...(route.checklist ? { checklist: route.checklist.slice(0, 50) } : {}),
   };
 }
 
@@ -149,6 +161,21 @@ export function fromServerRoute(server: any): Route {
     updatedAt: new Date(server.updatedAt),
     startDate: toDate(server.startDate),
     syncedAt: server.updatedAt,
+    ...(server.passagePlan
+      ? {
+          passagePlan: {
+            ...server.passagePlan,
+            departure: toDate(server.passagePlan.departure),
+            eta: toDate(server.passagePlan.eta),
+            latestArrival: toDate(server.passagePlan.latestArrival),
+            arriveBy: toDate(server.passagePlan.arriveBy),
+            planBPorts: server.passagePlan.planBPorts ?? [],
+            weatherSources: server.passagePlan.weatherSources ?? [],
+            notes: server.passagePlan.notes ?? [],
+          },
+        }
+      : {}),
+    ...(Array.isArray(server.checklist) && server.checklist.length > 0 ? { checklist: server.checklist } : {}),
   };
 }
 

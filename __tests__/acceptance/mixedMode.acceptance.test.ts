@@ -10,12 +10,10 @@ import {
 } from '../../src/utils/sailingCalculations';
 import { SailingMode, WindForecast } from '../../src/types/sailing';
 
-const mockGetCurrentConditions = jest.fn();
-jest.mock('../../src/services/windyService', () => ({
-  getWindyService: () => ({
-    getCurrentConditions: (...args: unknown[]) => mockGetCurrentConditions(...args),
-    getWindForecast: async () => ({ forecasts: [] }),
-  }),
+// Route planning gets its forecasts through the weather-source layer (GRIB / Windy / Open-Meteo)
+const mockGetPointForecast = jest.fn();
+jest.mock('../../src/services/weatherSource', () => ({
+  getPointForecast: (...args: unknown[]) => mockGetPointForecast(...args),
 }));
 
 import { planRoute } from '../../src/services/routePlanningService';
@@ -129,7 +127,7 @@ describe('Feature: Route planning with Mixed mode', () => {
       gustSpeed: windSpeed + 4,
       waveHeight,
     };
-    mockGetCurrentConditions.mockResolvedValue({ forecast });
+    mockGetPointForecast.mockResolvedValue({ forecasts: [forecast], source: 'windy' });
   }
 
   async function plan(mode: SailingMode, polar?: typeof LAGOON_440_POLAR) {
@@ -149,7 +147,7 @@ describe('Feature: Route planning with Mixed mode', () => {
     return { route, hours: last.elapsedTime ?? 0 };
   }
 
-  beforeEach(() => mockGetCurrentConditions.mockReset());
+  beforeEach(() => mockGetPointForecast.mockReset());
 
   it('AT-MIXED-12 rough head seas: the Mixed plan tacks wider for comfort and takes longer than Speed', async () => {
     weather(26, 2.8);

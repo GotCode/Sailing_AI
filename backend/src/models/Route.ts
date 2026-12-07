@@ -19,6 +19,42 @@ export interface IWaypoint {
   cog?: number;
   sog?: number;
   routingNote?: string;
+  weatherSource?: string;
+  forecastBeyondRange?: boolean;
+}
+
+/** Plan B (bail-out) port */
+export interface IPlanBPort {
+  name: string;
+  latitude: number;
+  longitude: number;
+  note?: string;
+}
+
+/** Passage timing and weather summary from the app's planner */
+export interface IPassagePlan {
+  departure?: Date;
+  eta?: Date;
+  passageHours?: number;
+  bufferPct?: number;
+  bufferedHours?: number;
+  latestArrival?: Date;
+  arriveBy?: Date;
+  arrivalInDaylight?: boolean;
+  weatherSources?: string[];
+  legsBeyondForecast?: number;
+  staleWeather?: boolean;
+  planBPorts?: IPlanBPort[];
+  notes?: string[];
+}
+
+/** Pre-departure checklist item */
+export interface IChecklistItem {
+  id: string;
+  label: string;
+  category?: string;
+  critical?: boolean;
+  done: boolean;
 }
 
 export interface IRoute extends Document {
@@ -28,6 +64,8 @@ export interface IRoute extends Document {
   name: string;
   startDate?: Date;
   waypoints: IWaypoint[];
+  passagePlan?: IPassagePlan;
+  checklist?: IChecklistItem[];
   active: boolean;
   completed: boolean;
   createdAt: Date;
@@ -52,7 +90,49 @@ const WaypointSchema = new Schema<IWaypoint>({
   cog: { type: Number },
   sog: { type: Number },
   routingNote: { type: String, maxlength: 300 },
+  weatherSource: { type: String, maxlength: 20 },
+  forecastBeyondRange: { type: Boolean },
 });
+
+const PlanBPortSchema = new Schema<IPlanBPort>(
+  {
+    name: { type: String, required: true, maxlength: 80 },
+    latitude: { type: Number, required: true, min: -90, max: 90 },
+    longitude: { type: Number, required: true, min: -180, max: 180 },
+    note: { type: String, maxlength: 200 },
+  },
+  { _id: false }
+);
+
+const PassagePlanSchema = new Schema<IPassagePlan>(
+  {
+    departure: { type: Date },
+    eta: { type: Date },
+    passageHours: { type: Number },
+    bufferPct: { type: Number, min: 0, max: 100 },
+    bufferedHours: { type: Number },
+    latestArrival: { type: Date },
+    arriveBy: { type: Date },
+    arrivalInDaylight: { type: Boolean },
+    weatherSources: [{ type: String, maxlength: 20 }],
+    legsBeyondForecast: { type: Number },
+    staleWeather: { type: Boolean },
+    planBPorts: [PlanBPortSchema],
+    notes: [{ type: String, maxlength: 300 }],
+  },
+  { _id: false }
+);
+
+const ChecklistItemSchema = new Schema<IChecklistItem>(
+  {
+    id: { type: String, required: true, maxlength: 50 },
+    label: { type: String, required: true, maxlength: 200 },
+    category: { type: String, maxlength: 30 },
+    critical: { type: Boolean },
+    done: { type: Boolean, default: false },
+  },
+  { _id: false }
+);
 
 const RouteSchema = new Schema<IRoute>(
   {
@@ -71,6 +151,8 @@ const RouteSchema = new Schema<IRoute>(
     },
     startDate: { type: Date },
     waypoints: [WaypointSchema],
+    passagePlan: { type: PassagePlanSchema },
+    checklist: [ChecklistItemSchema],
     active: {
       type: Boolean,
       default: false,
