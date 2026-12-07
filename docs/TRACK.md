@@ -9,7 +9,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | Area | Status |
 |---|---|
-| `main` | 2.9.0, CI green (type check front end and backend 0 errors, front-end 251 tests, backend 176 tests, Docker image builds). Since PR #21 CI fails on any TypeScript error. PR #26 (docs only) ready to merge: CI passed 2026-12-06 22:38 on `637ce7b`; `main` (2.9.0) merged in on 2026-12-07 |
+| `main` | 2.9.0, CI green (type check front end and backend 0 errors, front-end 251 tests, backend 176 tests, Docker image builds). Since PR #21 CI fails on any TypeScript error. PR #26 (docs only) ready to merge: `main` (2.9.0) merged in, CI passed 2026-12-07 02:47 on `69cb020` |
 | Release download | No `2.8.0` release yet (publish one to get its pack). Release `2.7.0` (tag on `149e727`) has `sailing-ai-2.7.0-setup-pack.zip` (256 MB) and its `.sha256`, attached by the *Release setup pack* workflow (first run passed, 2026-12-06 20:38) |
 | Azure deploy | **Switched off** (repository variable `AZURE_DEPLOY` not set). The workflow passes on `main` (runs for `331169f`, `89e79eb`, `149e727`, `8dff1ec`, `ae9be42` and `cfbaab4`: install, build, tests and packaging pass; deploy skipped). To deploy: set the `AZURE_WEBAPP_PUBLISH_PROFILE` secret, set `AZURE_DEPLOY` to `true`, re-run the workflow (see `DEPLOYMENT.md`, Option A, step 4) |
 | Docker stack | Images build in CI. Being tried on the owner's Windows PC (2026-12-06): that PC enforces `AllSigned`, so `deploy\server.ps1` runs as `powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\server.ps1 <command>`, and Docker Desktop must be running (with it stopped, the script crashed instead of saying so: fixed in 2.8.2). **First backup there succeeded** 2026-12-06 22:33 (`sailing-ai-20261206-223300.archive.gz`, 7 KB); restore and the `icacls` check not yet tried there. `npm run web` there needs `npm.cmd run web` (`npm.ps1` is unsigned). Full backup and restore guide in `DEPLOYMENT.md` (PR #26) |
@@ -57,7 +57,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | #22 | 2026-12-06 21:43 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md, PR #20 merged, 2.8.0 on main, PR #19 open |
 | #21 | 2026-12-06 21:49 | `code4food/modest-allen-5fbd56` | Fix front-end type errors and run the type check in CI |
 | #20 | 2026-12-06 21:35 | `claude/inspiring-goodall-lvfwa1` | Release 2.8.0: password reset by email, immediate sign-in, passkeys kept |
-| #26 | **Ready to merge** (CI passed 2026-12-06 22:38 on `637ce7b`) | `code4food/dazzling-shannon-upvcp6` | Docs: full backup and restore guide in DEPLOYMENT.md |
+| #26 | **Ready to merge** (CI passed 2026-12-07 02:47 on `69cb020`) | `code4food/dazzling-shannon-upvcp6` | Docs: full backup and restore guide in DEPLOYMENT.md |
 | #25 | 2026-12-06 22:31 | `code4food/dazzling-shannon-upvcp6` | Release 2.8.2: Windows scripts show their own error messages |
 | #19 | 2026-12-06 22:17 | `code4food/dazzling-shannon-upvcp6` | Release 2.8.1: configuration review, deployment settings, database backups, log rotation, Android push config |
 | #18 | 2026-12-06 20:43 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md, PR #17 merged and release 2.7.0 published with the setup pack |
@@ -175,7 +175,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | 2026-12-06 | Session 11 | PassagePlannerFinal compared with Sailing AI (gaps G-20 – G-27). **Decision (owner):** implement all of them in TypeScript only (no Python), plus a Copenhagen → Oslo onboarding example. Done as 2.9.0 on `code4food/passage-planner-parity`: per-leg forecast timing, GRIB1/GRIB2 import, Open-Meteo without a key, NOAA GFS GRIB download (`GET /api/weather/gfs-grib`), polar CSV import, arrive-by time with a 20 % buffer, Plan B ports, pre-departure checklist. Earlier "polar JSON/CSV import ✅" in the gap review was wrong (export only) and is corrected |
 | 2026-12-07 00:50 | Session 11 | PR #27 opened (2.9.0; `main` with PR #25 merged in at `57523f5`); all three CI checks passed on `57523f5`. Local Windows runs fail AT-CONFIG-02/06/08 (CRLF) and AT-PWSH-01 (`\` paths), also on `main`; CI (Linux) passes them. Commits re-authored with the GitHub noreply address after GitHub refused the push (email privacy) |
 | 2026-12-07 01:16 | Owner | **2.9.0** merged (PR #27, `5219851`) |
-| 2026-12-07 02:45 | Session 10 | PR #26 conflicted with `main` after PR #27 (only `DEPLOYMENT.md` change history and this tracker); `main` merged in keeping both sides, change-history row moved to 2.9.0 |
+| 2026-12-07 02:45 | Session 10 | PR #26 conflicted with `main` after PR #27 (only `DEPLOYMENT.md` change history and this tracker); `main` merged in keeping both sides, change-history row moved to 2.9.0; all three CI checks passed 02:47 on `69cb020` |
 
 ### Before session tracking (2025-11 to 2026-04)
 
