@@ -22,6 +22,9 @@ flowchart LR
   end
 
   Windy[(Windy.com<br/>Point Forecast API)]
+  OpenMeteo[(Open-Meteo<br/>forecast + marine, no key)]
+  NOMADS[(NOAA NOMADS<br/>GFS / GFS-Wave GRIB)]
+  Grib[(GRIB file<br/>imported, offline)]
   GMaps[(Google Maps<br/>SDKs / JS API)]
   Expo[(Expo Push)]
   Zernio[(Zernio SMS + backup WhatsApp)]
@@ -31,6 +34,9 @@ flowchart LR
   UI --> Logic
   UI --> Map --> GMaps
   Mon --> Windy
+  Mon --> OpenMeteo
+  Logic --> Grib
+  Wx -- gfs-grib --> NOMADS
   UI --> GPS
   UI <--> Store
   Mon -- weather alerts --> Notif
@@ -83,8 +89,17 @@ flowchart LR
 | `src/utils/sailingCalculations.ts` | Apparent wind, sail recommendation, preventer, storm tactics, distance/bearing/ETA, tide vector, **course to steer** |
 | `src/data/lagoon440Polar.ts` | Factory polar (6 sail configs), interpolation, VMG, reefing table |
 | `src/services/navigationService.ts` | Active route, waypoint arrival (0.1 nm), recommendation to next waypoint |
-| `src/services/routePlanningService.ts` | Auto route planning with corridor weather, daylight arrival (sunrise/sunset from `src/utils/sun.ts`), storm re-planning |
-| `src/services/weatherMonitoringService.ts` | Periodic Windy checks at position/waypoints/intermediate points; follows the boat (expo-location watch, waypoints reached within 0.1 nm); alert rules incl. daylight arrival at the destination; delivery via backend |
+| `src/services/routePlanningService.ts` | Auto route planning: each leg sailed with the forecast for its time (corridor weather series), departure solved for an arrive-by time or daylight arrival from polar speed (sunrise/sunset from `src/utils/sun.ts`), time buffer, Plan B port per leg, passage plan summary, storm re-planning |
+| `src/services/weatherMonitoringService.ts` | Periodic forecast checks (through `weatherSource`), nearest Plan B port added to severe alerts, at position/waypoints/intermediate points; follows the boat (expo-location watch, waypoints reached within 0.1 nm); alert rules incl. daylight arrival at the destination; delivery via backend |
+| `src/services/weatherSource.ts` | Point forecast from the best source: current GRIB → Windy (with key) → Open-Meteo (no key) → out-of-date GRIB; reports the source and errors |
+| `src/utils/grib.ts`, `src/services/gribStore.ts` | GRIB1 / GRIB2 decoder (simple, complex and spatial-differencing packing; bitmaps; regular lat/lon grids) and the loaded dataset (persisted in AsyncStorage up to 3 MB, sampled bilinearly per point) |
+| `src/services/gfsGribDownload.ts` | Route area (+200 nm) and download of a NOAA GFS GRIB through the backend |
+| `src/services/openMeteoService.ts` | Open-Meteo forecast (wind, gusts) and marine (wave height) APIs, no key |
+| `src/utils/forecastSeries.ts` | Forecast at a given time from a series (interpolation, wind direction the short way round, beyond-range flag) |
+| `src/utils/polarCsv.ts`, `src/components/PolarImportPanel.tsx` | Polar import from CSV / text tables (matrix, transposed, long) or JSON; sample table |
+| `src/utils/planB.ts`, `src/utils/preDepartureChecklist.ts` | Plan B ports (parse, distances, nearest) and the pre-departure checklist (16 items, critical safety items) |
+| `src/components/PassagePlanPanel.tsx`, `PassagePlanSummaryCard.tsx`, `PreDepartureChecklist.tsx` | Passage plan inputs (arrive-by, buffer, Plan B, GRIB), plan summary, checklist |
+| `src/data/exampleRoutes.ts` | Copenhagen → Oslo example passage for first use (approximate, not for navigation) |
 | `src/services/windyService.ts` | Windy Point Forecast API: wind and gusts (GFS) plus significant wave height (GFS Wave), merged by time step; wind-only if the wave request fails |
 | `src/utils/sun.ts` | Sunrise/sunset (sunrise equation, UTC), daylight status with margin, polar day/night, approximate local solar time |
 | `src/services/simulationService.ts` | Passage simulation |
@@ -92,7 +107,7 @@ flowchart LR
 | `src/components/RouteMapView.tsx` | Route map container, simulation/tracking controls, Google ⇄ offline chart |
 | `src/components/maps/*` | Google map renderers (native + web) and shared map model |
 
-**Offline-first principle:** sailing logic, polars, route planning maths and the offline chart run entirely on the device. Network services (Windy, Google Maps, backend) enhance the experience and degrade gracefully when unavailable.
+**Offline-first principle:** sailing logic, polars, route planning maths and the offline chart run entirely on the device. A GRIB file imported or downloaded before departure keeps route planning and monitoring working without a network. Network services (Windy, Open-Meteo, NOAA through the backend, Google Maps, backend) enhance the experience and degrade gracefully when unavailable.
 
 ## 4. Backend API
 
@@ -109,10 +124,11 @@ Base path `/api`. All routes except `auth/register`, `auth/login`, `auth/passwor
 | `GET/POST /routes`, `GET/PUT/DELETE /routes/:id`, `POST /routes/:id/activate` | Route sync; one active route per user |
 | `GET/POST /polars`, `GET/PUT/DELETE /polars/:id`, `POST /polars/:id/clone`, `GET /polars/search/:model`, `GET /polars/default/lagoon440` | Polar storage, public library |
 | `GET/POST/DELETE /weather/history`, `GET /weather/accuracy` | Forecast vs actual history |
+| `GET /weather/gfs-grib?south&north&west&east&hours&waves` | NOAA GFS 1° wind/gusts + GFS-Wave 0.25° wave height for an area as one GRIB2 file (`services/gfsGrib.ts`; 10 per user per hour, 1-hour cache, previous cycle when the newest isn't out) |
 | `POST /notifications/push`, `/sms`, `/weather-alert` | Alert delivery (SMS only for critical alerts) |
 | `GET /health` | Liveness + DB status |
 
-**Data model (MongoDB):** `User` (email unique, bcrypt hash, `passwordChangedAt`, preferences, push tokens, random WebAuthn handle) · `Passkey` (userId, credential id, public key, counter, transports) · `WebAuthnChallenge` (single-use, TTL 5 min) · `PasswordReset` (userId, SHA-256 token hash, expiresAt, usedAt; TTL index) · `Route` (userId, waypoints[], active, completed) · `PolarDiagram` (owner optional, polarData[], isPublic, isDefault) · `WeatherHistory` (userId, routeId, forecast, actualConditions). Indexed on `userId` + time.
+**Data model (MongoDB):** `User` (email unique, bcrypt hash, `passwordChangedAt`, preferences, push tokens, random WebAuthn handle) · `Passkey` (userId, credential id, public key, counter, transports) · `WebAuthnChallenge` (single-use, TTL 5 min) · `PasswordReset` (userId, SHA-256 token hash, expiresAt, usedAt; TTL index) · `Route` (userId, waypoints[], active, completed, `passagePlan` with Plan B ports, `checklist`) · `PolarDiagram` (owner optional, polarData[], isPublic, isDefault) · `WeatherHistory` (userId, routeId, forecast, actualConditions). Indexed on `userId` + time.
 
 **Error contract:** validation → 400 `{errors|error}`; missing/foreign/malformed id → 404; auth → 401; unexpected → 500 `{error}` with details only in server logs.
 

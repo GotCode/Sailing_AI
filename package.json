@@ -1,6 +1,6 @@
 {
   "name": "lagoon440-sailing-app",
-  "version": "2.8.2",
+  "version": "2.9.0",
   "main": "expo/AppEntry.js",
   "scripts": {
     "start": "node scripts/setup.js check --only root && expo start",

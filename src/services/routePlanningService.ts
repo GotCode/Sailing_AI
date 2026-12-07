@@ -10,7 +10,8 @@ import {
   WindForecast,
   RouteCorridorWeather,
   StormHandlingConfig,
-  ComfortRouting
+  ComfortRouting,
+  PassagePlanSummary
 } from '../types/sailing';
 import {
   calculateDistance,
@@ -22,7 +23,9 @@ import {
   planComfortRouting
 } from '../utils/sailingCalculations';
 import { getReefingRecommendation } from '../data/lagoon440Polar';
-import { getWindyService } from './windyService';
+import { getPointForecast } from './weatherSource';
+import { forecastAt } from '../utils/forecastSeries';
+import { nearestPlanB } from '../utils/planB';
 import { formatCoordsDM } from '../utils/coordinateParser';
 import { daylightStatus, daylightWindow, formatHour, formatUtc, localSolarHour } from '../utils/sun';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -31,6 +34,8 @@ const STORM_HANDLING_CONFIG_STORAGE = 'storm_handling_config';
 
 /** Planning speeds (knots): motoring speed, and bounds for polar-derived sailing speeds */
 const MOTORING_SPEED_KTS = 6;
+/** Speed used for a leg with no forecast at all */
+const DEFAULT_PLANNING_SPEED_KTS = 6;
 const MIN_PLANNING_SPEED_KTS = 2.5;
 const MAX_PLANNING_SPEED_KTS = 10;
 
@@ -110,23 +115,33 @@ function intermediatePoint(
   };
 }
 
+/** Default time buffer added to the passage time (G-24), % of passage time. */
+export const DEFAULT_TIME_BUFFER_PCT = 20;
+/** Forecast range asked for at each corridor point (hours). */
+export const CORRIDOR_FORECAST_HOURS = 168;
+
 /**
- * Fetch weather data for route corridor
+ * Fetch the forecast along the route corridor: the whole forecast series at each point (so the
+ * planner can look up the wind for when the boat is actually there, G-20) from whatever source
+ * is available (GRIB on the device, Windy, or Open-Meteo; see weatherSource.ts).
+ * `forecast` on each point is the forecast at `departure` (default now); the maximum wind and
+ * waves are the worst within the forecast range from departure.
  */
 export async function fetchRouteCorridorWeather(
   start: GPSCoordinates,
   end: GPSCoordinates,
-  intervalNm: number = 50
+  intervalNm: number = 50,
+  options: { departure?: Date; hours?: number } = {}
 ): Promise<RouteCorridorWeather> {
-  const windyService = getWindyService();
+  const departure = options.departure ?? new Date();
+  const hours = options.hours ?? CORRIDOR_FORECAST_HOURS;
+  const windowEnd = departure.getTime() + hours * HOUR_MS;
   const totalDistance = calculateDistance(start, end);
-  const numPoints = Math.ceil(totalDistance / intervalNm) + 1;
+  const numPoints = Math.max(2, Math.ceil(totalDistance / intervalNm) + 1);
 
-  const weatherPoints: Array<{
-    coordinates: GPSCoordinates;
-    forecast: WindForecast;
-    distance: number;
-  }> = [];
+  const weatherPoints: RouteCorridorWeather['weatherPoints'] = [];
+  const sources = new Set<string>();
+  const errors: string[] = [];
 
   let maxWindSpeed = 0;
   let totalWindSpeed = 0;
@@ -139,19 +154,30 @@ export async function fetchRouteCorridorWeather(
     const distance = totalDistance * fraction;
 
     try {
-      const result = await windyService.getCurrentConditions(coordinates);
-
-      if (result.forecast && !result.error) {
-        const forecast = result.forecast;
-        weatherPoints.push({ coordinates, forecast, distance });
-
-        maxWindSpeed = Math.max(maxWindSpeed, forecast.windSpeed);
-        totalWindSpeed += forecast.windSpeed;
-        maxWaveHeight = Math.max(maxWaveHeight, forecast.waveHeight);
-        totalWaveHeight += forecast.waveHeight;
+      const result = await getPointForecast(coordinates, hours);
+      const at = forecastAt(result.forecasts, departure);
+      if (!at || result.error) {
+        errors.push(`Point ${i + 1}: ${result.error ?? 'no forecast'}`);
+        continue;
       }
-    } catch (error) {
+      const forecast = at.forecast;
+      weatherPoints.push({ coordinates, forecast, distance, series: result.forecasts, source: result.source, stale: result.stale });
+      if (result.source) sources.add(result.source);
+
+      totalWindSpeed += forecast.windSpeed;
+      totalWaveHeight += forecast.waveHeight;
+      maxWindSpeed = Math.max(maxWindSpeed, forecast.windSpeed);
+      maxWaveHeight = Math.max(maxWaveHeight, forecast.waveHeight);
+      for (const f of result.forecasts) {
+        const t = new Date(f.timestamp).getTime();
+        if (t >= departure.getTime() - 3 * HOUR_MS && t <= windowEnd) {
+          maxWindSpeed = Math.max(maxWindSpeed, f.windSpeed);
+          maxWaveHeight = Math.max(maxWaveHeight, f.waveHeight);
+        }
+      }
+    } catch (error: any) {
       console.error(`Failed to fetch weather for point ${i}:`, error);
+      errors.push(`Point ${i + 1}: ${error?.message ?? error}`);
     }
   }
 
@@ -163,6 +189,8 @@ export async function fetchRouteCorridorWeather(
     maxWindSpeed,
     averageWaveHeight: weatherPoints.length > 0 ? totalWaveHeight / weatherPoints.length : 0,
     maxWaveHeight,
+    sources: [...sources],
+    errors,
   };
 }
 
@@ -172,7 +200,8 @@ export async function fetchRouteCorridorWeather(
 function calculateDepartureForDaylightArrival(
   destination: GPSCoordinates,
   totalSailingTimeHours: number,
-  preferredDeparture: Date
+  preferredDeparture: Date,
+  startPoint?: GPSCoordinates
 ): { departureTime: Date; adjustedForDaylight: boolean; message?: string } {
   // Get sunset at destination for the estimated arrival day
   const estimatedArrival = new Date(preferredDeparture.getTime() + totalSailingTimeHours * HOUR_MS);
@@ -209,8 +238,11 @@ function calculateDepartureForDaylightArrival(
     const hoursToAdvance = (estimatedArrival.getTime() - arrivalBeforeSunset.getTime()) / HOUR_MS;
     const adjustedDeparture = new Date(preferredDeparture.getTime() - hoursToAdvance * HOUR_MS);
 
-    // Check if adjusted departure is still reasonable (not before midnight)
-    const departureHour = adjustedDeparture.getHours();
+    // Check if adjusted departure is still reasonable (not before 04:00 local time at the
+    // start; local solar time, so the phone's time zone doesn't matter)
+    const departureHour = startPoint
+      ? localSolarHour(adjustedDeparture, startPoint.longitude)
+      : adjustedDeparture.getHours();
     if (departureHour >= 4) {
       // Depart earlier same day
       return {
@@ -404,140 +436,124 @@ function adjustForDaylightArrival(
   }
 }
 
-/**
- * Generate optimized sailing route with waypoints
- */
-export async function planRoute(config: RoutePlanningConfig): Promise<Route> {
-  const {
-    startPoint,
-    destination,
-    sailingMode,
-    windThreshold,
-    avoidStorms,
-    ensureDaytimeArrival,
-    maxDailyDistance,
-    preferredWaypointInterval
-  } = config;
+interface PassageSimulation {
+  waypoints: Waypoint[];
+  totalHours: number;
+  legsBeyondForecast: number;
+  sources: Set<string>;
+  staleWeather: boolean;
+}
 
-  const totalDistance = calculateDistance(startPoint, destination);
-  const bearing = calculateBearing(startPoint, destination);
-
-  // Fetch weather data along the route
-  const corridorWeather = await fetchRouteCorridorWeather(
-    startPoint,
-    destination,
-    preferredWaypointInterval
-  );
-
-  // Generate waypoints
-  const waypoints: Waypoint[] = [];
-  const numWaypoints = Math.max(
-    2,
-    Math.ceil(totalDistance / preferredWaypointInterval) + 1
-  );
-
-  // Calculate average sailing speed (conservative estimate: 6 knots)
-  const averageSpeed = 6;
-
-  // First pass: calculate total sailing time
-  let totalSailingTime = totalDistance / averageSpeed;
-
-  // Determine departure time
-  let departureTime = config.startDate || new Date();
-  let daylightAdjustment = { adjustedForDaylight: false, message: undefined as string | undefined };
-
-  if (ensureDaytimeArrival) {
-    const result = calculateDepartureForDaylightArrival(destination, totalSailingTime, departureTime);
-    departureTime = result.departureTime;
-    daylightAdjustment = { adjustedForDaylight: result.adjustedForDaylight, message: result.message };
-    if (result.message) {
-      console.log('Daylight arrival adjustment:', result.message);
+/** Nearest corridor weather point to a position. */
+function nearestCorridorPoint(corridor: RouteCorridorWeather, coordinates: GPSCoordinates) {
+  let nearest: RouteCorridorWeather['weatherPoints'][number] | undefined;
+  let minDist = Infinity;
+  for (const wp of corridor.weatherPoints) {
+    const dist = calculateDistance(coordinates, wp.coordinates);
+    if (dist < minDist) {
+      minDist = dist;
+      nearest = wp;
     }
   }
+  return nearest;
+}
 
-  let cumulativeTime = 0; // in hours
-  let cumulativeDistance = 0; // in nautical miles
+/** The point's forecast at a time (its whole series when it has one, else its single forecast). */
+function pointForecastAt(point: RouteCorridorWeather['weatherPoints'][number] | undefined, time: Date) {
+  if (!point) return undefined;
+  return forecastAt(point.series && point.series.length > 0 ? point.series : [point.forecast], time);
+}
+
+/**
+ * Sail the passage leg by leg from `departureTime`. Each leg uses the forecast for the time the
+ * boat is half-way along it (G-20), and the polar speed for that wind (G-22).
+ */
+function simulatePassage(config: RoutePlanningConfig, corridor: RouteCorridorWeather, departureTime: Date): PassageSimulation {
+  const { startPoint, destination, sailingMode, windThreshold, avoidStorms, preferredWaypointInterval } = config;
+  const totalDistance = calculateDistance(startPoint, destination);
+  const bearing = calculateBearing(startPoint, destination);
+  const numWaypoints = Math.max(2, Math.ceil(totalDistance / preferredWaypointInterval) + 1);
+
+  const waypoints: Waypoint[] = [];
+  const sources = new Set<string>();
+  let legsBeyondForecast = 0;
+  let staleWeather = false;
+  let cumulativeTime = 0; // hours
+  let cumulativeDistance = 0; // nautical miles
 
   for (let i = 0; i < numWaypoints; i++) {
     const fraction = i / (numWaypoints - 1);
     const coordinates = intermediatePoint(startPoint, destination, fraction);
-    const distanceFromStart = totalDistance * fraction;
 
-    // Find nearest weather point
-    let nearestWeather = corridorWeather.weatherPoints[0]?.forecast;
-    let minDist = Infinity;
-    for (const wp of corridorWeather.weatherPoints) {
-      const dist = calculateDistance(coordinates, wp.coordinates);
-      if (dist < minDist) {
-        minDist = dist;
-        nearestWeather = wp.forecast;
-      }
-    }
-
-    // Calculate leg distance and time
     let legDistance = 0;
     let legBearing = bearing;
     if (i > 0) {
-      const prevCoords = waypoints[i - 1];
-      legDistance = calculateDistance(
-        { latitude: prevCoords.latitude, longitude: prevCoords.longitude },
-        coordinates
-      );
-      legBearing = calculateBearing(
-        { latitude: prevCoords.latitude, longitude: prevCoords.longitude },
-        coordinates
-      );
+      const prev = waypoints[i - 1].coordinates;
+      legDistance = calculateDistance(prev, coordinates);
+      legBearing = calculateBearing(prev, coordinates);
     }
 
-    // Decide how this leg is sailed (direct / tack / gybe), the sail plan, and the boat speed
-    // from the polar. Without forecast data the conservative 6 kt estimate is used.
-    let sailConfig;
-    let useEngine = false;
-    let sailDescription = '';
-    let legSpeed = averageSpeed;
-    let routing: ComfortRouting | undefined;
-    let comfortLevel: Waypoint['comfortLevel'];
+    const point = nearestCorridorPoint(corridor, coordinates);
 
-    if (nearestWeather) {
-      const courseTWA = normalizeTWA(nearestWeather.windDirection - legBearing);
+    /** How the leg is sailed in a given forecast */
+    const sailLeg = (weather: WindForecast | undefined) => {
+      let sailConfig;
+      let useEngine = false;
+      let sailDescription = '';
+      let legSpeed = DEFAULT_PLANNING_SPEED_KTS;
+      let routing: ComfortRouting | undefined;
+      let comfortLevel: Waypoint['comfortLevel'];
+      if (weather) {
+        const courseTWA = normalizeTWA(weather.windDirection - legBearing);
+        if (weather.windSpeed < windThreshold) {
+          useEngine = true;
+          legSpeed = MOTORING_SPEED_KTS;
+        } else {
+          // Storm avoidance forces the comfort plan; otherwise the chosen mode applies.
+          // In MIXED mode, uncomfortable conditions reduce speed (comfort sail plan) and/or add
+          // distance (tacking wider / gybing downwind) - see planComfortRouting.
+          const legMode = avoidStorms && weather.windSpeed > 40 ? SailingMode.COMFORT : sailingMode;
+          routing = planComfortRouting(courseTWA, weather.windSpeed, weather.waveHeight, legMode);
+          const rec = recommendSailConfiguration(weather.windSpeed, routing.sailedTWA, legMode, config.polar, {
+            waveHeight: weather.waveHeight,
+          });
+          sailConfig = rec.configuration;
+          sailDescription = rec.description;
+          comfortLevel = rec.comfort?.level;
+          legSpeed = Math.min(MAX_PLANNING_SPEED_KTS, Math.max(MIN_PLANNING_SPEED_KTS, rec.expectedSpeed));
+        }
+      }
+      const distanceFactor = routing?.distanceFactor ?? 1;
+      const legTime = legDistance > 0 ? (legDistance * distanceFactor) / legSpeed : 0;
+      return { sailConfig, useEngine, sailDescription, legSpeed, routing, comfortLevel, distanceFactor, legTime };
+    };
 
-      if (nearestWeather.windSpeed < windThreshold) {
-        useEngine = true;
-        sailConfig = undefined; // Engine mode
-        legSpeed = MOTORING_SPEED_KTS;
-      } else {
-        // Storm avoidance forces the comfort plan; otherwise the chosen mode applies.
-        // In MIXED mode, uncomfortable conditions reduce speed (comfort sail plan) and/or add
-        // distance (tacking wider / gybing downwind) - see planComfortRouting.
-        const legMode = avoidStorms && nearestWeather.windSpeed > 40 ? SailingMode.COMFORT : sailingMode;
-        routing = planComfortRouting(courseTWA, nearestWeather.windSpeed, nearestWeather.waveHeight, legMode);
-        const rec = recommendSailConfiguration(
-          nearestWeather.windSpeed,
-          routing.sailedTWA,
-          legMode,
-          config.polar,
-          { waveHeight: nearestWeather.waveHeight }
-        );
-        sailConfig = rec.configuration;
-        sailDescription = rec.description;
-        comfortLevel = rec.comfort?.level;
-        legSpeed = Math.min(MAX_PLANNING_SPEED_KTS, Math.max(MIN_PLANNING_SPEED_KTS, rec.expectedSpeed));
+    // First guess with the forecast at the start of the leg, then use the forecast for the
+    // middle of the leg (when the boat is actually there).
+    const legStart = new Date(departureTime.getTime() + cumulativeTime * HOUR_MS);
+    let at = pointForecastAt(point, legStart);
+    let leg = sailLeg(at?.forecast);
+    if (i > 0 && leg.legTime > 0) {
+      const mid = new Date(legStart.getTime() + (leg.legTime / 2) * HOUR_MS);
+      const atMid = pointForecastAt(point, mid);
+      if (atMid) {
+        at = atMid;
+        leg = sailLeg(atMid.forecast);
       }
     }
+    const nearestWeather = at?.forecast;
+    if (point?.source) sources.add(point.source);
+    if (point?.stale) staleWeather = true;
+    if (i > 0 && at?.beyondRange) legsBeyondForecast++;
 
-    // Leg time = distance actually sailed / boat speed
-    const distanceFactor = routing?.distanceFactor ?? 1;
-    const legTime = legDistance > 0 ? (legDistance * distanceFactor) / legSpeed : 0;
-    cumulativeTime += legTime;
+    cumulativeTime += leg.legTime;
     cumulativeDistance += legDistance;
+    const estimatedArrival = new Date(departureTime.getTime() + cumulativeTime * HOUR_MS);
 
-    // Calculate estimated arrival time based on adjusted departure
-    const estimatedArrival = new Date(departureTime);
-    estimatedArrival.setTime(estimatedArrival.getTime() + cumulativeTime * 60 * 60 * 1000);
-
-    // Determine sail configuration string with reefing info
+    // Sail configuration string with reefing info
     let sailConfigString = 'Engine';
-    if (!useEngine && sailConfig) {
+    const sailConfig = leg.sailConfig;
+    if (!leg.useEngine && sailConfig) {
       const sails = [];
       if (sailConfig.mainSail) {
         if (sailConfig.reefLevel && sailConfig.reefLevel > 0) {
@@ -561,79 +577,126 @@ export async function planRoute(config: RoutePlanningConfig): Promise<Route> {
       if (sailConfig.stormJib) sails.push('StormJib');
       sailConfigString = sails.length > 0 ? sails.join('+') : 'Main+Jib';
 
-      // Append reefing advice if wind requires reefing
       if (nearestWeather && nearestWeather.windSpeed >= 15) {
         const { reefingAdvice } = getReefingRecommendation(nearestWeather.windSpeed);
         sailConfigString += ` [${reefingAdvice}]`;
       }
+    } else if (!leg.useEngine && !nearestWeather) {
+      sailConfigString = 'No forecast';
     }
 
     // Assess whether a preventer should be rigged for this leg
     let usePreventer = false;
     let preventerReason = '';
-    if (!useEngine && nearestWeather) {
-      const trueWindAngle = Math.abs(nearestWeather.windDirection - legBearing);
-      const twa = trueWindAngle > 180 ? 360 - trueWindAngle : trueWindAngle;
-      const preventerCheck = assessPreventer(
-        twa,
-        nearestWeather.windSpeed,
-        nearestWeather.waveHeight,
-        sailDescription
-      );
+    if (!leg.useEngine && nearestWeather) {
+      const twa = normalizeTWA(nearestWeather.windDirection - legBearing);
+      const preventerCheck = assessPreventer(twa, nearestWeather.windSpeed, nearestWeather.waveHeight, leg.sailDescription);
       usePreventer = preventerCheck.usePreventer;
       preventerReason = preventerCheck.reason;
     }
 
-    const waypoint: Waypoint = {
+    waypoints.push({
       id: `waypoint-${i + 1}`,
-      name: i === 0
-        ? 'Start'
-        : i === numWaypoints - 1
-          ? 'Destination'
-          : `Waypoint ${i}`,
+      name: i === 0 ? 'Start' : i === numWaypoints - 1 ? 'Destination' : `Waypoint ${i}`,
       latitude: coordinates.latitude,
       longitude: coordinates.longitude,
-      coordinates: coordinates,
+      coordinates,
       order: i + 1,
       arrived: false,
       estimatedArrival,
       sailConfiguration: sailConfigString,
-      useEngine,
+      useEngine: leg.useEngine,
       usePreventer,
       preventerReason,
-      weatherForecast: nearestWeather ? {
-        ...nearestWeather,
-        direction: nearestWeather.windDirection,
-      } : undefined,
-      // New timing and distance fields
+      weatherForecast: nearestWeather ? { ...nearestWeather, direction: nearestWeather.windDirection } : undefined,
+      forecastTime: nearestWeather ? new Date(nearestWeather.timestamp) : undefined,
+      forecastBeyondRange: i > 0 && at?.beyondRange ? true : undefined,
+      weatherSource: point?.source,
       elapsedTime: cumulativeTime,
-      legTime: legTime,
+      legTime: leg.legTime,
       distanceFromStart: cumulativeDistance,
-      legDistance: legDistance,
+      legDistance,
       cog: legBearing,
-      sog: legSpeed,
-      comfortLevel,
-      routingTactic: routing?.tactic,
-      sailedDistanceFactor: Math.round(distanceFactor * 1000) / 1000,
-      routingNote: routing?.note,
-      // Storm handling will be evaluated in post-processing
-    };
-
-    waypoints.push(waypoint);
+      sog: leg.legSpeed,
+      comfortLevel: leg.comfortLevel,
+      routingTactic: leg.routing?.tactic,
+      sailedDistanceFactor: Math.round(leg.distanceFactor * 1000) / 1000,
+      routingNote: leg.routing?.note,
+      nearestPlanB: nearestPlanB(coordinates, config.planBPorts),
+    });
   }
 
-  // Post-process: adjust for daylight arrival at destination
-  // Uses endpoint's local solar time. Only throttles within 10nm of endpoint.
-  // Injects Heave-To waypoint if throttling alone is insufficient.
-  let finalWaypoints = waypoints;
-  if (ensureDaytimeArrival) {
-    finalWaypoints = adjustForDaylightArrival(
-      waypoints,
-      startPoint,
-      destination,
-      departureTime,
-      averageSpeed
+  return { waypoints, totalHours: cumulativeTime, legsBeyondForecast, sources, staleWeather };
+}
+
+/** Departures closer than this are treated as the same (stops the timing iterations). */
+const DEPARTURE_TOLERANCE_MS = 5 * 60000;
+
+/**
+ * Generate a sailing route with waypoints.
+ *
+ * Timing (G-20, G-22, G-24): the passage is sailed leg by leg with the forecast for when the
+ * boat is there and the polar speed in that wind. The departure time then comes from:
+ *  - `arriveBy`: leave early enough that the passage plus the time buffer ends by then;
+ *  - otherwise `startDate`, moved for a daylight arrival when `ensureDaytimeArrival` is on.
+ * Because the forecast (and so the speed) depends on when you leave, the departure is
+ * recalculated until it settles (at most 4 times).
+ */
+export async function planRoute(config: RoutePlanningConfig): Promise<Route> {
+  const { startPoint, destination, ensureDaytimeArrival } = config;
+  const bufferPct = Math.min(100, Math.max(0, config.timeBufferPct ?? DEFAULT_TIME_BUFFER_PCT));
+  const preferredDeparture = config.startDate ? new Date(config.startDate) : new Date();
+
+  const corridorWeather =
+    config.corridorWeather ??
+    (await fetchRouteCorridorWeather(startPoint, destination, config.preferredWaypointInterval, {
+      departure: config.arriveBy ? new Date(config.arriveBy.getTime() - 48 * HOUR_MS) : preferredDeparture,
+    }));
+
+  const notes: string[] = [];
+  let departureTime = preferredDeparture;
+  let sim = simulatePassage(config, corridorWeather, departureTime);
+
+  if (config.arriveBy) {
+    const arriveBy = new Date(config.arriveBy);
+    for (let k = 0; k < 4; k++) {
+      const needed = sim.totalHours * (1 + bufferPct / 100);
+      const next = new Date(arriveBy.getTime() - needed * HOUR_MS);
+      const settled = Math.abs(next.getTime() - departureTime.getTime()) < DEPARTURE_TOLERANCE_MS;
+      departureTime = next;
+      sim = simulatePassage(config, corridorWeather, departureTime);
+      if (settled) break;
+    }
+    notes.push(
+      `Leave by ${formatUtc(departureTime)} to arrive by ${formatUtc(arriveBy)} (passage ${sim.totalHours.toFixed(1)} h + ${bufferPct}% buffer)`
     );
+    if (departureTime.getTime() < Date.now()) {
+      notes.push('The departure needed for this arrival time is already past: choose a later arrival');
+    }
+    if (ensureDaytimeArrival && !isDaylight(arriveBy, destination)) {
+      const { sunrise, sunset } = calculateSunriseSunset(destination, arriveBy);
+      notes.push(daylightMessage(arriveBy, destination, sunrise, sunset).replace(/^Arrival/, 'Requested arrival'));
+    }
+  } else if (ensureDaytimeArrival) {
+    for (let k = 0; k < 4; k++) {
+      const result = calculateDepartureForDaylightArrival(destination, sim.totalHours, preferredDeparture, startPoint);
+      const settled = Math.abs(result.departureTime.getTime() - departureTime.getTime()) < DEPARTURE_TOLERANCE_MS;
+      if (k === 0 && result.message) notes.push(result.message);
+      if (settled) break;
+      departureTime = result.departureTime;
+      sim = simulatePassage(config, corridorWeather, departureTime);
+    }
+  }
+
+  // Post-process: adjust for daylight arrival at the destination (throttle in the last 10 nm,
+  // or heave to), at the speed the boat actually makes on the final leg.
+  let finalWaypoints = sim.waypoints;
+  if (ensureDaytimeArrival && !config.arriveBy) {
+    const lastLeg = sim.waypoints[sim.waypoints.length - 1];
+    const approachSpeed = Math.max(MIN_PLANNING_SPEED_KTS, lastLeg?.sog ?? DEFAULT_PLANNING_SPEED_KTS);
+    finalWaypoints = adjustForDaylightArrival(sim.waypoints, startPoint, destination, departureTime, approachSpeed);
+    if (finalWaypoints.some((w) => w.isHeaveTo)) notes.push('Heave-to before the destination to arrive in daylight');
+    else if (finalWaypoints.some((w) => w.isThrottled)) notes.push('Slow down in the last 10 nm to arrive in daylight');
   }
 
   // Post-process: evaluate storm handling tactic for each waypoint
@@ -648,11 +711,11 @@ export async function planRoute(config: RoutePlanningConfig): Promise<Route> {
         stormEquipment
       );
     }
+    if (wp.isHeaveTo && !wp.nearestPlanB) wp.nearestPlanB = nearestPlanB(wp.coordinates, config.planBPorts);
   }
 
   // Validate daylight arrival for all waypoints
-  for (let i = 0; i < finalWaypoints.length; i++) {
-    const wp = finalWaypoints[i];
+  for (const wp of finalWaypoints) {
     if (wp.estimatedArrival) {
       const validation = validateDaylightArrival(wp, wp.coordinates);
       if (!validation.isValid) {
@@ -661,11 +724,40 @@ export async function planRoute(config: RoutePlanningConfig): Promise<Route> {
     }
   }
 
+  if (corridorWeather.weatherPoints.length === 0) {
+    notes.push(`No forecast was available: planned at ${DEFAULT_PLANNING_SPEED_KTS} kt with no wind data`);
+  }
+  if (sim.legsBeyondForecast > 0) {
+    notes.push(`${sim.legsBeyondForecast} leg(s) are sailed after the end of the forecast: the last forecast step was used`);
+  }
+  if (sim.staleWeather) notes.push('Only an out-of-date GRIB file was available for some points: get a new forecast');
+
+  const destWP = finalWaypoints[finalWaypoints.length - 1];
+  const eta = destWP.estimatedArrival ? new Date(destWP.estimatedArrival) : new Date(departureTime.getTime() + sim.totalHours * HOUR_MS);
+  const passageHours = (eta.getTime() - departureTime.getTime()) / HOUR_MS;
+  const bufferedHours = passageHours * (1 + bufferPct / 100);
+  const passagePlan: PassagePlanSummary = {
+    departure: departureTime,
+    eta,
+    passageHours,
+    bufferPct,
+    bufferedHours,
+    latestArrival: new Date(departureTime.getTime() + bufferedHours * HOUR_MS),
+    arriveBy: config.arriveBy ? new Date(config.arriveBy) : undefined,
+    arrivalInDaylight: isDaylight(eta, destination),
+    weatherSources: [...sim.sources],
+    legsBeyondForecast: sim.legsBeyondForecast,
+    staleWeather: sim.staleWeather || undefined,
+    planBPorts: config.planBPorts ?? [],
+    notes,
+  };
+
   // Calculate total distance and estimated travel time for route name
+  const totalDistance = calculateDistance(startPoint, destination);
   const routeTotalDistance = finalWaypoints.reduce((sum, wp) => sum + (wp.legDistance || 0), 0) || totalDistance;
   let routeTimeLabel = '';
-  if (finalWaypoints.length >= 2 && finalWaypoints[0].estimatedArrival && finalWaypoints[finalWaypoints.length - 1].estimatedArrival) {
-    const totalHoursRaw = (finalWaypoints[finalWaypoints.length - 1].estimatedArrival!.getTime() - finalWaypoints[0].estimatedArrival!.getTime()) / (1000 * 60 * 60);
+  if (finalWaypoints.length >= 2 && finalWaypoints[0].estimatedArrival && destWP.estimatedArrival) {
+    const totalHoursRaw = (destWP.estimatedArrival.getTime() - finalWaypoints[0].estimatedArrival.getTime()) / HOUR_MS;
     const days = Math.floor(totalHoursRaw / 24);
     const hours = Math.round(totalHoursRaw % 24);
     routeTimeLabel = days > 0 ? `${days}d ${hours}h` : `${hours}h`;
@@ -674,16 +766,15 @@ export async function planRoute(config: RoutePlanningConfig): Promise<Route> {
   const startLabel = formatCoordsDM(startPoint.latitude, startPoint.longitude);
   const endLabel = formatCoordsDM(destination.latitude, destination.longitude);
 
-  const route: Route = {
+  return {
     id: `route-${Date.now()}`,
     name: `From ${startLabel} TO ${endLabel} - ${finalWaypoints.length} waypoints, ${routeTotalDistance.toFixed(1)} nm${routeTimeLabel ? `, ${routeTimeLabel}` : ''}`,
     waypoints: finalWaypoints,
     createdAt: new Date(),
     updatedAt: new Date(),
     startDate: departureTime,
+    passagePlan,
   };
-
-  return route;
 }
 
 /** Times in UTC and approximate local time at the waypoint, so the phone's time zone doesn't matter. */

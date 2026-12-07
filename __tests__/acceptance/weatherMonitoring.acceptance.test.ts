@@ -13,6 +13,10 @@ const mockSendWeatherAlert = jest.fn();
 jest.mock('../../src/services/windyService', () => ({
   getWindyService: () => ({ getWindForecast: mockGetWindForecast }),
 }));
+// Keyless fallback (used when Windy fails): stubbed so the tests never touch the network
+jest.mock('../../src/services/openMeteoService', () => ({
+  getOpenMeteoForecast: async () => ({ forecasts: [], error: 'offline (test)' }),
+}));
 jest.mock('../../src/services/notificationApi', () => ({
   sendWeatherAlert: (...args: unknown[]) => mockSendWeatherAlert(...args),
 }));
