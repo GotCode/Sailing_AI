@@ -21,8 +21,13 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
 if (-not (Get-Command eas -ErrorAction SilentlyContinue)) { throw 'Install EAS CLI first: npm install -g eas-cli' }
+# Judge the login check by its exit code only: under 'Stop', Windows PowerShell 5.1 turns the
+# redirected error text of a failing native command into a NativeCommandError.
+$ErrorActionPreference = 'Continue'
 & eas whoami *> $null
-if ($LASTEXITCODE -ne 0) { throw 'Log in first: eas login' }
+$loggedIn = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = 'Stop'
+if (-not $loggedIn) { throw 'Log in first: eas login' }
 
 switch ($Target) {
   'android-apk' { & eas build --platform android --profile preview }
