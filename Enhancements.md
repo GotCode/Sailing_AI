@@ -68,3 +68,17 @@ Sailing Tab:
 - Open Map, opens the Google map with the GPS location in the Start or End point.
 - Use the term Start Point and End Point
 - Draw the planned route in the Route Map with porpotional GPS coordinates scale in N, E, S, W direction of the rectangular sailing region of the Start-End points + 20 miles  
+## Enhancements for v3.0
+✅ 1. Login screen: eye icon on the password field shows the password as text
+✅ 2. Bottom window tabs; related controls grouped on inner tabs in each window (Sailing: Plan / Weather / Conditions / Route Map; Polar; Monitor Agent; Settings). Buttons share rows.
+✅ 2A. New "Passage" tab with the Pre-departure Checklist (shared with the planned route) and the Passage Plan
+✅ 3. "Load Example: Copenhagen → Oslo" moved to the top bar next to Simulation; "Load" renamed "Load saved route"
+✅ 4. Arrive by (UTC) recommended at 07:00 UTC at the destination after the most days the passage needs (distance, planning speed, buffer time); recommended departure shown
+✅ 5. "Time buffer" is now "Buffer time" in Settings → Passage tab → "Passage settings" group (with planning speed and morning arrival hour)
+✅ 6. Status bar at the bottom reports every status message and error (incl. alert dialogs and unhandled errors); tap for details
+✅ 7. Download GRIB for route explains failures in detail: what happened, why, what to do (incl. Saildocs request for the area) and technical details
+✅ 8. "Start Date" renamed "Departure", with "Arrive by (UTC)" on the same line on the right
+✅ 9. "The Forecasted Weather Along The Route": date (UTC) the boat is expected at each point inside the circle
+✅ 10. Polar tab → "Sail Plans (3D)": Lagoon 440 with its sails for each sail configuration, port-aft high angle view; recommended configuration marked
+✅ 11. "Weather Monitor" renamed "Monitor Agent"; "Auto Logging" records time, GPS, wind, speed, depth, heading, VMG, AWS, AWA every hour until the passage is complete into <passage>-<date>.log; last 5 entries in "Passage Log Entry"
+✅ 12. Sailing AI Agent Parameters moved to Settings → AI Agent

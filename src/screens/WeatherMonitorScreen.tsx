@@ -1,7 +1,7 @@
-// Weather Monitor Screen
-// Allows users to configure and monitor weather conditions along their route
+// Monitor Agent Screen (was "Weather Monitor", v3.0 #11)
+// Weather monitoring along the route, alerts, and Auto Logging of the passage
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -26,6 +26,10 @@ import { Route, GPSCoordinates } from '../types/sailing';
 import { ARRIVAL_TIME_WINDOW_STORAGE } from './SettingsScreen';
 import { loadMonitoringSettings, saveMonitoringSettings, MonitoringSettings } from '../services/profileSync';
 import ForecastAccuracyCard from '../components/ForecastAccuracyCard';
+import InnerTabs from '../components/InnerTabs';
+import AutoLoggingPanel from '../components/AutoLoggingPanel';
+import { useFocusEffect } from '@react-navigation/native';
+import { reportError } from '../services/statusBus';
 
 interface MonitoringConfig {
   enabled: boolean;
@@ -79,6 +83,14 @@ export default function WeatherMonitorScreen() {
   const messagingOn = config.notifyViaSMS || config.notifyViaWhatsApp;
 
   const weatherService = getWeatherMonitoringService();
+
+  // The route exported from the Sailing tab may have changed while away
+  useFocusEffect(
+    useCallback(() => {
+      loadActiveRoute();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+  );
 
   useEffect(() => {
     // Load active route, current position, and saved settings on mount
@@ -153,7 +165,7 @@ export default function WeatherMonitorScreen() {
       setConfig((prev) => ({ ...prev, ...settings }));
       await saveEnsureDaylightArrivalSetting(settings.ensureDaytimeArrival);
     } catch (err) {
-      console.error('Failed to load monitoring settings:', err);
+      reportError('Monitor Agent settings', err);
     } finally {
       settingsLoaded.current = true;
     }
@@ -209,7 +221,7 @@ export default function WeatherMonitorScreen() {
         return route;
       }
     } catch (err) {
-      console.error('Failed to load active route:', err);
+      reportError('Monitor Agent', err);
     }
     return null;
   };
@@ -329,27 +341,20 @@ export default function WeatherMonitorScreen() {
   };
 
   return (
-    <ScrollView style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.title}>Weather Monitor</Text>
-        <Text style={styles.subtitle}>
-          Cloud AI agent monitors the weather condition along your sailing route and send weather alerts for changes
-        </Text>
-      </View>
-
-      {/* Info Box - About AI Weather Monitoring (moved to top) */}
-      <View style={styles.infoBox}>
-        <Text style={styles.infoTitle}>ℹ️ About AI Weather Monitoring</Text>
-        <Text style={styles.infoText}>
-          • AI agent monitors weather conditions at waypoints and along your route{'\n'}
-          • Checks every {config.intervalHours} hours for {config.forecastDays}-day forecasts{'\n'}
-          • Sends alerts for high winds, waves, storms, and arrival time issues{'\n'}
-          • Notifications sent via your preferred method(s){'\n'}
-          • Disable before changing route to avoid false alerts
-        </Text>
-      </View>
-
+    <InnerTabs
+      header={
+        <View style={styles.header}>
+          <Text style={styles.subtitle}>
+            Cloud AI agent monitors the weather condition along your sailing route and send weather alerts for changes, and logs the passage on this device
+          </Text>
+        </View>
+      }
+      tabs={[
+        {
+          key: 'monitor',
+          label: 'Weather Monitor',
+          render: () => (
+            <View>
       {/* Monitoring Status */}
       <View style={styles.section}>
         <View style={styles.statusRow}>
@@ -386,6 +391,35 @@ export default function WeatherMonitorScreen() {
         )}
       </View>
 
+      {/* Info Box - About AI Weather Monitoring (moved to top) */}
+      <View style={styles.infoBox}>
+        <Text style={styles.infoTitle}>ℹ️ About AI Weather Monitoring</Text>
+        <Text style={styles.infoText}>
+          • AI agent monitors weather conditions at waypoints and along your route{'\n'}
+          • Checks every {config.intervalHours} hours for {config.forecastDays}-day forecasts{'\n'}
+          • Sends alerts for high winds, waves, storms, and arrival time issues{'\n'}
+          • Notifications sent via your preferred method(s){'\n'}
+          • Disable before changing route to avoid false alerts
+        </Text>
+      </View>
+
+            </View>
+          ),
+        },
+        {
+          key: 'logging',
+          label: 'Auto Logging',
+          render: () => (
+            <View>
+              <AutoLoggingPanel route={activeRoute} />
+            </View>
+          ),
+        },
+        {
+          key: 'config',
+          label: 'Thresholds',
+          render: () => (
+            <View>
       {/* Configuration Panel */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Configuration</Text>
@@ -522,6 +556,14 @@ export default function WeatherMonitorScreen() {
         )}
       </View>
 
+            </View>
+          ),
+        },
+        {
+          key: 'notifications',
+          label: 'Notifications',
+          render: () => (
+            <View>
       {/* Notification Settings */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Notifications</Text>
@@ -648,6 +690,15 @@ export default function WeatherMonitorScreen() {
         </View>
       </View>
 
+            </View>
+          ),
+        },
+        {
+          key: 'alerts',
+          label: 'Alerts',
+          badge: activeAlerts.length,
+          render: () => (
+            <View>
       {/* Active Alerts */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Active Alerts ({activeAlerts.length})</Text>
@@ -691,35 +742,11 @@ export default function WeatherMonitorScreen() {
       {/* Forecast accuracy (from the cloud weather history) */}
       <ForecastAccuracyCard />
 
-      {/* Sailing AI Agent Parameters (moved to bottom) */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Sailing AI Agent Parameters</Text>
-
-        <View style={styles.aiParamRow}>
-          <Text style={styles.aiParamLabel}>AI Intelligence Level</Text>
-          <Text style={styles.aiParamValue}>Advanced Machine Learning</Text>
-        </View>
-
-        <View style={styles.aiParamRow}>
-          <Text style={styles.aiParamLabel}>Weather Prediction Model</Text>
-          <Text style={styles.aiParamValue}>Neural Network Ensemble</Text>
-        </View>
-
-        <View style={styles.aiParamRow}>
-          <Text style={styles.aiParamLabel}>Alert Sensitivity</Text>
-          <Text style={styles.aiParamValue}>Context-Aware Adaptive</Text>
-        </View>
-
-        <View style={styles.aiParamRow}>
-          <Text style={styles.aiParamLabel}>Learning Capability</Text>
-          <Text style={styles.aiParamValue}>Continuous Route-Based</Text>
-        </View>
-
-        <Text style={styles.aiDescription}>
-          The AI agent continuously learns from your sailing patterns and weather conditions to provide increasingly accurate predictions and more relevant alerts.
-        </Text>
-      </View>
-    </ScrollView>
+            </View>
+          ),
+        },
+      ]}
+    />
   );
 }
 
@@ -730,11 +757,11 @@ const styles = StyleSheet.create({
   },
   header: {
     backgroundColor: '#0066CC',
-    padding: 20,
-    paddingTop: 40,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   title: {
-    fontSize: 24,
+    fontSize: 20,
     fontWeight: 'bold',
     color: '#FFFFFF',
     marginBottom: 8,

@@ -1,15 +1,13 @@
-// Sailing tab: passage planning inputs: arrive-by time and time buffer (G-24), Plan B ports
-// (G-25), offline weather from a GRIB file (G-21) or a NOAA GFS download (G-27), and the
-// Copenhagen → Oslo example (onboarding).
+// Sailing tab: Plan B ports (G-25) and offline weather from a GRIB file (G-21) or a NOAA GFS
+// download (G-27). The arrive-by time sits next to the departure (v3.0 #8), the buffer time is
+// in Settings → Passage settings (v3.0 #5) and the example loads from the top bar (v3.0 #3).
+// A failed GRIB download is explained in full here (v3.0 #7).
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { GribSummary } from '../services/gribStore';
+import { GribFailureExplanation } from '../utils/gribDownloadErrors';
 
 interface Props {
-  arriveBy: string;
-  onArriveByChange: (v: string) => void;
-  bufferPct: string;
-  onBufferPctChange: (v: string) => void;
   planBText: string;
   onPlanBTextChange: (v: string) => void;
   grib: GribSummary | null;
@@ -17,7 +15,9 @@ interface Props {
   onImportGrib: () => void;
   onDownloadGrib: () => void;
   onClearGrib: () => void;
-  onLoadExample: () => void;
+  /** Explanation of the last failed GRIB download, shown until dismissed */
+  gribError?: GribFailureExplanation | null;
+  onDismissGribError?: () => void;
 }
 
 function gribStatus(g: GribSummary): string {
@@ -37,33 +37,6 @@ export default function PassagePlanPanel(props: Props) {
   const { grib } = props;
   return (
     <View style={styles.wrap}>
-      <TouchableOpacity style={styles.example} onPress={props.onLoadExample} accessibilityLabel="Load the Copenhagen to Oslo example">
-        <Text style={styles.exampleText}>📘 Load example: Copenhagen → Oslo</Text>
-      </TouchableOpacity>
-
-      <Text style={styles.label}>Arrive by (UTC, optional)</Text>
-      <TextInput
-        style={styles.input}
-        value={props.arriveBy}
-        onChangeText={props.onArriveByChange}
-        placeholder="YYYY-MM-DD HH:MM — leave empty to plan from the start date"
-        placeholderTextColor="#999"
-        autoCapitalize="none"
-      />
-      <Text style={styles.help}>The departure time is worked out from your polar, the forecast and the time buffer.</Text>
-
-      <View style={styles.inline}>
-        <Text style={styles.label}>Time buffer (%)</Text>
-        <TextInput
-          style={[styles.input, styles.small]}
-          value={props.bufferPct}
-          onChangeText={props.onBufferPctChange}
-          keyboardType="numeric"
-          placeholder="20"
-          placeholderTextColor="#999"
-        />
-      </View>
-
       <Text style={styles.label}>Plan B ports (one per line: Name; position; note)</Text>
       <TextInput
         style={[styles.input, styles.multiline]}
@@ -100,19 +73,46 @@ export default function PassagePlanPanel(props: Props) {
         ) : null}
         {props.gribBusy ? <ActivityIndicator size="small" color="#0066CC" /> : null}
       </View>
+      {props.gribError ? (
+        <View style={styles.errorBox} accessibilityRole="alert" testID="grib-error">
+          <View style={styles.errorHeader}>
+            <Text style={styles.errorTitle}>⛔ {props.gribError.title}</Text>
+            {props.onDismissGribError ? (
+              <TouchableOpacity onPress={props.onDismissGribError} accessibilityLabel="Dismiss the GRIB error">
+                <Text style={styles.errorClose}>✕</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <Text style={styles.errorText}>{props.gribError.what}</Text>
+          <Text style={styles.errorSub}>Why</Text>
+          <Text style={styles.errorText}>{props.gribError.why}</Text>
+          <Text style={styles.errorSub}>What to do</Text>
+          {props.gribError.fix.map((f) => (
+            <Text key={f} style={styles.errorText} selectable>
+              • {f}
+            </Text>
+          ))}
+          {props.gribError.technical.length > 0 ? (
+            <>
+              <Text style={styles.errorSub}>Details</Text>
+              {props.gribError.technical.map((t) => (
+                <Text key={t} style={styles.errorTech} selectable>
+                  {t}
+                </Text>
+              ))}
+            </>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { marginTop: 8 },
-  example: { backgroundColor: '#E8F5E9', borderRadius: 6, padding: 10, marginBottom: 10, borderWidth: 1, borderColor: '#A5D6A7' },
-  exampleText: { color: '#1B5E20', fontWeight: '600', textAlign: 'center' },
   label: { fontSize: 14, fontWeight: '600', color: '#333', marginTop: 10, marginBottom: 4 },
   input: { borderWidth: 1, borderColor: '#CCC', borderRadius: 6, padding: 8, fontSize: 14, color: '#333', backgroundColor: '#FFF' },
   multiline: { minHeight: 70, textAlignVertical: 'top' },
-  small: { width: 80, marginLeft: 8 },
-  inline: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
   help: { fontSize: 12, color: '#666', marginTop: 3 },
   warn: { color: '#D32F2F' },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6, alignItems: 'center' },
@@ -120,4 +120,11 @@ const styles = StyleSheet.create({
   buttonText: { color: '#FFF', fontWeight: '600' },
   secondary: { borderColor: '#D32F2F', borderWidth: 1, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 7 },
   secondaryText: { color: '#D32F2F', fontWeight: '600' },
+  errorBox: { marginTop: 10, backgroundColor: '#FFEBEE', borderColor: '#EF9A9A', borderWidth: 1, borderRadius: 6, padding: 10 },
+  errorHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  errorTitle: { flex: 1, fontSize: 14, fontWeight: '700', color: '#B71C1C' },
+  errorClose: { fontSize: 16, color: '#B71C1C', paddingHorizontal: 6 },
+  errorSub: { fontSize: 12, fontWeight: '700', color: '#7F1D1D', marginTop: 6 },
+  errorText: { fontSize: 12, color: '#333', marginTop: 2, lineHeight: 17 },
+  errorTech: { fontSize: 11, color: '#555', fontFamily: 'monospace' },
 });

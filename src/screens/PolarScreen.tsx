@@ -17,6 +17,10 @@ import ErrorPanel from '../components/ErrorPanel';
 import CloudPolarPanel from '../components/CloudPolarPanel';
 import PolarImportPanel from '../components/PolarImportPanel';
 import { getActivePolar } from '../services/polarCloud';
+import InnerTabs from '../components/InnerTabs';
+import CatamaranSailView from '../components/CatamaranSailView';
+import { recommendSailConfiguration } from '../utils/sailingCalculations';
+import { SailingMode } from '../types/sailing';
 
 const PolarScreen: React.FC = () => {
   const [currentPolar, setCurrentPolar] = useState<PolarDiagram>(LAGOON_440_POLAR);
@@ -32,6 +36,8 @@ const PolarScreen: React.FC = () => {
   const windSpeedNum = parseFloat(windSpeed) || 12;
   const twaNum = parseFloat(currentTWA) || 90;
   const speedNum = parseFloat(currentSpeed) || 0;
+  // Sails recommended for the wind entered on the Polar Diagram tab (shown on the 3D sail plan)
+  const recommendedSails = recommendSailConfiguration(windSpeedNum, twaNum, SailingMode.MIXED, currentPolar);
 
   // Load engine threshold and the selected polar on mount
   useEffect(() => {
@@ -65,61 +71,13 @@ const PolarScreen: React.FC = () => {
   return (
     <View style={styles.container}>
       <Text style={styles.screenTitle}>Sailing Polar Configuration</Text>
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
-        {/* Info Box - Moved to top */}
-        <View style={styles.infoBox}>
-          <Text style={styles.infoTitle}>About Polar Diagrams</Text>
-          <Text style={styles.infoText}>
-            A polar diagram shows your boat's theoretical speed at different wind angles and wind
-            speeds. Use it to:
-          </Text>
-          <Text style={styles.infoText}>• Find optimal sailing angles</Text>
-          <Text style={styles.infoText}>• Compare your actual speed vs. target</Text>
-          <Text style={styles.infoText}>• Choose the best sail configuration</Text>
-          <Text style={styles.infoText}>• Calculate VMG (Velocity Made Good)</Text>
-        </View>
-
-        {/* Engine Activation Settings */}
-        <View style={styles.enginePanel}>
-          <Text style={styles.panelTitle}>Wind Threshold To Run Engine</Text>
-          <Text style={styles.engineDescription}>
-            Use engine when wind speed falls below the threshold. Adjust the value as needed.
-          </Text>
-          <View style={styles.engineInputRow}>
-            <Text style={styles.label}>Use Engine when Wind Speed &lt; (knots)</Text>
-            <View style={styles.engineInputContainer}>
-              <TouchableOpacity
-                style={styles.counterButton}
-                onPress={() => {
-                  const newVal = Math.max(0, engineThreshold - 1);
-                  setEngineThreshold(newVal);
-                }}
-              >
-                <Text style={styles.counterButtonText}>−</Text>
-              </TouchableOpacity>
-              <Text style={styles.counterValue}>{engineThreshold}</Text>
-              <TouchableOpacity
-                style={styles.counterButton}
-                onPress={() => {
-                  const newVal = Math.min(20, engineThreshold + 1);
-                  setEngineThreshold(newVal);
-                }}
-              >
-                <Text style={styles.counterButtonText}>+</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.saveThresholdButton}
-                onPress={() => saveEngineThreshold(engineThreshold)}
-              >
-                <Text style={styles.saveButtonText}>Save</Text>
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.engineNote}>
-              Default: 3 knots. Engine will activate when wind speed is below this value.
-            </Text>
-          </View>
-        </View>
-
+      <InnerTabs
+        tabs={[
+          {
+            key: 'polar',
+            label: 'Polar Diagram',
+            render: () => (
+              <View style={styles.scrollContent}>
         {/* Control Panel */}
         <View style={styles.controlPanel}>
           <Text style={styles.panelTitle}>Wind & Speed Controls</Text>
@@ -180,15 +138,6 @@ const PolarScreen: React.FC = () => {
           currentSpeed={speedNum}
         />
 
-        {/* Import a polar from a CSV / text table or JSON, or start from the sample (G-23) */}
-        <PolarImportPanel currentPolar={currentPolar} onUsePolar={setCurrentPolar} />
-
-        {/* Cloud polar library: save / browse / copy / choose the polar in use */}
-        <CloudPolarPanel
-          currentPolar={currentPolar}
-          onUsePolar={(polar) => setCurrentPolar(polar ?? LAGOON_440_POLAR)}
-        />
-
         {/* Quick Reference */}
         <View style={styles.quickRef}>
           <Text style={styles.quickRefTitle}>Quick Reference</Text>
@@ -206,9 +155,107 @@ const PolarScreen: React.FC = () => {
           </View>
         </View>
 
-        {/* Bottom padding */}
-        <View style={{ height: 100 }} />
-      </ScrollView>
+              </View>
+            ),
+          },
+          {
+            key: 'sails',
+            label: 'Sail Plans (3D)',
+            render: () => (
+              <View style={styles.scrollContent}>
+                <CatamaranSailView recommended={recommendedSails.configuration} windSpeed={windSpeedNum} twa={twaNum} />
+              </View>
+            ),
+          },
+          {
+            key: 'engine',
+            label: 'Engine',
+            render: () => (
+              <View style={styles.scrollContent}>
+        {/* Engine Activation Settings */}
+        <View style={styles.enginePanel}>
+          <Text style={styles.panelTitle}>Wind Threshold To Run Engine</Text>
+          <Text style={styles.engineDescription}>
+            Use engine when wind speed falls below the threshold. Adjust the value as needed.
+          </Text>
+          <View style={styles.engineInputRow}>
+            <Text style={styles.label}>Use Engine when Wind Speed &lt; (knots)</Text>
+            <View style={styles.engineInputContainer}>
+              <TouchableOpacity
+                style={styles.counterButton}
+                onPress={() => {
+                  const newVal = Math.max(0, engineThreshold - 1);
+                  setEngineThreshold(newVal);
+                }}
+              >
+                <Text style={styles.counterButtonText}>−</Text>
+              </TouchableOpacity>
+              <Text style={styles.counterValue}>{engineThreshold}</Text>
+              <TouchableOpacity
+                style={styles.counterButton}
+                onPress={() => {
+                  const newVal = Math.min(20, engineThreshold + 1);
+                  setEngineThreshold(newVal);
+                }}
+              >
+                <Text style={styles.counterButtonText}>+</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.saveThresholdButton}
+                onPress={() => saveEngineThreshold(engineThreshold)}
+              >
+                <Text style={styles.saveButtonText}>Save</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.engineNote}>
+              Default: 3 knots. Engine will activate when wind speed is below this value.
+            </Text>
+          </View>
+        </View>
+
+              </View>
+            ),
+          },
+          {
+            key: 'library',
+            label: 'Import & Library',
+            render: () => (
+              <View style={styles.scrollContent}>
+        {/* Import a polar from a CSV / text table or JSON, or start from the sample (G-23) */}
+        <PolarImportPanel currentPolar={currentPolar} onUsePolar={setCurrentPolar} />
+
+        {/* Cloud polar library: save / browse / copy / choose the polar in use */}
+        <CloudPolarPanel
+          currentPolar={currentPolar}
+          onUsePolar={(polar) => setCurrentPolar(polar ?? LAGOON_440_POLAR)}
+        />
+
+              </View>
+            ),
+          },
+          {
+            key: 'about',
+            label: 'About Polars',
+            render: () => (
+              <View style={styles.scrollContent}>
+        {/* Info Box - Moved to top */}
+        <View style={styles.infoBox}>
+          <Text style={styles.infoTitle}>About Polar Diagrams</Text>
+          <Text style={styles.infoText}>
+            A polar diagram shows your boat's theoretical speed at different wind angles and wind
+            speeds. Use it to:
+          </Text>
+          <Text style={styles.infoText}>• Find optimal sailing angles</Text>
+          <Text style={styles.infoText}>• Compare your actual speed vs. target</Text>
+          <Text style={styles.infoText}>• Choose the best sail configuration</Text>
+          <Text style={styles.infoText}>• Calculate VMG (Velocity Made Good)</Text>
+        </View>
+
+              </View>
+            ),
+          },
+        ]}
+      />
 
       {/* Details Modal */}
       <Modal

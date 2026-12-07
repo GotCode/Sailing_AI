@@ -1,8 +1,8 @@
 // Enhanced Sailing Screen with Route Planning, Weather Fetch, and Professional UI
 // This is the redesigned version with all requested features
 
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { useNavigation } from '@react-navigation/native';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -41,13 +41,19 @@ import { getActivePolar } from '../services/polarCloud';
 import * as DocumentPicker from 'expo-document-picker';
 import PassagePlanPanel from '../components/PassagePlanPanel';
 import PassagePlanSummaryCard from '../components/PassagePlanSummaryCard';
-import PreDepartureChecklist from '../components/PreDepartureChecklist';
+import InnerTabs, { ButtonRow, GroupBox } from '../components/InnerTabs';
+import { reportError, reportStatus, classifyAlertTitle } from '../services/statusBus';
+import { getChecklist, loadChecklist, setChecklist as storeChecklist, subscribeChecklist } from '../services/checklistStore';
+import { recommendArrival } from '../utils/arrivalRecommendation';
+import { DEFAULT_PASSAGE_SETTINGS, loadPassageSettings, PassageSettings } from '../services/passageSettings';
+import { formatGribFailure, GribDownloadError, GribFailureExplanation } from '../utils/gribDownloadErrors';
+import { circleDateLabel, routeWeatherTimeline, windColor } from '../utils/routeWeatherTimeline';
 import { clearGrib, ensureGribLoaded, getGribSummary, GribSummary, loadGribBytes } from '../services/gribStore';
 import { downloadRouteGrib } from '../services/gfsGribDownload';
 import { WEATHER_SOURCE_LABELS, WeatherSourceId } from '../services/weatherSource';
 import { readPickedBytes } from '../utils/pickedFile';
 import { describePlanB, formatPlanBPorts, parsePlanBPorts } from '../utils/planB';
-import { checklistFor, checklistWarning, toggleChecklistItem } from '../utils/preDepartureChecklist';
+import { checklistFor, checklistWarning } from '../utils/preDepartureChecklist';
 import {
   EXAMPLE_DESTINATION,
   EXAMPLE_DISCLAIMER,
@@ -100,11 +106,18 @@ const SailingScreenEnhanced: React.FC = () => {
   const [startDate, setStartDate] = useState<string>(new Date().toISOString().split('T')[0]); // YYYY-MM-DD
   // Passage plan inputs (G-24, G-25), offline weather (G-21, G-27), checklist (G-26)
   const [arriveByInput, setArriveByInput] = useState('');
-  const [bufferPctInput, setBufferPctInput] = useState('20');
+  // Buffer time and recommendation settings come from Settings → Passage settings (v3.0 #5)
+  const [passageSettings, setPassageSettings] = useState<PassageSettings>(DEFAULT_PASSAGE_SETTINGS);
+  const bufferPctInput = String(passageSettings.bufferPct);
+  // The Arrive by field follows the recommendation until the user types their own time (v3.0 #4)
+  const lastRecommendedArriveBy = useRef('');
+  const [gribError, setGribError] = useState<GribFailureExplanation | null>(null);
+  const [innerTab, setInnerTab] = useState('plan');
   const [planBText, setPlanBText] = useState('');
   const [gribSummary, setGribSummary] = useState<GribSummary | null>(null);
   const [gribBusy, setGribBusy] = useState(false);
-  const [checklist, setChecklist] = useState<ChecklistItem[]>(() => checklistFor(null));
+  // Ticked off on the Passage tab (v3.0 #2A); kept with the planned route
+  const [checklist, setChecklistState] = useState<ChecklistItem[]>(() => getChecklist());
   const [showOnboarding, setShowOnboarding] = useState(false);
 
   // ===== Sailing Mode (Radio Buttons) =====
@@ -136,7 +149,12 @@ const SailingScreenEnhanced: React.FC = () => {
   const [sailRecommendation, setSailRecommendation] = useState<any>(null);
 
   // ===== Error Handling =====
-  const [error, setError] = useState<string | null>(null);
+  const [error, setErrorState] = useState<string | null>(null);
+  // Every error also goes to the status bar at the bottom (v3.0 #6)
+  const setError = (message: string | null) => {
+    setErrorState(message);
+    if (message) reportError('Sailing', message);
+  };
 
   // ===== Status Bar =====
   const [statusMessage, setStatusMessage] = useState('Ready');
@@ -205,11 +223,76 @@ const SailingScreenEnhanced: React.FC = () => {
   }, [showWeatherAlert]);
 
   // ===== Update navigation title with status message =====
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      title: `Sailing AI - [${statusMessage}]`,
+  // Status messages go to the status bar at the bottom of the app (v3.0 #6); errors are
+  // reported there by setError and the alerts, so they are not repeated here
+  useEffect(() => {
+    if (!statusMessage || statusMessage === 'Ready') return;
+    const level = classifyAlertTitle(statusMessage);
+    if (level !== 'error') reportStatus(level, 'Sailing', statusMessage);
+  }, [statusMessage]);
+
+  // Pre-departure checklist shared with the Passage tab
+  useEffect(() => {
+    loadChecklist();
+    return subscribeChecklist((items) => {
+      setChecklistState(items);
+      setPlannedRoute((r) => (r && r.checklist !== items ? { ...r, checklist: items } : r));
     });
-  }, [navigation, statusMessage]);
+  }, []);
+
+  // Passage settings may change on the Settings tab: reload them when coming back
+  useFocusEffect(
+    useCallback(() => {
+      loadPassageSettings().then(setPassageSettings);
+    }, [])
+  );
+
+  // Start / end points are parsed as they are typed, so the Arrive by recommendation follows them
+  useEffect(() => {
+    const text = startInput.trim();
+    if (!text) return;
+    const timer = setTimeout(async () => {
+      const p = await parseLocationInput(text).catch(() => null);
+      if (p) setStartPoint(p);
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [startInput]);
+  useEffect(() => {
+    const text = destInput.trim();
+    if (!text) return;
+    const timer = setTimeout(async () => {
+      const p = await parseLocationInput(text).catch(() => null);
+      if (p) setDestination(p);
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [destInput]);
+
+  // Recommended Arrive by: 07:00 UTC (Settings) after the most days the passage needs, and the
+  // departure from the start point that gets there with the buffer in hand (v3.0 #4)
+  const arrivalRecommendation = useMemo(
+    () =>
+      recommendArrival({
+        start: startPoint,
+        destination,
+        departureDate: startDate,
+        planningSpeedKts: passageSettings.planningSpeedKts,
+        bufferPct: passageSettings.bufferPct,
+        arrivalHourUtc: passageSettings.arrivalHourUtc,
+      }),
+    [startPoint, destination, startDate, passageSettings]
+  );
+  useEffect(() => {
+    if (!arrivalRecommendation) return;
+    const followsRecommendation = !arriveByInput.trim() || arriveByInput === lastRecommendedArriveBy.current;
+    lastRecommendedArriveBy.current = arrivalRecommendation.arriveByText;
+    if (followsRecommendation) setArriveByInput(arrivalRecommendation.arriveByText);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrivalRecommendation]);
+  const useRecommendedArriveBy = () => {
+    if (!arrivalRecommendation) return;
+    lastRecommendedArriveBy.current = arrivalRecommendation.arriveByText;
+    setArriveByInput(arrivalRecommendation.arriveByText);
+  };
 
   // ===== Load saved routes on mount, and reload when a cloud sync brings in changes =====
   useEffect(() => {
@@ -242,7 +325,7 @@ const SailingScreenEnhanced: React.FC = () => {
         setSavedRoutes(routes);
       }
     } catch (err) {
-      console.error('Failed to load saved routes:', err);
+      reportError('Saved routes', err);
     }
   };
 
@@ -267,8 +350,9 @@ const SailingScreenEnhanced: React.FC = () => {
     setPlanBText(formatPlanBPorts(EXAMPLE_PLAN_B_PORTS));
     const tomorrow = new Date(Date.now() + 24 * 3600000);
     setStartDate(tomorrow.toISOString().split('T')[0]);
+    // Arrive by follows the recommendation for the example
     setArriveByInput('');
-    setBufferPctInput('20');
+    lastRecommendedArriveBy.current = '';
     setCorridorWeather(null);
     setPlannedRoute(null);
     setStatusMessage('Example loaded: Copenhagen → Oslo');
@@ -305,7 +389,7 @@ const SailingScreenEnhanced: React.FC = () => {
           (summary.persisted ? '' : '\n\nThe file is too large to keep: it will be gone when the app restarts.')
       );
     } catch (e) {
-      Alert.alert('GRIB import failed', (e as Error).message);
+      Alert.alert('GRIB import failed', `${(e as Error).message}\n\nThe file must be a GRIB1 or GRIB2 file with 10 m wind (UGRD/VGRD), for example from Saildocs, LuckGrib or XyGrib.`);
     } finally {
       setGribBusy(false);
     }
@@ -320,6 +404,7 @@ const SailingScreenEnhanced: React.FC = () => {
     }
     const ports = parsePlanBPorts(planBText).ports.map((p) => ({ latitude: p.latitude, longitude: p.longitude }));
     setGribBusy(true);
+    setGribError(null);
     setStatusMessage('Downloading NOAA GFS GRIB...');
     try {
       const { summary } = await downloadRouteGrib([start, dest, ...ports]);
@@ -328,8 +413,15 @@ const SailingScreenEnhanced: React.FC = () => {
       setStatusMessage('GRIB downloaded');
       Alert.alert('GRIB downloaded', `NOAA GFS: ${summary.steps} steps to ${summary.lastTime.slice(0, 16).replace('T', ' ')} UTC${summary.hasWaves ? ', with waves' : ''}. Kept on this device for offline use.`);
     } catch (e) {
+      // Explain in detail what went wrong and what to do (v3.0 #7)
+      const explanation =
+        e instanceof GribDownloadError
+          ? e.explanation
+          : new GribDownloadError({ cause: e }).explanation;
+      setGribError(explanation);
       setStatusMessage('GRIB download failed');
-      Alert.alert('GRIB download failed', (e as Error).message);
+      // The alert is also shown in the status bar, with the full explanation as its detail
+      Alert.alert(explanation.title, formatGribFailure(explanation));
     } finally {
       setGribBusy(false);
     }
@@ -341,13 +433,6 @@ const SailingScreenEnhanced: React.FC = () => {
     setCorridorWeather(null);
   };
 
-  const toggleChecklist = (id: string) => {
-    setChecklist((items) => {
-      const next = toggleChecklistItem(items, id);
-      setPlannedRoute((r) => (r ? { ...r, checklist: next } : r));
-      return next;
-    });
-  };
 
   const saveRouteToProfile = async (route: Route) => {
     try {
@@ -371,7 +456,7 @@ const SailingScreenEnhanced: React.FC = () => {
       setDestination(end.coordinates);
       setPlannedRoute(route);
       setPlanBText(formatPlanBPorts(route.passagePlan?.planBPorts ?? []));
-      setChecklist(checklistFor(route));
+      storeChecklist(checklistFor(route));
       setShowSavedRoutesModal(false);
       setStatusMessage(`Route "${route.name}" loaded`);
     }
@@ -425,60 +510,6 @@ const SailingScreenEnhanced: React.FC = () => {
               Math.sin(dLon / 2) * Math.sin(dLon / 2);
     const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     return R * c;
-  };
-
-  // ===== Calculate Suggested Start Time for Daylight Arrival =====
-  // Returns suggested departure time to arrive at destination within daylight hours (6 AM - 5 PM)
-  const calculateSuggestedStartTime = (): { time: string; arrivalTime: string } | null => {
-    if (!corridorWeather) return null;
-
-    const distance = calculateRouteDistance(corridorWeather.startPoint, corridorWeather.endPoint);
-
-    // Estimate boat speed based on average wind (simplified)
-    const avgWind = corridorWeather.averageWindSpeed;
-    let estimatedSpeed = 5; // default 5 knots
-    if (avgWind >= 10 && avgWind <= 20) estimatedSpeed = 6.5;
-    else if (avgWind > 20 && avgWind <= 30) estimatedSpeed = 7;
-    else if (avgWind < 10) estimatedSpeed = 4;
-    else estimatedSpeed = 5; // Strong winds, reduced speed
-
-    const voyageHours = distance / estimatedSpeed;
-
-    // Target arrival time: 5 PM (17:00)
-    const targetArrivalHour = 17;
-
-    // Calculate departure time to arrive at 5 PM
-    const now = new Date();
-    const departureDate = new Date(startDate || now.toISOString().split('T')[0]);
-
-    // Set target arrival to 5 PM on departure date
-    const arrivalDate = new Date(departureDate);
-    arrivalDate.setHours(targetArrivalHour, 0, 0, 0);
-
-    // Subtract voyage time to get departure time
-    const departureTime = new Date(arrivalDate.getTime() - voyageHours * 60 * 60 * 1000);
-
-    // Check if departure is before 6 AM (too early - may need to depart previous day or adjust)
-    const departureHour = departureTime.getHours();
-    if (departureHour < 6 && departureTime.getDate() === departureDate.getDate()) {
-      // Voyage too long for single day arrival, suggest earlier departure
-      return {
-        time: `${departureTime.toLocaleDateString()} ${departureHour}:00 (${voyageHours.toFixed(1)} hrs voyage)`,
-        arrivalTime: `${arrivalDate.toLocaleDateString()} ${targetArrivalHour}:00`,
-      };
-    }
-
-    // Format time as HH:MM
-    const formatHour = (h: number) => {
-      const isPM = h >= 12;
-      const displayHour = h > 12 ? h - 12 : (h === 0 ? 12 : h);
-      return `${displayHour}:00 ${isPM ? 'PM' : 'AM'}`;
-    };
-
-    return {
-      time: formatHour(departureHour),
-      arrivalTime: formatHour(targetArrivalHour),
-    };
   };
 
   const reverseRoute = () => {
@@ -890,7 +921,7 @@ const SailingScreenEnhanced: React.FC = () => {
         setStartInput(`${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}`);
       }
     } catch (err) {
-      console.error('Failed to get current location:', err);
+      reportError('GPS', err);
     }
   };
 
@@ -1051,7 +1082,7 @@ const SailingScreenEnhanced: React.FC = () => {
       setStatusMessage(`Route planned: ${route.waypoints.length} waypoints`);
 
     } catch (err: any) {
-      setError(err.message || 'Failed to plan route');
+      setErrorState(err.message || 'Failed to plan route'); // reported by the alert below
       setStatusMessage('Route planning failed');
       Alert.alert('Route Planning Failed', err.message || 'An error occurred');
     } finally {
@@ -1063,7 +1094,7 @@ const SailingScreenEnhanced: React.FC = () => {
   const exportToRouteTab = () => {
     const warning = checklistWarning(checklist);
     if (plannedRoute && warning) {
-      Alert.alert('Pre-departure checklist', `${warning}\n\nThe route is exported anyway: complete the checklist before you leave.`);
+      Alert.alert('Pre-departure checklist', `${warning}\n\nThe route is exported anyway: complete the checklist on the Passage tab before you leave.`);
     }
     if (plannedRoute) {
       // Store the route for the Route tab to pick up
@@ -1126,7 +1157,7 @@ const SailingScreenEnhanced: React.FC = () => {
           setStatusMessage(`Route updated for storm (${result.deviationHours.toFixed(1)}h change)`);
         }
       } catch (err) {
-        console.error('Storm re-route failed:', err);
+        reportError('Storm re-route', err);
       }
     }
   };
@@ -1203,9 +1234,62 @@ const SailingScreenEnhanced: React.FC = () => {
     return `Auto Planning Route`;
   };
 
+  // Forecast along the route with the date the boat is expected at each point (v3.0 #9)
+  const weatherTimeline = corridorWeather
+    ? routeWeatherTimeline(
+        corridorWeather,
+        arrivalRecommendation?.departure ?? new Date(`${startDate}T00:00:00Z`),
+        passageSettings.planningSpeedKts,
+        plannedRoute?.waypoints
+      )
+    : [];
+
   return (
-    <ScrollView style={styles.container}>
-      {/* ===== SECTION 2: SAILING MODE ===== */}
+    <View style={styles.container}>
+    <InnerTabs
+      selectedKey={innerTab}
+      onSelect={setInnerTab}
+      header={
+        <View style={styles.topBar}>
+          <Text style={styles.topBarTitle}>Route Planning</Text>
+          <ButtonRow>
+            <TouchableOpacity
+              onPress={loadExamplePassage}
+              style={styles.exampleButton}
+              accessibilityLabel="Load the Copenhagen to Oslo example"
+              accessibilityHint="Fill the planner with the Copenhagen to Oslo example passage"
+            >
+              <Text style={styles.exampleButtonText}>📘 Load Example: Copenhagen → Oslo</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={loadSimulationRoute}
+              style={[styles.simulationButton, simulationRunning && styles.simulationButtonRunning]}
+              accessibilityLabel={simulationRunning ? "Stop simulation" : "Start route simulation"}
+              accessibilityHint={simulationRunning ? "Stop the current route simulation" : "Start a route simulation with weather changes"}
+            >
+              <Text style={styles.simulationButtonText}>
+                {simulationRunning ? 'Stop Sim' : 'Simulation'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setShowSavedRoutesModal(true)}
+              style={styles.loadButton}
+              accessibilityLabel="Load saved route"
+              accessibilityHint="View and load previously saved routes"
+            >
+              <Text style={styles.loadButtonText}>Load saved route</Text>
+            </TouchableOpacity>
+          </ButtonRow>
+        </View>
+      }
+      tabs={[
+        {
+          key: 'plan',
+          label: 'Plan',
+          render: () => (
+            <View>
+              {error && <ErrorPanel error={error} onDismiss={() => setError(null)} />}
+            {/* ===== SECTION 2: SAILING MODE ===== */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>⛵ Sailing Mode</Text>
         <View style={styles.radioGroup}>
@@ -1252,49 +1336,25 @@ const SailingScreenEnhanced: React.FC = () => {
         </Text>
       </View>
 
-      {/* ===== SECTION 1: ROUTE PLANNING ===== */}
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Route Planning</Text>
-          <View style={styles.headerButtons}>
-            <TouchableOpacity
-              onPress={loadSimulationRoute}
-              style={[styles.simulationButton, simulationRunning && styles.simulationButtonRunning]}
-              accessibilityLabel={simulationRunning ? "Stop simulation" : "Start route simulation"}
-              accessibilityHint={simulationRunning ? "Stop the current route simulation" : "Start a route simulation with weather changes"}
-            >
-              <Text style={styles.simulationButtonText}>
-                {simulationRunning ? 'Stop Sim' : 'Simulation'}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => setShowSavedRoutesModal(true)}
-              style={styles.loadButton}
-              accessibilityLabel="Load Saved Routes"
-              accessibilityHint="View and load previously saved routes"
-            >
-              <Text style={styles.loadButtonText}>Load</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
 
-        {/* First run: offer the Copenhagen -> Oslo example */}
-        {showOnboarding && (
-          <View style={{ backgroundColor: '#E3F2FD', borderRadius: 8, padding: 12, marginBottom: 10 }}>
-            <Text style={{ fontWeight: '700', color: '#0D47A1', marginBottom: 4 }}>New to Sailing AI?</Text>
-            <Text style={{ color: '#333', fontSize: 13 }}>
-              Load the Copenhagen → Oslo example to see passage planning: weather along the route, polar-based timing, daylight arrival, Plan B ports and the pre-departure checklist.
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
-              <TouchableOpacity onPress={loadExamplePassage} style={{ backgroundColor: '#0066CC', borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }} accessibilityLabel="Load the example passage">
-                <Text style={{ color: '#FFF', fontWeight: '600' }}>Load example</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={dismissOnboarding} style={{ paddingHorizontal: 12, paddingVertical: 8 }} accessibilityLabel="Dismiss the example offer">
-                <Text style={{ color: '#0066CC', fontWeight: '600' }}>No thanks</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
+              <View style={styles.section}>
+                {/* First run: offer the Copenhagen -> Oslo example */}
+                {showOnboarding && (
+                  <View style={{ backgroundColor: '#E3F2FD', borderRadius: 8, padding: 12, marginBottom: 10 }}>
+                    <Text style={{ fontWeight: '700', color: '#0D47A1', marginBottom: 4 }}>New to Sailing AI?</Text>
+                    <Text style={{ color: '#333', fontSize: 13 }}>
+                      Load the Copenhagen → Oslo example (button at the top) to see passage planning: weather along the route, polar-based timing, daylight arrival, Plan B ports and the pre-departure checklist on the Passage tab.
+                    </Text>
+                    <ButtonRow style={{ marginTop: 8 }}>
+                      <TouchableOpacity onPress={loadExamplePassage} style={{ backgroundColor: '#0066CC', borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }} accessibilityLabel="Load the example passage">
+                        <Text style={{ color: '#FFF', fontWeight: '600' }}>Load example</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={dismissOnboarding} style={{ paddingHorizontal: 12, paddingVertical: 8 }} accessibilityLabel="Dismiss the example offer">
+                        <Text style={{ color: '#0066CC', fontWeight: '600' }}>No thanks</Text>
+                      </TouchableOpacity>
+                    </ButtonRow>
+                  </View>
+                )}
 
         {/* Start Point */}
         <View style={[styles.subsection, { flexDirection: dims.isMobile ? 'column' : 'row', gap: 12 }]}>
@@ -1307,7 +1367,7 @@ const SailingScreenEnhanced: React.FC = () => {
             <View style={[styles.labelButtons, { flexWrap: dims.isMobile ? 'wrap' : 'nowrap' }]}>
               <TouchableOpacity
                 onPress={useCurrentLocationForStart}
-                style={[styles.gpsButton, dims.isTablet && { flex: 0.4 }]}
+                style={styles.gpsButton}
                 accessibilityLabel="Use GPS for start point"
                 accessibilityHint="Set start point to current GPS location"
               >
@@ -1315,7 +1375,7 @@ const SailingScreenEnhanced: React.FC = () => {
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => openGoogleMaps('start')}
-                style={[styles.mapButton, dims.isTablet && { flex: 0.4 }]}
+                style={styles.mapButton}
                 accessibilityLabel="Open Map"
                 accessibilityHint="Open Google Maps to select start location"
               >
@@ -1346,7 +1406,7 @@ const SailingScreenEnhanced: React.FC = () => {
             <View style={styles.labelButtons}>
               <TouchableOpacity
                 onPress={() => openGoogleMaps('destination')}
-                style={[styles.mapButton, dims.isTablet && { flex: 0.4 }]}
+                style={styles.mapButton}
                 accessibilityLabel="Open Map"
                 accessibilityHint="Open Google Maps to select end location"
               >
@@ -1368,70 +1428,141 @@ const SailingScreenEnhanced: React.FC = () => {
           </View>
         </View>
 
-        {/* Start Date */}
-        <View style={styles.subsection}>
-          <Text style={styles.label}>Start Date</Text>
-          <View style={styles.dateRow}>
-            <TextInput
-              style={[styles.input, { flex: 1 }]}
-              placeholder="YYYY-MM-DD"
-              value={startDate}
-              onChangeText={setStartDate}
-            />
-            <TouchableOpacity
-              onPress={openDatePicker}
-              style={styles.pickDateButton}
-              accessibilityLabel="Pick Date"
-              accessibilityHint="Open calendar to select start date"
-            >
-              <Text style={styles.pickDateButtonText}>📅</Text>
-            </TouchableOpacity>
-          </View>
-          <Text style={styles.helpText}>
-            Planned departure date for route planning and weather forecasts
-          </Text>
-        </View>
 
-        {/* Passage plan: arrive-by, time buffer, Plan B ports, offline GRIB, example */}
-        <PassagePlanPanel
-          arriveBy={arriveByInput}
-          onArriveByChange={setArriveByInput}
-          bufferPct={bufferPctInput}
-          onBufferPctChange={setBufferPctInput}
-          planBText={planBText}
-          onPlanBTextChange={setPlanBText}
-          grib={gribSummary}
-          gribBusy={gribBusy}
-          onImportGrib={handleImportGrib}
-          onDownloadGrib={handleDownloadGrib}
-          onClearGrib={handleClearGrib}
-          onLoadExample={loadExamplePassage}
-        />
+                {/* Departure and Arrive by (UTC) on one line (v3.0 #8) */}
+                <View style={[styles.subsection, { flexDirection: dims.isMobile ? 'column' : 'row', gap: 12 }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.label}>Departure</Text>
+                    <View style={styles.dateRow}>
+                      <TextInput
+                        style={[styles.input, { flex: 1 }]}
+                        placeholder="YYYY-MM-DD"
+                        value={startDate}
+                        onChangeText={setStartDate}
+                        accessibilityLabel="Departure date"
+                      />
+                      <TouchableOpacity
+                        onPress={openDatePicker}
+                        style={styles.pickDateButton}
+                        accessibilityLabel="Pick Date"
+                        accessibilityHint="Open calendar to select the departure date"
+                      >
+                        <Text style={styles.pickDateButtonText}>📅</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.label}>Arrive by (UTC)</Text>
+                    <View style={styles.dateRow}>
+                      <TextInput
+                        style={[styles.input, { flex: 1 }]}
+                        value={arriveByInput}
+                        onChangeText={setArriveByInput}
+                        placeholder="YYYY-MM-DD HH:MM"
+                        placeholderTextColor="#999"
+                        autoCapitalize="none"
+                        accessibilityLabel="Arrive by, UTC date and time"
+                      />
+                      {arrivalRecommendation && arriveByInput !== arrivalRecommendation.arriveByText ? (
+                        <TouchableOpacity
+                          onPress={useRecommendedArriveBy}
+                          style={styles.recommendButton}
+                          accessibilityLabel="Use the recommended arrive by time"
+                        >
+                          <Text style={styles.recommendButtonText}>Recommend</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  </View>
+                </View>
+                {arrivalRecommendation ? (
+                  <View style={styles.recommendBox} testID="arrival-recommendation">
+                    <Text style={styles.recommendTitle}>
+                      Recommended: depart {arrivalRecommendation.departureText} UTC → arrive by {arrivalRecommendation.arriveByText} UTC
+                    </Text>
+                    <Text style={styles.helpText}>
+                      {arrivalRecommendation.distanceNm.toFixed(0)} nm at {passageSettings.planningSpeedKts} kts + {passageSettings.bufferPct}% buffer time ≈ {arrivalRecommendation.passageHours.toFixed(0)} h: allow {arrivalRecommendation.maxDays} day{arrivalRecommendation.maxDays === 1 ? '' : 's'} and arrive in the morning ({String(passageSettings.arrivalHourUtc).padStart(2, '0')}:00 UTC). "Auto Plan Route" refines the departure from your polar and the forecast.
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={styles.helpText}>Enter the start and end points to get a recommended arrival and departure time.</Text>
+                )}
 
-        <PreDepartureChecklist items={checklist} onToggle={toggleChecklist} />
+                {/* Plan B ports and offline GRIB */}
+                <PassagePlanPanel
+                  planBText={planBText}
+                  onPlanBTextChange={setPlanBText}
+                  grib={gribSummary}
+                  gribBusy={gribBusy}
+                  onImportGrib={handleImportGrib}
+                  onDownloadGrib={handleDownloadGrib}
+                  onClearGrib={handleClearGrib}
+                  gribError={gribError}
+                  onDismissGribError={() => setGribError(null)}
+                />
+              </View>
 
-        {/* Reverse Route Button */}
-        <TouchableOpacity
-          onPress={reverseRoute}
-          style={styles.reverseButton}
-          accessibilityLabel="Reverse Route"
-          accessibilityHint="Swap start and end points"
-        >
-          <Text style={styles.reverseButtonText}>⇅ Reverse Route</Text>
-        </TouchableOpacity>
+              {/* Actions: compact buttons sharing rows (v3.0 #2) */}
+              <View style={styles.section}>
+                <ButtonRow>
+                  <TouchableOpacity
+                    style={[styles.actionButton, styles.weatherButton, loadingWeather && styles.buttonDisabled]}
+                    onPress={handleFetchWeather}
+                    disabled={loadingWeather}
+                  >
+                    {loadingWeather ? (
+                      <ActivityIndicator color="#FFFFFF" size="small" />
+                    ) : (
+                      <>
+                        <Text style={styles.buttonIcon}>🌤️</Text>
+                        <Text style={styles.actionButtonText}>Fetch Weather</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
 
-        {/* Save to Profile Button - shown when there's a planned route */}
-        {plannedRoute && (
-          <TouchableOpacity
-            onPress={() => saveRouteToProfile(plannedRoute)}
-            style={styles.saveToProfileButton}
-            accessibilityLabel="Save Route"
-            accessibilityHint="Save current route to your profile for later use"
-          >
-            <Text style={styles.saveToProfileButtonText}>Save Route to Profile</Text>
-          </TouchableOpacity>
-        )}
-      </View>
+                  <TouchableOpacity
+                    style={[
+                      styles.actionButton,
+                      styles.planButton,
+                      (loadingRoute || !corridorWeather) && styles.buttonDisabled,
+                    ]}
+                    onPress={handlePlanRoute}
+                    disabled={loadingRoute || !corridorWeather}
+                  >
+                    {loadingRoute ? (
+                      <ActivityIndicator color="#FFFFFF" size="small" />
+                    ) : (
+                      <>
+                        <Text style={styles.buttonIcon}>🗺️</Text>
+                        <Text style={styles.actionButtonText}>
+                          {corridorWeather ? 'Auto Plan Route' : 'Fetch Weather First'}
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={reverseRoute}
+                    style={styles.reverseButton}
+                    accessibilityLabel="Reverse Route"
+                    accessibilityHint="Swap start and end points"
+                  >
+                    <Text style={styles.reverseButtonText}>⇅ Reverse Route</Text>
+                  </TouchableOpacity>
+                  {plannedRoute && (
+                    <TouchableOpacity
+                      onPress={() => saveRouteToProfile(plannedRoute)}
+                      style={styles.saveToProfileButton}
+                      accessibilityLabel="Save Route"
+                      accessibilityHint="Save current route to your profile for later use"
+                    >
+                      <Text style={styles.saveToProfileButtonText}>Save Route to Profile</Text>
+                    </TouchableOpacity>
+                  )}
+                </ButtonRow>
+                <Text style={styles.helpText}>
+                  Pre-departure checklist: {checklist.filter((c) => c.done).length}/{checklist.length} done (Passage tab).
+                </Text>
+              </View>
 
       {/* ===== SIMULATION STATUS SECTION ===== */}
       {simulationRunning && simulatedWeather && (
@@ -1477,47 +1608,25 @@ const SailingScreenEnhanced: React.FC = () => {
         </View>
       )}
 
-      {/* ===== SECTION 4: ACTION BUTTONS ===== */}
-      <View style={styles.section}>
-        <View style={styles.actionButtonRow}>
-          <TouchableOpacity
-            style={[styles.actionButton, styles.weatherButton, loadingWeather && styles.buttonDisabled]}
-            onPress={handleFetchWeather}
-            disabled={loadingWeather}
-          >
-            {loadingWeather ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
-            ) : (
-              <>
-                <Text style={styles.buttonIcon}>🌤️</Text>
-                <Text style={styles.actionButtonText}>Fetch Weather</Text>
-              </>
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.actionButton,
-              styles.planButton,
-              (loadingRoute || !corridorWeather) && styles.buttonDisabled,
-            ]}
-            onPress={handlePlanRoute}
-            disabled={loadingRoute || !corridorWeather}
-          >
-            {loadingRoute ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
-            ) : (
-              <>
-                <Text style={styles.buttonIcon}>🗺️</Text>
-                <Text style={styles.actionButtonText}>
-                  {corridorWeather ? 'Auto Plan Route' : 'Fetch Weather First'}
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
-      </View>
-
+            </View>
+          ),
+        },
+        {
+          key: 'weather',
+          label: 'Weather',
+          badge: corridorWeather ? corridorWeather.weatherPoints.length : undefined,
+          render: () => (
+            <View>
+              {!corridorWeather ? (
+                <View style={styles.section}>
+                  <Text style={styles.helpText}>No forecast yet: enter the start and end points on the Plan tab, then fetch the weather.</Text>
+                  <ButtonRow style={{ marginTop: 8 }}>
+                    <TouchableOpacity style={[styles.actionButton, styles.weatherButton]} onPress={handleFetchWeather} disabled={loadingWeather}>
+                      {loadingWeather ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Text style={styles.actionButtonText}>🌤️ Fetch Weather</Text>}
+                    </TouchableOpacity>
+                  </ButtonRow>
+                </View>
+              ) : null}
       {/* ===== SECTION 5: WEATHER CORRIDOR DISPLAY ===== */}
       {corridorWeather && (
         <View style={styles.section}>
@@ -1557,39 +1666,46 @@ const SailingScreenEnhanced: React.FC = () => {
           {plannedRoute?.passagePlan && <PassagePlanSummaryCard plan={plannedRoute.passagePlan} />}
 
           {/* Rough start time before a route is planned */}
-          {!plannedRoute?.passagePlan && calculateSuggestedStartTime() && (
+          {!plannedRoute?.passagePlan && arrivalRecommendation && (
             <View style={styles.suggestedStartBox}>
               <Text style={styles.suggestedStartTitle}>Suggested Departure Time</Text>
               <View style={styles.suggestedStartContent}>
                 <View style={styles.suggestedStartItem}>
                   <Text style={styles.suggestedStartIcon}>🚀</Text>
                   <Text style={styles.suggestedStartLabel}>Depart:</Text>
-                  <Text style={styles.suggestedStartValue}>{calculateSuggestedStartTime()?.time}</Text>
+                  <Text style={styles.suggestedStartValue}>{arrivalRecommendation.departureText} UTC</Text>
                 </View>
                 <View style={styles.suggestedStartItem}>
                   <Text style={styles.suggestedStartIcon}>🏁</Text>
                   <Text style={styles.suggestedStartLabel}>Arrive:</Text>
-                  <Text style={styles.suggestedStartValue}>{calculateSuggestedStartTime()?.arrivalTime}</Text>
+                  <Text style={styles.suggestedStartValue}>{arrivalRecommendation.arriveByText} UTC</Text>
                 </View>
               </View>
               <Text style={styles.suggestedStartHint}>
-                Rough estimate from distance and average wind. "Auto Plan Route" works out the departure from your polar and the forecast for each leg.
+                From the recommended morning arrival (Arrive by) and the passage time with buffer. "Auto Plan Route" works out the departure from your polar and the forecast for each leg.
               </Text>
             </View>
           )}
 
-          {/* Weather History / Map Display */}
+          {/* The Forecasted Weather Along The Route: date inside each circle (v3.0 #9) */}
           <View style={styles.weatherMapContainer}>
-            <Text style={styles.weatherMapTitle}>Weather Along Route</Text>
+            <Text style={styles.weatherMapTitle}>The Forecasted Weather Along The Route</Text>
             <View style={styles.weatherMapGrid}>
-              {corridorWeather.weatherPoints.map((point, index) => {
-                const windColor = point.forecast.windSpeed >= 25 ? '#F44336' :
-                                  point.forecast.windSpeed >= 15 ? '#FF9800' :
-                                  point.forecast.windSpeed >= 8 ? '#4CAF50' : '#2196F3';
+              {weatherTimeline.map((point, index) => {
+                const label = circleDateLabel(point.time);
                 return (
-                  <View key={index} style={styles.weatherMapPoint}>
-                    <View style={[styles.weatherMapDot, { backgroundColor: windColor }]} />
-                    <Text style={styles.weatherMapLabel}>{point.forecast.windSpeed.toFixed(0)}</Text>
+                  <View
+                    key={index}
+                    style={styles.weatherMapPoint}
+                    accessibilityLabel={`${point.distanceNm.toFixed(0)} nm, ${label.day} ${label.month} ${label.hour}: wind ${point.forecast.windSpeed.toFixed(0)} knots`}
+                  >
+                    <View style={[styles.weatherMapDot, { backgroundColor: windColor(point.forecast.windSpeed) }, point.beyondRange && styles.weatherMapDotStale]}>
+                      <Text style={styles.weatherMapDay}>{label.day}</Text>
+                      <Text style={styles.weatherMapMonth}>{label.month}</Text>
+                    </View>
+                    <Text style={styles.weatherMapLabel}>{label.hour}</Text>
+                    <Text style={styles.weatherMapWind}>{point.forecast.windSpeed.toFixed(0)} kt</Text>
+                    <Text style={styles.weatherMapLabel}>{point.distanceNm.toFixed(0)} nm</Text>
                   </View>
                 );
               })}
@@ -1612,6 +1728,9 @@ const SailingScreenEnhanced: React.FC = () => {
                 <Text style={styles.legendLabel}>Heavy (&gt;25)</Text>
               </View>
             </View>
+            <Text style={styles.helpText}>
+              Date (UTC) the boat is expected at each point{plannedRoute ? ' on the planned route' : `, sailing at ${passageSettings.planningSpeedKts} kts from the departure`}; wind in knots below.
+            </Text>
           </View>
 
           <Text style={styles.helpText}>
@@ -1620,6 +1739,14 @@ const SailingScreenEnhanced: React.FC = () => {
         </View>
       )}
 
+            </View>
+          ),
+        },
+        {
+          key: 'conditions',
+          label: 'Conditions',
+          render: () => (
+            <View>
       {/* ===== SECTION 6: CURRENT WIND & SAIL RECOMMENDATION ===== */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>💨 Current Sailing Conditions</Text>
@@ -1683,6 +1810,19 @@ const SailingScreenEnhanced: React.FC = () => {
         />
       </View>
 
+            </View>
+          ),
+        },
+        {
+          key: 'map',
+          label: 'Route Map',
+          render: () => (
+            <View>
+              {!(plannedRoute && plannedRoute.waypoints.length >= 2) ? (
+                <View style={styles.section}>
+                  <Text style={styles.helpText}>Plan a route (Plan tab → Auto Plan Route) or load a saved route to see it on the map.</Text>
+                </View>
+              ) : null}
       {/* ===== SECTION 7: ROUTE MAP VIEW ===== */}
       {plannedRoute && plannedRoute.waypoints.length >= 2 && (
         <View style={styles.section}>
@@ -1718,8 +1858,11 @@ const SailingScreenEnhanced: React.FC = () => {
         </View>
       )}
 
-      {/* ===== ERROR PANEL ===== */}
-      {error && <ErrorPanel error={error} onDismiss={() => setError(null)} />}
+            </View>
+          ),
+        },
+      ]}
+    />
 
       {/* ===== STORM REROUTE CONFIRMATION MODAL ===== */}
       <Modal
@@ -1762,7 +1905,7 @@ const SailingScreenEnhanced: React.FC = () => {
       >
         <View style={styles.modalContainer}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Select Start Date</Text>
+            <Text style={styles.modalTitle}>Select Departure Date</Text>
             <TouchableOpacity onPress={() => setShowDatePicker(false)}>
               <Text style={styles.closeButton}>✕</Text>
             </TouchableOpacity>
@@ -2184,7 +2327,7 @@ const SailingScreenEnhanced: React.FC = () => {
           </View>
         </View>
       </Modal>
-    </ScrollView>
+    </View>
   );
 };
 
@@ -2297,6 +2440,7 @@ const styles = StyleSheet.create({
   labelButtons: {
     flexDirection: 'row',
     gap: 6,
+    marginBottom: 6,
   },
   coordDisplay: {
     fontSize: 11,
@@ -2306,10 +2450,10 @@ const styles = StyleSheet.create({
   },
   reverseButton: {
     backgroundColor: '#FF9800',
-    padding: 10,
-    borderRadius: 6,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    borderRadius: 8,
     alignItems: 'center',
-    marginTop: 8,
   },
   reverseButtonText: {
     color: '#FFFFFF',
@@ -2318,10 +2462,64 @@ const styles = StyleSheet.create({
   },
   saveToProfileButton: {
     backgroundColor: '#4CAF50',
-    padding: 10,
-    borderRadius: 6,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    borderRadius: 8,
     alignItems: 'center',
-    marginTop: 8,
+  },
+  topBar: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E0E0E0',
+    gap: 8,
+  },
+  topBarTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#1F3A5F',
+  },
+  exampleButton: {
+    backgroundColor: '#E8F5E9',
+    borderColor: '#A5D6A7',
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 4,
+  },
+  exampleButtonText: {
+    color: '#1B5E20',
+    fontWeight: '600',
+    fontSize: 13,
+  },
+  recommendButton: {
+    marginLeft: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    backgroundColor: '#E3F2FD',
+    borderColor: '#90CAF9',
+    borderWidth: 1,
+    borderRadius: 4,
+  },
+  recommendButtonText: {
+    color: '#0D47A1',
+    fontWeight: '600',
+    fontSize: 12,
+  },
+  recommendBox: {
+    backgroundColor: '#F1F8FF',
+    borderLeftWidth: 3,
+    borderLeftColor: '#0066CC',
+    padding: 8,
+    borderRadius: 4,
+    marginBottom: 6,
+  },
+  recommendTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0D47A1',
   },
   saveToProfileButtonText: {
     color: '#FFFFFF',
@@ -2469,7 +2667,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   actionButton: {
-    flex: 1,
+    minWidth: 150,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -2514,13 +2712,38 @@ const styles = StyleSheet.create({
   },
   weatherMapPoint: {
     alignItems: 'center',
-    width: 40,
+    width: 58,
   },
   weatherMapDot: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    marginBottom: 4,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    marginBottom: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  weatherMapDotStale: {
+    opacity: 0.55,
+    borderWidth: 2,
+    borderColor: '#999',
+    borderStyle: 'dashed',
+  },
+  weatherMapDay: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: 'bold',
+    lineHeight: 16,
+  },
+  weatherMapMonth: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '600',
+    lineHeight: 11,
+  },
+  weatherMapWind: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#333',
   },
   weatherMapLabel: {
     fontSize: 10,
@@ -2980,7 +3203,7 @@ const styles = StyleSheet.create({
     minHeight: 36,
     justifyContent: 'center',
     alignItems: 'center',
-    flex: 1,
+    minWidth: 110,
   },
   mapButtonText: {
     color: '#FFFFFF',

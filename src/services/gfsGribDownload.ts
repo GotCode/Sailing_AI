@@ -6,6 +6,9 @@ import { API_URL } from '../config/api';
 import { GPSCoordinates } from '../types/sailing';
 import { getSession, isCloudEnabled } from './session';
 import { GribSummary, loadGribBytes } from './gribStore';
+import { GribDownloadError } from '../utils/gribDownloadErrors';
+
+export { GribDownloadError };
 
 /** Margin around the route for the GRIB area: 200 nm, as in a typical passage-planning GRIB request. */
 export const GRIB_MARGIN_NM = 200;
@@ -71,23 +74,48 @@ export async function downloadRouteGrib(
   points: GPSCoordinates[],
   options: { hours?: number; fetchImpl?: BinaryFetch } = {}
 ): Promise<GfsDownloadResult> {
+  const hours = Math.min(168, Math.max(24, Math.round(options.hours ?? 120)));
+  let area: GribArea | undefined;
+  try {
+    area = routeGribArea(points);
+  } catch (e) {
+    throw new GribDownloadError({ kind: 'no-route', cause: e, hours });
+  }
+  const ctx = { apiUrl: API_URL, area, hours };
+
   const session = getSession();
   if (!session || !isCloudEnabled()) {
-    throw new Error('Sign in to a Sailing AI account to download GRIB files, or import a GRIB file (for example from Saildocs) instead.');
+    throw new GribDownloadError({ ...ctx, kind: 'not-signed-in' });
   }
-  const area = routeGribArea(points);
-  const hours = Math.min(168, Math.max(24, Math.round(options.hours ?? 120)));
   const query = `south=${area.south}&north=${area.north}&west=${area.west}&east=${area.east}&hours=${hours}`;
   const doFetch: BinaryFetch = options.fetchImpl ?? ((url, init) => fetch(url, init) as any);
-  const res = await doFetch(`${API_URL}/weather/gfs-grib?${query}`, {
-    headers: { Authorization: `Bearer ${session.token}` },
-  });
+
+  let res: Awaited<ReturnType<BinaryFetch>>;
+  try {
+    res = await doFetch(`${API_URL}/weather/gfs-grib?${query}`, {
+      headers: { Authorization: `Bearer ${session.token}` },
+    });
+  } catch (e) {
+    throw new GribDownloadError({ ...ctx, kind: 'network', cause: e });
+  }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(data?.error || `GRIB download failed (${res.status})`);
+    throw new GribDownloadError({ ...ctx, status: res.status, serverMessage: data?.error || data?.message });
   }
-  const bytes = new Uint8Array(await res.arrayBuffer());
+
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await res.arrayBuffer());
+  } catch (e) {
+    throw new GribDownloadError({ ...ctx, kind: 'network', status: res.status, cause: e });
+  }
+  if (bytes.length === 0) throw new GribDownloadError({ ...ctx, kind: 'empty', status: res.status });
+
   const cycle = res.headers?.get('X-GFS-Cycle') ?? undefined;
-  const summary = await loadGribBytes(bytes, `NOAA GFS ${cycle ?? ''}`.trim(), 'noaa-gfs');
-  return { summary, cycle };
+  try {
+    const summary = await loadGribBytes(bytes, `NOAA GFS ${cycle ?? ''}`.trim(), 'noaa-gfs');
+    return { summary, cycle };
+  } catch (e) {
+    throw new GribDownloadError({ ...ctx, kind: 'invalid-grib', status: res.status, cause: e });
+  }
 }
