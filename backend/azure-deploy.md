@@ -1,6 +1,6 @@
 # Azure Deployment Guide for Lagoon 440 Backend API
 
-**Version:** 2.8.2 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-06 · [Change history](#change-history)
+**Version:** 2.9.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-06 · [Change history](#change-history)
 
 This guide covers the backend on Azure in detail. For the whole deployment in order (backend,
 Web app, CI secret, seeding), or for Docker and local host instead, see **Deployment options**
@@ -465,6 +465,7 @@ Dates are when the change reached `main`. Full history (backend and frontend): `
 
 | Version | Date | Backend changes |
 |---------|------|-----------------|
+| 2.9.0 | 2026-12-06 | New `GET /api/weather/gfs-grib?south&north&west&east&hours&waves`: downloads NOAA GFS 1° 10 m wind and surface gusts and GFS-Wave 0.25° significant wave height for the area (up to 40° × 60°, up to 168 h) from the NOMADS filter service and returns one GRIB2 file (`X-GFS-Cycle`, `X-GFS-Steps`, `X-GFS-Wave-Steps` headers); falls back to the previous cycle when the newest isn't published; 400 for a bad area, 502 when NOAA has nothing. Signed-in users only, 10 per user per hour, results cached 1 hour in memory. The App Service needs outbound HTTPS to `nomads.ncep.noaa.gov` (allowed by default); no new App Settings. Routes: new optional `passagePlan` (departure, ETA, buffer, latest arrival, weather sources, up to 10 Plan B ports) and `checklist` (up to 50 items) fields, validated on create, upsert and update; existing routes are unaffected. |
 | 2.8.2 | 2026-12-06 | No backend changes (version bumped to stay in sync): the Windows Docker server script `deploy\server.ps1` and `installers\frontend\build-mobile.ps1` now show their own error messages, see `DEPLOYMENT.md`. |
 | 2.8.1 | 2026-12-06 | No backend code changes. `PASSKEY_RATE_LIMIT_MAX` (default 20 passkey requests per 15 minutes per IP) is now documented in `backend/.env.example` with the other rate limits; like them it can be set as an App Setting. The Docker stack and native installers pass through every setting the API reads (see `DEPLOYMENT.md`). `WINDY_API_KEY` and `AZURE_STORAGE_CONNECTION_STRING` removed from the examples and from Step 6: the API never read them. If they are set as App Settings, they are ignored and can be deleted. |
 | 2.8.0 | 2026-12-06 | Password reset by email: `POST /api/auth/password/forgot` (same reply for every address; 503 without SMTP), `POST /api/auth/password/reset/verify`, `POST /api/auth/password/reset` (sets the password and returns a session). Single-use links, valid 30 minutes, stored as SHA-256 hashes in the new `passwordresets` collection (TTL index removes them a day after expiry). A reset sets `User.passwordChangedAt`, and the auth middleware refuses tokens issued before it. New App Settings (optional): `APP_WEB_URL`, `PASSWORD_RESET_TTL_MINUTES`, `PASSWORD_RESET_RATE_LIMIT_MAX`; reset needs the SMTP settings. |

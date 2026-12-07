@@ -15,6 +15,7 @@ import { PolarDiagram } from '../types/polar';
 import PolarChart from '../components/PolarChart';
 import ErrorPanel from '../components/ErrorPanel';
 import CloudPolarPanel from '../components/CloudPolarPanel';
+import PolarImportPanel from '../components/PolarImportPanel';
 import { getActivePolar } from '../services/polarCloud';
 
 const PolarScreen: React.FC = () => {
@@ -178,6 +179,9 @@ const PolarScreen: React.FC = () => {
           currentTWA={twaNum}
           currentSpeed={speedNum}
         />
+
+        {/* Import a polar from a CSV / text table or JSON, or start from the sample (G-23) */}
+        <PolarImportPanel currentPolar={currentPolar} onUsePolar={setCurrentPolar} />
 
         {/* Cloud polar library: save / browse / copy / choose the polar in use */}
         <CloudPolarPanel

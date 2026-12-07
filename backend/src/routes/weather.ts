@@ -4,6 +4,8 @@ import { authMiddleware, AuthRequest } from '../middleware/auth';
 import WeatherHistory from '../models/WeatherHistory';
 import { angularDifference } from '../utils/errors';
 import { handleRouteError } from '../utils/errors';
+import rateLimit from 'express-rate-limit';
+import { downloadGfsGrib, GfsUnavailableError, validateGfsRequest } from '../services/gfsGrib';
 
 const router = express.Router();
 
@@ -156,6 +158,44 @@ router.delete('/history', authMiddleware, async (req: AuthRequest, res) => {
     res.json({ success: true });
   } catch (error) {
     handleRouteError(res, error, 'Failed to delete weather history');
+  }
+});
+
+// NOAA GFS GRIB for a route area (wind, gusts, waves), so the app can plan and monitor offline.
+// Signed-in users only, and few downloads per user: each one makes many requests to NOAA.
+export const GFS_GRIB_LIMIT = 10; // downloads per user per hour
+const gfsLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: GFS_GRIB_LIMIT,
+  keyGenerator: (req) => `user:${(req as AuthRequest).userId}`,
+  message: { error: 'Too many GRIB downloads. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+router.get('/gfs-grib', authMiddleware, gfsLimiter, async (req: AuthRequest, res) => {
+  const parsed = validateGfsRequest(req.query as Record<string, unknown>);
+  if (typeof parsed === 'string') {
+    res.status(400).json({ error: parsed });
+    return;
+  }
+  try {
+    const result = await downloadGfsGrib(parsed);
+    res.set({
+      'Content-Type': 'application/octet-stream',
+      'Content-Disposition': `attachment; filename="gfs-${result.cycle}.grib2"`,
+      'X-GFS-Cycle': result.cycle,
+      'X-GFS-Steps': String(result.steps),
+      'X-GFS-Wave-Steps': String(result.waveSteps),
+      'Access-Control-Expose-Headers': 'X-GFS-Cycle, X-GFS-Steps, X-GFS-Wave-Steps',
+    });
+    res.send(result.data);
+  } catch (error) {
+    if (error instanceof GfsUnavailableError) {
+      res.status(502).json({ error: error.message });
+      return;
+    }
+    handleRouteError(res, error, 'Failed to download the GFS forecast');
   }
 });
 

@@ -57,12 +57,27 @@ const waypointCoordinateValidators = [
   body('waypoints.*.longitude').optional().isFloat({ min: -180, max: 180 }),
 ];
 
+// Passage plan (timing, weather sources, Plan B ports) and pre-departure checklist
+const passagePlanValidators = [
+  body('passagePlan').optional({ values: 'null' }).isObject(),
+  body('passagePlan.bufferPct').optional().isFloat({ min: 0, max: 100 }),
+  body('passagePlan.planBPorts').optional().isArray({ max: 10 }).withMessage('At most 10 Plan B ports'),
+  body('passagePlan.planBPorts.*.name').optional().isString().trim().isLength({ min: 1, max: 80 }),
+  body('passagePlan.planBPorts.*.latitude').optional().isFloat({ min: -90, max: 90 }),
+  body('passagePlan.planBPorts.*.longitude').optional().isFloat({ min: -180, max: 180 }),
+  body('passagePlan.notes').optional().isArray({ max: 20 }),
+  body('checklist').optional({ values: 'null' }).isArray({ max: 50 }),
+  body('checklist.*.id').optional().isString().isLength({ min: 1, max: 50 }),
+  body('checklist.*.done').optional().isBoolean(),
+];
+
 const createRouteValidators = [
   body('name').isString().trim().isLength({ min: 1, max: 200 }),
   body('clientId').optional().isString().isLength({ min: 1, max: 100 }),
   body('startDate').optional({ values: 'null' }).isISO8601(),
   body('waypoints').isArray({ min: 2 }).withMessage('A route needs at least 2 waypoints'),
   ...waypointCoordinateValidators,
+  ...passagePlanValidators,
 ];
 
 const updateRouteValidators = [
@@ -70,6 +85,7 @@ const updateRouteValidators = [
   body('startDate').optional({ values: 'null' }).isISO8601(),
   body('waypoints').optional().isArray({ min: 2 }).withMessage('A route needs at least 2 waypoints'),
   ...waypointCoordinateValidators,
+  ...passagePlanValidators,
 ];
 
 // Create route
@@ -79,7 +95,7 @@ router.post('/', authMiddleware, createRouteValidators, async (req: AuthRequest,
     return res.status(400).json({ errors: errors.array() });
   }
   try {
-    const { name, waypoints, clientId, startDate } = req.body;
+    const { name, waypoints, clientId, startDate, passagePlan, checklist } = req.body;
 
     // Idempotent upload: retrying a create (e.g. after a dropped connection at sea) with the
     // same clientId updates the existing route instead of creating a duplicate.
@@ -89,6 +105,8 @@ router.post('/', authMiddleware, createRouteValidators, async (req: AuthRequest,
         existing.name = name;
         existing.waypoints = waypoints;
         if (startDate !== undefined) existing.startDate = startDate || undefined;
+        if (passagePlan !== undefined) existing.passagePlan = passagePlan || undefined;
+        if (checklist !== undefined) existing.checklist = checklist || [];
         await existing.save();
         return res.status(200).json({ route: existing });
       }
@@ -100,6 +118,8 @@ router.post('/', authMiddleware, createRouteValidators, async (req: AuthRequest,
       name,
       waypoints,
       startDate: startDate || undefined,
+      passagePlan: passagePlan || undefined,
+      checklist: checklist || [],
     });
 
     await route.save();
@@ -116,7 +136,7 @@ router.put('/:id', authMiddleware, updateRouteValidators, async (req: AuthReques
     return res.status(400).json({ errors: errors.array() });
   }
   try {
-    const { name, waypoints, active, completed, startDate } = req.body;
+    const { name, waypoints, active, completed, startDate, passagePlan, checklist } = req.body;
 
     const route = await Route.findOne({ _id: req.params.id, userId: req.userId });
     if (!route) {
@@ -128,6 +148,8 @@ router.put('/:id', authMiddleware, updateRouteValidators, async (req: AuthReques
     if (active !== undefined) route.active = active;
     if (completed !== undefined) route.completed = completed;
     if (startDate !== undefined) route.startDate = startDate || undefined;
+    if (passagePlan !== undefined) route.passagePlan = passagePlan || undefined;
+    if (checklist !== undefined) route.checklist = checklist || [];
 
     await route.save();
     res.json({ route });

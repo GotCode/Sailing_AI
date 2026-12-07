@@ -39,6 +39,27 @@ export async function parseLocationInput(input: string): Promise<GPSCoordinates 
 }
 
 /**
+ * Offline, synchronous parse of a written position (DMS, DDM, DD or a full Plus Code). No
+ * geocoding, so it never needs a network; null when the text isn't a position.
+ */
+export function parseCoordinates(input: string): GPSCoordinates | null {
+  const trimmed = input.trim();
+  const plus = trimmed.match(/^([23456789CFGHJMPQRVWX]{8}\+[23456789CFGHJMPQRVWX]{2,3})$/i);
+  if (plus) {
+    try {
+      const code = plus[1].toUpperCase();
+      if (olcCodec.isValid(code) && olcCodec.isFull(code)) {
+        const d = olcCodec.decode(code);
+        return { latitude: d.latitudeCenter, longitude: d.longitudeCenter };
+      }
+    } catch {
+      return null;
+    }
+  }
+  return parseDMS(trimmed) ?? parseDDM(trimmed) ?? parseDD(trimmed);
+}
+
+/**
  * Parse Decimal Degrees (DD)
  * Examples:
  * - 25.7617, -80.1918

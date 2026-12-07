@@ -104,6 +104,50 @@ export interface Waypoint {
   routingTactic?: 'direct' | 'tack' | 'gybe'; // How this leg is sailed
   sailedDistanceFactor?: number; // Extra distance sailed vs. rhumb line (1 = direct)
   routingNote?: string; // e.g. "Mixed: tacking at 60° for comfort (+38% distance)"
+  forecastTime?: Date; // Forecast time used for this leg (when the boat sails it)
+  forecastBeyondRange?: boolean; // Leg sailed after the end of the forecast: last step reused
+  weatherSource?: string; // 'grib' | 'windy' | 'open-meteo'
+  nearestPlanB?: PlanBDistance; // Nearest Plan B port from this waypoint
+}
+
+/** A Plan B (bail-out / alternate) port for a passage (G-25). */
+export interface PlanBPort {
+  name: string;
+  latitude: number;
+  longitude: number;
+  note?: string;
+}
+
+export interface PlanBDistance {
+  name: string;
+  distanceNm: number;
+  bearing: number; // degrees true from the waypoint
+}
+
+/** Pre-departure checklist item (G-26). */
+export interface ChecklistItem {
+  id: string;
+  label: string;
+  category: 'safety' | 'communications' | 'navigation' | 'boat' | 'crew' | 'weather';
+  critical: boolean;
+  done: boolean;
+}
+
+/** Passage timing, weather and safety summary kept with a planned route (G-20, G-22, G-24, G-25). */
+export interface PassagePlanSummary {
+  departure: Date;
+  eta: Date; // Estimated arrival without the time buffer
+  passageHours: number;
+  bufferPct: number; // Time buffer, % of passage time (default 20)
+  bufferedHours: number; // passageHours * (1 + bufferPct / 100)
+  latestArrival: Date; // departure + bufferedHours
+  arriveBy?: Date; // Arrival time asked for (departure worked back from it)
+  arrivalInDaylight?: boolean;
+  weatherSources: string[];
+  legsBeyondForecast: number;
+  staleWeather?: boolean;
+  planBPorts: PlanBPort[];
+  notes: string[];
 }
 
 export interface Route {
@@ -116,6 +160,8 @@ export interface Route {
   serverId?: string; // Cloud id once synced (see services/routeStore.ts)
   syncedAt?: string; // Server updatedAt of the last synced copy
   localRevision?: number; // Incremented on every local save (sync conflict detection)
+  passagePlan?: PassagePlanSummary; // Timing, weather sources and Plan B ports from the planner
+  checklist?: ChecklistItem[]; // Pre-departure checklist for this passage
 }
 
 export interface NavigationRecommendation {
@@ -134,13 +180,18 @@ export interface RouteCorridorWeather {
   endPoint: GPSCoordinates;
   weatherPoints: Array<{
     coordinates: GPSCoordinates;
-    forecast: WindForecast;
+    forecast: WindForecast; // Forecast at the planned departure time
     distance: number; // nm from start
+    series?: WindForecast[]; // Whole forecast at this point, for leg-time lookups (G-20)
+    source?: string; // 'grib' | 'windy' | 'open-meteo'
+    stale?: boolean; // Only an out-of-date GRIB was available
   }>;
   averageWindSpeed: number;
   maxWindSpeed: number;
   averageWaveHeight: number;
   maxWaveHeight: number;
+  sources?: string[]; // Weather sources used along the corridor
+  errors?: string[]; // Points with no forecast
 }
 
 export interface RoutePlanningConfig {
@@ -154,6 +205,10 @@ export interface RoutePlanningConfig {
   preferredWaypointInterval: number; // nautical miles
   startDate?: Date;
   polar?: import('./polar').PolarDiagram; // polar to plan with (default: factory Lagoon 440)
+  arriveBy?: Date; // Arrive by this time: departure is worked back from it (G-24)
+  timeBufferPct?: number; // Time buffer, % of passage time (default 20)
+  planBPorts?: PlanBPort[]; // Bail-out ports (G-25)
+  corridorWeather?: RouteCorridorWeather; // Reuse weather already fetched (or loaded offline)
 }
 
 // ── Storm Handling ──────────────────────────────────────────────

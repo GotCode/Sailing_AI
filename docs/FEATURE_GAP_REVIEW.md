@@ -1,6 +1,6 @@
 # Feature Gap Review — README vs. Implementation
 
-**Date:** 2026-12-01, gap status updated 2026-12-04 (2.6.0), configuration and setup review added 2026-12-06 (2.7.0), repository-side fixes 2026-12-06 (2.8.1) · **Scope:** root app (`App.tsx`, `src/`), `backend/`, docs. The stale nested `Sailing_AI/` duplicate has been deleted. All of its files matched the repo's committed history.
+**Date:** 2026-12-01, gap status updated 2026-12-04 (2.6.0), configuration and setup review added 2026-12-06 (2.7.0), repository-side fixes 2026-12-06 (2.8.1), PassagePlannerFinal comparison 2026-12-06 (2.9.0) · **Scope:** root app (`App.tsx`, `src/`), `backend/`, docs. The stale nested `Sailing_AI/` duplicate has been deleted. All of its files matched the repo's committed history.
 
 Legend: ✅ implemented · 🟡 partial · ❌ missing · 🔧 fixed in this change
 
@@ -25,7 +25,7 @@ The features are built, but the system is not yet set up to run in production: a
 | **Route tab** — add / edit / delete / reorder waypoints | ✅ | `RouteScreenEnhanced.tsx` |
 | GPX import / export | ✅ 🔧 | also KML/CSV; invalid coordinates and unescaped KML fixed (D-03, D-04) |
 | Route activation, arrival detection (0.1 nm) | ✅ | `NavigationService.updateNavigation` |
-| **Polar tab** — 6 sail configurations, VMG, tables, JSON/CSV import/export | ✅ | |
+| **Polar tab** — 6 sail configurations, VMG, tables, JSON/CSV import/export | ✅ 🔧 | Export (JSON, CSV) existed, but **import did not** (the earlier ✅ was wrong). 2.9.0 adds import of CSV / text tables and JSON with a sample table (`utils/polarCsv.ts`, `components/PolarImportPanel.tsx`, G-23, AT-POLCSV-01…07) |
 | "8+ wind speed curves per configuration" | ✅ 🔧 | All six configurations have 8+ curves; generated curves are flagged as estimated (G-11, AT-POL-04…04d) |
 | Polar cloud storage, browse public, clone | ✅ 🔧 | Polar tab **Cloud polars** panel (`components/CloudPolarPanel.tsx`, `services/polarCloud.ts`); route planning uses the chosen polar (G-06, AT-PCLOUD-01…05). Default polar seeded (🔧 G-09) |
 | **Weather monitoring** — interval/forecast window, storm (>40 kts), squall, high wind/waves, daytime arrival | ✅ 🔧 | `weatherMonitoringService.ts`; arrival estimate uses the planned leg speeds (G-17, AT-WXM-13…16) |
@@ -120,7 +120,7 @@ Owner: **You** means an account, a credential or a choice outside the repository
 
 | ID | Priority | Missing | What to do | Owner |
 |---|---|---|---|---|
-| C-12 | **Safety** | No Windy key is preset. Each user enters their own Windy API key in **Settings** on each device. It is kept on the device and is not synced with the profile, so on a new device weather monitoring has no forecasts until a key is entered. | Tell users in the onboarding/README. Decide whether to sync the key with the profile or move forecasts to the backend agent (see C-19). | You → Repo |
+| C-12 | **Safety** | No Windy key is preset. Each user enters their own Windy API key in **Settings** on each device. It is kept on the device and is not synced with the profile, so on a new device weather monitoring has no forecasts until a key is entered. | Tell users in the onboarding/README. Decide whether to sync the key with the profile or move forecasts to the backend agent (see C-19). 🔧 **Mitigated (2.9.0):** without a Windy key the app uses Open-Meteo (no key; free for non-commercial use only) or a GRIB file, so monitoring and planning have forecasts on a new device. A Windy key is still needed for commercial use (G-27). | You → Repo |
 | C-13 | High | There is no EAS project. `app.json` / `eas.json` have no `extra.eas.projectId` or `owner`, so phone builds can't be made and devices can't get push tokens. | `eas login`, `eas init` (writes the project id), or set `EAS_PROJECT_ID`. Create the EAS environment variables for **every** profile you build. `docs/INSTALLATION.md` shows only `preview`; `production` needs `EXPO_PUBLIC_API_URL`, the Maps keys and `EXPO_PUBLIC_PASSKEY_RP_ID` too. | You |
 | C-14 | **Safety** | No push credentials: there is no APNs key, no FCM V1 service account and no `google-services.json` (`android.googleServicesFile` isn't set). Without them, push weather alerts can't reach phones. | `eas credentials`: upload an APNs key (Apple Developer account) and the FCM V1 key; upload the Firebase `google-services.json` as the EAS file variable `GOOGLE_SERVICES_JSON` (see `DEPLOYMENT.md`, Android push). Then test delivery on a device. 🔧 **Repo (2.8.1):** `app.config.js` sets `android.googleServicesFile` from `GOOGLE_SERVICES_JSON` or `./google-services.json`; both Firebase files are git-ignored. | You (+ Repo 🔧) |
 | C-15 | High | The app icon, adaptive icon, splash and favicon in `assets/` are **1×1-pixel placeholders** (70 bytes). The app stores will reject the build, and the installed app shows a blank icon. | Supply a 1024×1024 icon, a 1024×1024 adaptive-icon foreground, a splash image and a favicon. | You |
@@ -138,3 +138,22 @@ These are set up in code but have not been tested end to end on real infrastruct
 - Azure deployment (C-02) and the seeded default polar in the production database.
 - One live alert through each channel: Meta WhatsApp, Zernio SMS and backup WhatsApp, and email (C-04, C-05).
 - Passkeys on a real domain from web, iOS and Android (C-09).
+- The NOAA GFS GRIB download (`GET /api/weather/gfs-grib`) through a deployed server; the NOMADS URLs and the decoder were checked against live NOAA files, and the endpoint with a fake NOAA in the tests.
+
+## 7. Comparison with PassagePlannerFinal (2026-12-06, 2.9.0)
+
+PassagePlannerFinal (a Python passage planner) was compared with this app. These features were missing here and are now implemented in TypeScript (no Python). Every leg, arrival and alert uses them on Web, iOS and Android, and all of them work offline once a GRIB file is loaded.
+
+| ID | Priority | Gap | Implementation | Tests |
+|---|---|---|---|---|
+| G-20 | **Safety** | Route planning used the forecast at the start of the passage for every leg. | Corridor weather keeps each point's forecast series; each leg uses the forecast at the time it is sailed (mid-leg, interpolated; direction the short way round); legs beyond the forecast are flagged (`utils/forecastSeries.ts`, `simulatePassage` in `routePlanningService.ts`) | AT-PLAN-01…03, AT-FCT-01…02 |
+| G-21 | **Safety** | No offline forecasts. | GRIB1 / GRIB2 import (simple, complex and spatial-differencing packing, bitmaps), stored on the device, used first when it covers the point and time (`utils/grib.ts`, `services/gribStore.ts`) | AT-GRIB-01…15 |
+| G-22 | Medium | Departure for daylight arrival assumed 6 kt. | Departure solved iteratively from the polar-based passage time (up to 4 passes, 5-minute tolerance), sunrise at the destination | AT-PLAN-04…05 |
+| G-23 | Medium | No polar import. | CSV / text tables (matrix, transposed, long; `;` / tab with decimal commas) and JSON; sample table | AT-POLCSV-01…07 |
+| G-24 | **Safety** | No arrive-by time or time margin. | Arrive-by time (UTC) solves the departure; time buffer (20 % default) gives the latest arrival; both saved in the route's passage plan | AT-PLAN-06…08, AT-ROUTE-11…12 |
+| G-25 | **Safety** | No bail-out ports. | Up to 10 Plan B ports; nearest per leg in the plan and added to high and critical weather alerts (`utils/planB.ts`) | AT-PLANB-01…04 |
+| G-26 | **Safety** | No pre-departure checklist. | 16 items (10 critical), saved with the route, warning on export while critical items are open (`utils/preDepartureChecklist.ts`) | AT-CHECK-01…03 |
+| G-27 | High | Forecasts needed a Windy key; no GRIB download. | Open-Meteo without a key; NOAA GFS / GFS-Wave GRIB for the route area through `GET /api/weather/gfs-grib` (`services/openMeteoService.ts`, `services/weatherSource.ts`, `services/gfsGribDownload.ts`, `backend/src/services/gfsGrib.ts`) | AT-OMETEO-01…02, AT-WXSRC-01…05, AT-GFSDL-01…03, AT-GFS-01…06 |
+| — | Onboarding | No example to start from. | Copenhagen → Oslo example passage (10 waypoints, 4 Plan B ports), offered on first use and from the Route tab; approximate and not for navigation (`data/exampleRoutes.ts`) | AT-EXAMPLE-01…03 |
+
+Not taken over from PassagePlannerFinal: its Python code and server. Open-Meteo is free for non-commercial use only; commercial use needs an Open-Meteo plan or a Windy key.

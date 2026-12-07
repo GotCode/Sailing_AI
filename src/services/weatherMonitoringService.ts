@@ -8,8 +8,10 @@ import {
   SailingData,
   StormHandlingConfig,
   StormHandlingRecommendation,
+  PlanBPort,
 } from '../types/sailing';
-import { getWindyService } from './windyService';
+import { getPointForecast } from './weatherSource';
+import { describePlanB, nearestPlanB } from '../utils/planB';
 import { calculateDistance, calculateBearing, evaluateStormTactic } from '../utils/sailingCalculations';
 import { sendWeatherAlert } from './notificationApi';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -402,21 +404,23 @@ export class WeatherMonitoringService {
     alerts: WeatherAlert[],
     stormEquipment: StormHandlingConfig = DEFAULT_STORM_CONFIG
   ) {
-    const windyService = getWindyService();
-
     try {
-      const result = await windyService.getWindForecast(location, this.config.forecastDays * 24);
+      // GRIB on the device, Windy, or keyless Open-Meteo (see weatherSource.ts)
+      const result = await getPointForecast(location, this.config.forecastDays * 24);
 
       if (result.error) {
         console.error('Weather check error:', result.error);
         return;
       }
 
-      // Windy returns its whole forecast range; keep only the configured look-ahead window
+      // Sources return their whole forecast range; keep only the configured look-ahead window
       const horizon = Date.now() + this.config.forecastDays * 24 * 60 * 60 * 1000;
-      const forecasts = result.forecasts.filter(
-        (f) => new Date(f.timestamp).getTime() <= horizon
-      );
+      // (a GRIB file also holds steps that are already past: skip those older than 3 hours)
+      const notBefore = Date.now() - 3 * 60 * 60 * 1000;
+      const forecasts = result.forecasts.filter((f) => {
+        const t = new Date(f.timestamp).getTime();
+        return t <= horizon && t >= notBefore;
+      });
       if (forecasts.length === 0) return;
 
       // Add to history (and to the account's cloud history when signed in)
@@ -436,7 +440,8 @@ export class WeatherMonitoringService {
         if (serverId) entry.serverId = serverId;
       });
 
-      alerts.push(...buildLocationAlerts(forecasts, location, distance, this.config, stormEquipment));
+      const located = buildLocationAlerts(forecasts, location, distance, this.config, stormEquipment);
+      alerts.push(...addPlanBAdvice(located, this.currentPosition ?? location, this.currentRoute?.passagePlan?.planBPorts));
     } catch (error) {
       console.error('Error checking location weather:', error);
     }
@@ -697,6 +702,21 @@ const STORM_SEVERITY_RANK = { normal: 0, caution: 1, danger: 2 } as const;
  * Turn the forecast steps for one location into at most one alert per type,
  * each describing the worst step (and when it is expected).
  */
+/**
+ * Serious alerts (high or critical storm, wind, wave and storm-handling alerts) name the nearest
+ * Plan B port from the boat (G-25), so the skipper knows where to run to.
+ */
+export function addPlanBAdvice(alerts: WeatherAlert[], position: GPSCoordinates, ports: PlanBPort[] | undefined): WeatherAlert[] {
+  const nearest = nearestPlanB(position, ports);
+  if (!nearest) return alerts;
+  const serious = new Set<WeatherAlert['type']>(['storm', 'high_wind', 'high_waves', 'storm_handling', 'squall']);
+  return alerts.map((a) =>
+    serious.has(a.type) && (a.severity === 'high' || a.severity === 'critical')
+      ? { ...a, recommendation: `${a.recommendation ? `${a.recommendation} ` : ''}Nearest Plan B port: ${describePlanB(nearest)}.` }
+      : a
+  );
+}
+
 export function buildLocationAlerts(
   forecasts: WindForecast[],
   location: GPSCoordinates,
