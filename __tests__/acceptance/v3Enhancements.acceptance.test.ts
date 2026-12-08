@@ -513,3 +513,71 @@ describe('About: version and copyright', () => {
     expect(read('src/screens/SettingsScreen.tsx')).toContain('(c) 2025 copyrights, created by Code4Food, Enjoyed!');
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Safety disclaimer: accepted once on first launch, shown in About and under the plan
+// ---------------------------------------------------------------------------------------------
+import {
+  DISCLAIMER_PLAN_NOTE,
+  DISCLAIMER_SECTIONS,
+  DISCLAIMER_SHORT,
+  DISCLAIMER_TITLE,
+  DISCLAIMER_VERSION,
+} from '../../src/data/disclaimer';
+import {
+  acceptDisclaimer,
+  DISCLAIMER_STORAGE,
+  getDisclaimerAcceptance,
+  isDisclaimerAccepted,
+} from '../../src/services/disclaimerStore';
+
+describe('Safety disclaimer', () => {
+  const fsD = require('fs');
+  const pathD = require('path');
+  const readD = (p: string) => fsD.readFileSync(pathD.join(__dirname, '..', '..', p), 'utf8');
+
+  beforeEach(async () => {
+    await AsyncStorageMock.removeItem(DISCLAIMER_STORAGE);
+  });
+
+  it('AT-V3-DISC-01 covers navigation, weather, AI, sensors, safety equipment and responsibility', () => {
+    expect(DISCLAIMER_TITLE).toMatch(/not for navigation/i);
+    expect(DISCLAIMER_SHORT).toMatch(/skipper is always responsible/i);
+    expect(DISCLAIMER_SECTIONS.map((s) => s.title)).toEqual([
+      'Navigation',
+      'Weather',
+      'AI recommendations',
+      'Sensors and data',
+      'Not a safety device',
+      'Responsibility',
+    ]);
+    const all = DISCLAIMER_SECTIONS.map((s) => s.text).join(' ');
+    for (const term of ['official charts', 'COLREGs', 'GRIB', 'EPIRB', 'as is']) expect(all).toContain(term);
+  });
+
+  it('AT-V3-DISC-02 not accepted on a new device; accepted after "I understand", kept on the device', async () => {
+    expect(await isDisclaimerAccepted()).toBe(false);
+    const a = await acceptDisclaimer(new Date('2026-12-08T10:00:00Z'));
+    expect(a).toEqual({ version: DISCLAIMER_VERSION, acceptedAt: '2026-12-08T10:00:00.000Z' });
+    expect(await isDisclaimerAccepted()).toBe(true);
+    expect(await getDisclaimerAcceptance()).toEqual(a);
+  });
+
+  it('AT-V3-DISC-03 asked again when the wording changes (older version) or the saved value is damaged', async () => {
+    await AsyncStorageMock.setItem(DISCLAIMER_STORAGE, JSON.stringify({ version: DISCLAIMER_VERSION - 1, acceptedAt: '2026-01-01T00:00:00Z' }));
+    expect(await isDisclaimerAccepted()).toBe(false);
+    await AsyncStorageMock.setItem(DISCLAIMER_STORAGE, 'not json');
+    expect(await isDisclaimerAccepted()).toBe(false);
+  });
+
+  it('AT-V3-DISC-04 the app opens only after acceptance; About and the plan show it', () => {
+    const app = readD('App.tsx');
+    expect(app).toContain('isDisclaimerAccepted()');
+    expect(app).toMatch(/if \(!disclaimerAccepted\) return <DisclaimerScreen/);
+    // The disclaimer comes before sign-in
+    expect(app.indexOf('<DisclaimerScreen')).toBeLessThan(app.indexOf('<AuthNavigator'));
+    expect(readD('src/screens/SettingsScreen.tsx')).toContain('<DisclaimerSummary />');
+    expect(readD('src/screens/SailingScreenEnhanced.tsx')).toContain('{DISCLAIMER_PLAN_NOTE}');
+    expect(DISCLAIMER_PLAN_NOTE).toMatch(/official charts and forecasts/);
+  });
+});

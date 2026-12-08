@@ -16,6 +16,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getWindyService, initializeWindyService } from '../services/windyService';
 import { StormHandlingConfig } from '../types/sailing';
 import { APP_VERSION } from '../utils/appVersion';
+import { DisclaimerSummary } from '../components/Disclaimer';
 import InnerTabs from '../components/InnerTabs';
 import PassageSettingsGroup from '../components/PassageSettingsGroup';
 import AIAgentParameters from '../components/AIAgentParameters';
@@ -476,6 +477,7 @@ const SettingsScreen: React.FC = () => {
         </Text>
         <Text style={styles.version}>Version {APP_VERSION}</Text>
         <Text style={styles.copyright}>(c) 2025 copyrights, created by Code4Food, Enjoyed!</Text>
+        <DisclaimerSummary />
       </View>
 
             </View>

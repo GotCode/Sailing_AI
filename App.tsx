@@ -16,6 +16,8 @@ import AppStatusBar from './src/components/AppStatusBar';
 import { installAlertReporting, installGlobalErrorHandlers, reportError } from './src/services/statusBus';
 import { getPassageLogger } from './src/services/passageLogger';
 import LoginScreen from './src/screens/LoginScreen';
+import { DisclaimerScreen } from './src/components/Disclaimer';
+import { isDisclaimerAccepted } from './src/services/disclaimerStore';
 import RegisterScreen from './src/screens/RegisterScreen';
 import { ForgotPasswordScreen, ResetPasswordScreen } from './src/screens/PasswordResetScreens';
 import { parseResetToken } from './src/services/passwordReset';
@@ -197,6 +199,12 @@ function AppContent() {
   const [resetToken, clearResetToken] = useResetLink();
   // The session the reset link was opened in: a new session means the reset (or a sign-in) finished
   const [resetOpenedWith, setResetOpenedWith] = useState<string | null | undefined>(undefined);
+  // Safety disclaimer must be accepted once on each device before the app is used (null = checking)
+  const [disclaimerAccepted, setDisclaimerAccepted] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    isDisclaimerAccepted().then(setDisclaimerAccepted, () => setDisclaimerAccepted(false));
+  }, []);
 
   useEffect(() => {
     if (!resetToken || isLoading) return;
@@ -226,13 +234,15 @@ function AppContent() {
     getPassageLogger().restore();
   }, []);
 
-  if (isLoading) {
+  if (isLoading || disclaimerAccepted === null) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#0066CC" />
       </View>
     );
   }
+
+  if (!disclaimerAccepted) return <DisclaimerScreen onAccepted={() => setDisclaimerAccepted(true)} />;
 
   const resetPending = !!resetToken && (resetOpenedWith === undefined || token === resetOpenedWith);
   if (isAuthenticated && !resetPending) return <MainNavigator />;

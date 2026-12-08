@@ -82,3 +82,4 @@ Sailing Tab:
 ✅ 10. Polar tab → "Sail Plans (3D)": Lagoon 440 with its sails for each sail configuration, port-aft high angle view; recommended configuration marked
 ✅ 11. "Weather Monitor" renamed "Monitor Agent"; "Auto Logging" records time, GPS, wind, speed, depth, heading, VMG, AWS, AWA every hour until the passage is complete into <passage>-<date>.log; last 5 entries in "Passage Log Entry"
 ✅ 12. Sailing AI Agent Parameters moved to Settings → AI Agent
+✅ 13. Safety disclaimer: must be accepted on first launch (kept on the device, asked again when the wording changes); short and full text in Settings → About; planning-aid note under the departure / arrival recommendation

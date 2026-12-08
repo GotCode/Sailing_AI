@@ -45,6 +45,7 @@ import InnerTabs, { ButtonRow, GroupBox } from '../components/InnerTabs';
 import { reportError, reportStatus, classifyAlertTitle } from '../services/statusBus';
 import { getChecklist, loadChecklist, setChecklist as storeChecklist, subscribeChecklist } from '../services/checklistStore';
 import { recommendArrival } from '../utils/arrivalRecommendation';
+import { DISCLAIMER_PLAN_NOTE } from '../data/disclaimer';
 import { DEFAULT_PASSAGE_SETTINGS, loadPassageSettings, PassageSettings } from '../services/passageSettings';
 import { formatGribFailure, GribDownloadError, GribFailureExplanation } from '../utils/gribDownloadErrors';
 import { circleDateLabel, routeWeatherTimeline, windColor } from '../utils/routeWeatherTimeline';
@@ -1475,6 +1476,7 @@ const SailingScreenEnhanced: React.FC = () => {
                 ) : (
                   <Text style={styles.helpText}>Enter the start and end points to get a recommended arrival and departure time.</Text>
                 )}
+                <Text style={styles.disclaimerNote} testID="plan-disclaimer">⚠ {DISCLAIMER_PLAN_NOTE}</Text>
 
                 {/* Plan B ports and offline GRIB */}
                 <PassagePlanPanel
@@ -2623,6 +2625,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#666',
     fontStyle: 'italic',
+  },
+  disclaimerNote: {
+    fontSize: 12,
+    color: '#B71C1C',
+    marginTop: 6,
+    marginBottom: 4,
   },
   button: {
     flexDirection: 'row',
