@@ -16,6 +16,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { DEMO_MODE } from '../config/api';
 import { isPasskeyCancellation, isPasskeySupported } from '../services/passkeyClient';
+import PasswordInput from '../components/PasswordInput';
 
 interface LoginScreenProps {
   onNavigateToRegister: () => void;
@@ -114,15 +115,13 @@ export default function LoginScreen({ onNavigateToRegister, onForgotPassword }: 
           {/* Password Input */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Password</Text>
-            <TextInput
-              style={styles.input}
+            <PasswordInput
+              inputStyle={styles.input}
               placeholder="Enter your password"
               placeholderTextColor="#999"
               value={password}
               onChangeText={setPassword}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
+              onSubmitEditing={handleLogin}
               editable={!isLoading}
             />
           </View>

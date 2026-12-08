@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createBottomTabNavigator, BottomTabBar } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { StatusBar, ActivityIndicator, View, StyleSheet, Platform, Linking } from 'react-native';
+import { StatusBar, ActivityIndicator, View, StyleSheet, Platform, Linking, Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import SailingScreen from './src/screens/SailingScreenEnhanced';
@@ -11,7 +11,13 @@ import PolarScreen from './src/screens/PolarScreen';
 import WeatherMonitorScreen from './src/screens/WeatherMonitorScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
+import PassageScreen from './src/screens/PassageScreen';
+import AppStatusBar from './src/components/AppStatusBar';
+import { installAlertReporting, installGlobalErrorHandlers, reportError } from './src/services/statusBus';
+import { getPassageLogger } from './src/services/passageLogger';
 import LoginScreen from './src/screens/LoginScreen';
+import { DisclaimerScreen } from './src/components/Disclaimer';
+import { isDisclaimerAccepted } from './src/services/disclaimerStore';
 import RegisterScreen from './src/screens/RegisterScreen';
 import { ForgotPasswordScreen, ResetPasswordScreen } from './src/screens/PasswordResetScreens';
 import { parseResetToken } from './src/services/passwordReset';
@@ -20,6 +26,10 @@ import { configureForegroundNotifications } from './src/services/pushNotificatio
 
 // Show weather alerts as banners with sound even while the app is open
 configureForegroundNotifications();
+
+// Errors nobody handled still show in the status bar (v3.0 #6)
+installGlobalErrorHandlers();
+installAlertReporting(Alert);
 
 const WINDY_API_KEY_STORAGE = 'windy_api_key';
 
@@ -105,6 +115,13 @@ function useResetLink(): [string | null, () => void] {
 function MainNavigator() {
   return (
     <Tab.Navigator
+      // The status bar sits just above the window tabs on every screen (v3.0 #6)
+      tabBar={(props) => (
+        <View>
+          <AppStatusBar />
+          <BottomTabBar {...props} />
+        </View>
+      )}
       screenOptions={{
         tabBarActiveTintColor: '#0066CC',
         tabBarInactiveTintColor: '#666',
@@ -123,6 +140,14 @@ function MainNavigator() {
         options={{
           title: 'Sailing AI',
           tabBarLabel: 'Sailing',
+        }}
+      />
+      <Tab.Screen
+        name="Passage"
+        component={PassageScreen}
+        options={{
+          title: 'Passage',
+          tabBarLabel: 'Passage',
         }}
       />
       <Tab.Screen
@@ -145,8 +170,8 @@ function MainNavigator() {
         name="Weather"
         component={WeatherMonitorScreen}
         options={{
-          title: 'Weather Monitor',
-          tabBarLabel: 'Weather Monitor',
+          title: 'Monitor Agent',
+          tabBarLabel: 'Monitor Agent',
         }}
       />
       <Tab.Screen
@@ -174,6 +199,12 @@ function AppContent() {
   const [resetToken, clearResetToken] = useResetLink();
   // The session the reset link was opened in: a new session means the reset (or a sign-in) finished
   const [resetOpenedWith, setResetOpenedWith] = useState<string | null | undefined>(undefined);
+  // Safety disclaimer must be accepted once on each device before the app is used (null = checking)
+  const [disclaimerAccepted, setDisclaimerAccepted] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    isDisclaimerAccepted().then(setDisclaimerAccepted, () => setDisclaimerAccepted(false));
+  }, []);
 
   useEffect(() => {
     if (!resetToken || isLoading) return;
@@ -194,20 +225,24 @@ function AppContent() {
           console.log('Windy API key loaded from storage');
         }
       } catch (err) {
-        console.error('Failed to load Windy API key:', err);
+        reportError('Windy API key', err);
       }
     };
 
     loadWindyApiKey();
+    // Resume Auto Logging after a restart if a passage was being logged
+    getPassageLogger().restore();
   }, []);
 
-  if (isLoading) {
+  if (isLoading || disclaimerAccepted === null) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#0066CC" />
       </View>
     );
   }
+
+  if (!disclaimerAccepted) return <DisclaimerScreen onAccepted={() => setDisclaimerAccepted(true)} />;
 
   const resetPending = !!resetToken && (resetOpenedWith === undefined || token === resetOpenedWith);
   if (isAuthenticated && !resetPending) return <MainNavigator />;

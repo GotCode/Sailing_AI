@@ -16,6 +16,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getWindyService, initializeWindyService } from '../services/windyService';
 import { StormHandlingConfig } from '../types/sailing';
 import { APP_VERSION } from '../utils/appVersion';
+import { DisclaimerSummary } from '../components/Disclaimer';
+import InnerTabs from '../components/InnerTabs';
+import PassageSettingsGroup from '../components/PassageSettingsGroup';
+import AIAgentParameters from '../components/AIAgentParameters';
 
 const WINDY_API_KEY_STORAGE = 'windy_api_key';
 export const ROUTE_FORMAT_STORAGE = 'route_format';
@@ -199,7 +203,31 @@ const SettingsScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView style={styles.container}>
+    <InnerTabs
+      tabs={[
+        {
+          key: 'passage',
+          label: 'Passage',
+          render: () => (
+            <View>
+              <PassageSettingsGroup />
+            </View>
+          ),
+        },
+        {
+          key: 'agent',
+          label: 'AI Agent',
+          render: () => (
+            <View>
+              <AIAgentParameters />
+            </View>
+          ),
+        },
+        {
+          key: 'weather',
+          label: 'Weather API',
+          render: () => (
+            <View>
       {/* Windy API Configuration */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Windy.com API Configuration</Text>
@@ -286,6 +314,33 @@ const SettingsScreen: React.FC = () => {
         )}
       </View>
 
+      {/* Help Section */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>How to Get Your API Key</Text>
+
+        <View style={styles.stepContainer}>
+          <Text style={styles.step}>1. Visit api.windy.com/keys</Text>
+          <Text style={styles.step}>2. Sign in with your Windy account (or create one)</Text>
+          <Text style={styles.step}>3. Click "New Key" and select "Point Forecast API"</Text>
+          <Text style={styles.step}>4. Copy the generated API key</Text>
+          <Text style={styles.step}>5. Paste it above, click "Validate" then "Save"</Text>
+        </View>
+
+        <Text style={styles.note}>
+          Note: Make sure to select "Point Forecast API" when creating your key.
+          Keys for other services (map forecast, webcams) will not work.
+          The free tier allows up to 1000 API calls per day.
+        </Text>
+      </View>
+
+            </View>
+          ),
+        },
+        {
+          key: 'export',
+          label: 'Route Export',
+          render: () => (
+            <View>
       {/* Route Format Selection */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Route Export Format</Text>
@@ -327,6 +382,14 @@ const SettingsScreen: React.FC = () => {
         </Text>
       </View>
 
+            </View>
+          ),
+        },
+        {
+          key: 'storm',
+          label: 'Storm Equipment',
+          render: () => (
+            <View>
       {/* Storm Handling Equipment */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>⛈️ Storm Handling Equipment</Text>
@@ -397,25 +460,14 @@ const SettingsScreen: React.FC = () => {
         </View>
       </View>
 
-      {/* Help Section */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>How to Get Your API Key</Text>
-
-        <View style={styles.stepContainer}>
-          <Text style={styles.step}>1. Visit api.windy.com/keys</Text>
-          <Text style={styles.step}>2. Sign in with your Windy account (or create one)</Text>
-          <Text style={styles.step}>3. Click "New Key" and select "Point Forecast API"</Text>
-          <Text style={styles.step}>4. Copy the generated API key</Text>
-          <Text style={styles.step}>5. Paste it above, click "Validate" then "Save"</Text>
-        </View>
-
-        <Text style={styles.note}>
-          Note: Make sure to select "Point Forecast API" when creating your key.
-          Keys for other services (map forecast, webcams) will not work.
-          The free tier allows up to 1000 API calls per day.
-        </Text>
-      </View>
-
+            </View>
+          ),
+        },
+        {
+          key: 'about',
+          label: 'About',
+          render: () => (
+            <View>
       {/* About Section */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>About Sailing AI</Text>
@@ -424,10 +476,15 @@ const SettingsScreen: React.FC = () => {
           Features include route planning, AI-powered weather monitoring, polar diagrams, and sail configuration recommendations.
         </Text>
         <Text style={styles.version}>Version {APP_VERSION}</Text>
+        <Text style={styles.copyright}>(c) 2025 copyrights, created by Code4Food, Enjoyed!</Text>
+        <DisclaimerSummary />
       </View>
 
-      <View style={{ height: 40 }} />
-    </ScrollView>
+            </View>
+          ),
+        },
+      ]}
+    />
   );
 };
 
@@ -569,6 +626,11 @@ const styles = StyleSheet.create({
   version: {
     fontSize: 12,
     color: '#999',
+  },
+  copyright: {
+    fontSize: 12,
+    color: '#666',
+    marginTop: 4,
   },
   formatOptions: {
     marginVertical: 12,
