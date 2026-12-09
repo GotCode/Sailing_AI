@@ -3,14 +3,15 @@
 Progress of the Sailing AI (Lagoon 440) project: releases, pull requests, branches and open
 work. Dates are UTC, from GitHub (when a pull request was merged, or when a commit reached `main`).
 
-**Current release:** 2.8.2 on `main` (merge commit `a306fd9`, PR #25); **2.9.0 ready to merge** in PR #27; latest GitHub release `2.7.0` (with the offline package pack) · **Last updated:** 2026-12-06 · [Session history](#session-history-chronological)
+**Current release:** 3.1.3 on `main` (merge commit `1bd49d9`, PR #32); GitHub release `3.1.3` published with this tracker update (pack attached by the *Release setup pack* workflow) · **Last updated:** 2026-12-09 · [Session history](#session-history-chronological)
 
 ## Current status
 
 | Area | Status |
 |---|---|
-| `main` | 2.8.2, CI green (type check front end and backend 0 errors, front-end 207 tests, backend 168 tests, Docker image builds). Since PR #21 CI fails on any TypeScript error. PR #27 (2.9.0) ready to merge: CI passed 2026-12-07 00:50 on `57523f5` (front-end 251 tests, backend 176, type check 0 errors, Docker images) |
-| Release download | No `2.8.0` release yet (publish one to get its pack). Release `2.7.0` (tag on `149e727`) has `sailing-ai-2.7.0-setup-pack.zip` (256 MB) and its `.sha256`, attached by the *Release setup pack* workflow (first run passed, 2026-12-06 20:38) |
+| `main` | 3.1.3, CI green on PR #32 (`2bd5598`, 2026-12-09 07:08: front-end acceptance tests, backend build + acceptance tests, Docker images). Locally: front end 355 tests (340 passed, 5 known Windows-only failures: AT-CONFIG CRLF, PowerShell scripts), backend 190/190, type check 0 errors |
+| Release download | Release `3.1.3` (tag on `main`) published 2026-12-09; the *Release setup pack* workflow attaches `sailing-ai-3.1.3-setup-pack.zip` and its `.sha256`. Earlier: `2.9.0` (2026-12-07), `2.7.0` |
+| Server passage agent | v3.1.3: each passage plan has a *Server agent: new NOAA forecast* checkbox; the server tracks from the plan's departure (new NOAA GRIB every 24 h). Needs the backend running and a signed-in account: without it the plan shows a red safety warning. Not yet tried against a deployed server |
 | Azure deploy | **Switched off** (repository variable `AZURE_DEPLOY` not set). The workflow passes on `main` (runs for `331169f`, `89e79eb`, `149e727`, `8dff1ec`, `ae9be42` and `cfbaab4`: install, build, tests and packaging pass; deploy skipped). To deploy: set the `AZURE_WEBAPP_PUBLISH_PROFILE` secret, set `AZURE_DEPLOY` to `true`, re-run the workflow (see `DEPLOYMENT.md`, Option A, step 4) |
 | Docker stack | Images build in CI. Being tried on the owner's Windows PC (2026-12-06): that PC enforces `AllSigned`, so `deploy\server.ps1` runs as `powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\server.ps1 <command>`, and Docker Desktop must be running (with it stopped, the script crashed instead of saying so: fixed in 2.8.2). Backup not yet run there |
 | Phone apps | Not yet built with EAS; push delivery and the compass not yet tested on a device |
@@ -33,7 +34,12 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | 2.6.0 | 2026-12-04 | #12 | `claude/inspiring-goodall-lvfwa1` (work restored from `Claude-did-silly-work-and-forgot-real-stuff`) | All feature gaps (route sync, push tokens, profile sync, cloud polars, weather history, polar curves, compass, email alerts, arrival estimate), Mixed mode speed vs comfort, passkeys, Google Maps, installers (Docker, Linux/Windows services, web/mobile builds), CI workflow, `docs/` |
 | 2.6.0 | 2026-12-04 | #13 | `claude/inspiring-goodall-lvfwa1` | Deploy workflow startup failure fixed (`runner` context moved to the test step) |
 | 2.6.0 | 2026-12-04 | #14 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker, session history, architecture diagram, deployment options |
-| 2.9.0 | 2026-12-07 | #27 (ready to merge) | `code4food/passage-planner-parity` | Passage planning parity with PassagePlannerFinal (G-20 – G-27): forecast for the time each leg is sailed, GRIB1/GRIB2 import used offline, Open-Meteo without a key, NOAA GFS GRIB download (`GET /api/weather/gfs-grib`), daylight departure from polar speed, polar CSV import, arrive-by time with a 20 % buffer, Plan B ports, pre-departure checklist, Copenhagen → Oslo example route |
+| 3.1.3 | 2026-12-09 | #32 | `feature/v3.1.3` | Passage Plan shown once; per-plan *Server agent: new NOAA forecast* checkbox, server tracking starts at departure; red safety warning whenever the server is not tracking the passage (demo, no server, not signed in, unreachable); Passage Auto Logging asks for location at start and falls back to the last GPS fix or the Sailing tab GPS tracking |
+| 3.1.2 | 2026-12-09 | #31 | `feature/v3.1.2` | Route Map conditions panel on the left with the planned conditions of the selected waypoint; sail-steering wind rose (A/T pointers, laylines and shift sectors, COG, waypoint bearing, tide); magnetic variation and boat shape settings; NWS storm warnings, Compare Routes in Passage Plan and Save Route To Profile removed; *Passage Auto Logging* rename |
+| 3.1.1 | 2026-12-09 | #30 | `feature/v3.1.1` | Compare Routes on the Route tab; shared code as the npm workspace package `@sailing-ai/shared` |
+| 3.1.0 | 2026-12-09 | #29 | `feature/v3.1-enhancements` | Passage planning, NOAA GRIB filter, NWS storm alerts, server passage agent |
+| 3.0.0 | 2026-12-08 | #28 | `feature/v3.0-enhancements` | Tabbed UI, Passage tab, status bar, Auto Logging, 3D sail plans |
+| 2.9.0 | 2026-12-07 | #27 | `code4food/passage-planner-parity` | Passage planning parity with PassagePlannerFinal (G-20 – G-27): forecast for the time each leg is sailed, GRIB1/GRIB2 import used offline, Open-Meteo without a key, NOAA GFS GRIB download (`GET /api/weather/gfs-grib`), daylight departure from polar speed, polar CSV import, arrive-by time with a 20 % buffer, Plan B ports, pre-departure checklist, Copenhagen → Oslo example route |
 | 2.8.2 | 2026-12-06 | #25 | `code4food/dazzling-shannon-upvcp6` | Windows scripts show their own error messages: with Docker Desktop stopped, `deploy\server.ps1` crashed with a raw `NativeCommandError` (Windows PowerShell 5.1 under `$ErrorActionPreference = 'Stop'`) instead of "Start Docker Desktop and try again"; `installers\frontend\build-mobile.ps1`'s `eas login` check had the same fault. AT-PWSH-01…03 |
 | 2.8.1 | 2026-12-06 | #19 | `code4food/dazzling-shannon-upvcp6` | Configuration and setup review (`docs/FEATURE_GAP_REVIEW.md` section 6, C-01 – C-19) and its repository-side fixes: Docker and installers pass through every setting the API reads (incl. the 2.8.0 password-reset settings), installers write the SMTP settings, unused `WINDY_API_KEY` / `AZURE_STORAGE_CONNECTION_STRING` removed, **database backup and restore** (`deploy/server.sh` / `server.ps1` `backup` / `restore`), log rotation for every container, Android `googleServicesFile` from `GOOGLE_SERVICES_JSON`; AT-CONFIG-01…08, AT-BACKUP-01…09 |
 | 2.8.0 | 2026-12-06 | #23 | `code4food/modest-allen-5fbd56` | Docs only: new rule, update this tracker in each PR after CI passes and before the merge (`CLAUDE.md`, *How to update this file*); PR #24 recorded; PR #19 branch row brought up to date |
@@ -50,7 +56,13 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | PR | Merged (UTC) | Branch | Title |
 |---|---|---|---|
-| #27 | **Ready to merge** (CI passed 2026-12-07 00:50 on `57523f5`) | `code4food/passage-planner-parity` | Release 2.9.0: passage planning parity with PassagePlannerFinal (G-20 – G-27) |
+| #33 | **Ready to merge** after CI | `docs/track-3.1.3` | Docs: TRACK.md for PRs #27 – #32 and release 3.1.3 |
+| #32 | 2026-12-09 07:10 (`1bd49d9`) | `feature/v3.1.3` | v3.1.3: Passage plan shown once; per-plan server NOAA tracking from departure |
+| #31 | 2026-12-09 06:10 (`4a9a7f7`) | `feature/v3.1.2` | v3.1.2: Route Map conditions, sail-steering wind rose; remove NWS warnings and extra buttons |
+| #30 | 2026-12-09 03:44 (`1d90c74`) | `feature/v3.1.1` | v3.1.1: Compare Routes on the Route tab; shared code as npm workspace package |
+| #29 | 2026-12-09 03:05 (`8deb008`) | `feature/v3.1-enhancements` | v3.1.0: Passage planning, NOAA GRIB filter, NWS storm alerts, passage agent |
+| #28 | 2026-12-08 23:58 (`8666af9`) | `feature/v3.0-enhancements` | v3.0: tabbed UI, Passage tab, status bar, Auto Logging, 3D sail plans |
+| #27 | 2026-12-07 01:16 (`5219851`) | `code4food/passage-planner-parity` | Release 2.9.0: passage planning parity with PassagePlannerFinal (G-20 – G-27) |
 | #23 | 2026-12-06 22:07 | `code4food/modest-allen-5fbd56` | Docs: TRACK.md for PR #21; update TRACK.md in each PR before merge |
 | #24 | 2026-12-06 22:03 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md for PR #21 and #22; run-sailing-ai test password meets the 12-character rule |
 | #22 | 2026-12-06 21:43 | `claude/inspiring-goodall-lvfwa1` | Docs: TRACK.md, PR #20 merged, 2.8.0 on main, PR #19 open |
@@ -79,12 +91,15 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 ## Branches
 
-| Branch | State (2026-12-06) | Notes |
+| Branch | State (2026-12-09) | Notes |
 |---|---|---|
-| `main` | 2.8.2 | Default branch; every push builds and tests the backend, and deploys it to Azure when `AZURE_DEPLOY` is `true` |
+| `main` | 3.1.3 | Default branch; every push builds and tests the backend, and deploys it to Azure when `AZURE_DEPLOY` is `true` |
 | `claude/inspiring-goodall-lvfwa1` | Merged (through #22) | Used for 2.3.0 – 2.8.0, the deploy fix and the docs updates (PRs #8 – #10, #12 – #18, #20, #22); recreated from `main` after each merge |
 | `code4food/dazzling-shannon-upvcp6` | Merged (PR #25, `a306fd9`) | Used for 2.8.1 (PR #19, merged 22:17 as `9cb647c`: configuration review and its repository-side fixes, backups, log rotation, Android push setting) and 2.8.2 (PR #25, Windows script error messages); recreated from `main` at `9cb647c` after PR #19 merged |
-| `code4food/passage-planner-parity` | PR #27 ready to merge | 2.9.0: PassagePlannerFinal comparison (G-20 – G-27, `docs/FEATURE_GAP_REVIEW.md` §7) and the Copenhagen → Oslo example route. Started from `9cb647c` (PR #19 merge); `main` (PR #25, `a306fd9`) merged in |
+| `docs/track-3.1.3` | PR #33 | This tracker update for PRs #27 – #32 and release 3.1.3 |
+| `feature/v3.1.3` | Merged (PR #32, `1bd49d9`) | 3.1.3; can be deleted |
+| `feature/v3.0-enhancements`, `feature/v3.1-enhancements`, `feature/v3.1.1`, `feature/v3.1.2` | Merged and deleted | 3.0.0 – 3.1.2 (PRs #28 – #31) |
+| `code4food/passage-planner-parity` | Merged (PR #27, `5219851`) | 2.9.0: PassagePlannerFinal comparison (G-20 – G-27, `docs/FEATURE_GAP_REVIEW.md` §7) and the Copenhagen → Oslo example route. Started from `9cb647c` (PR #19 merge); `main` (PR #25, `a306fd9`) merged in |
 | `claude/wonderful-wozniak-utarwe` | Merged | 2.5.0 (PR #11) |
 | `Claude-did-silly-work-and-forgot-real-stuff` | Merged (through #12) | The 2.6.0 feature-gap work; can be deleted |
 | `claude/compassionate-brahmagupta-8t9dny` | Merged | 2.2.1 docs |
@@ -102,7 +117,8 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | Configuration and setup checklist | You / Repo | `docs/FEATURE_GAP_REVIEW.md` section 6 (2026-12-06): C-01 – C-19 (repository parts of C-05, C-06, C-07, C-08, C-10, C-11 and C-14 done in 2.8.1, PR #19 merged; still open for the repository: C-03, C-12, C-16, C-19), covering branch protection, Azure, messaging and SMTP, settings the Docker stack and installers don't pass through, unused settings, database backups, health monitoring, EAS project, push credentials, placeholder app icons, store submission, Maps keys, background monitoring |
 | Backend weather-monitoring agent | Decide | `claude/modest-fermat-boi86k` reviewed: its app-side fixes are in 2.6.1. A backend agent would keep alerts working when the app is closed; it needs App Service `B1` with Always On (or an Azure Functions timer) and a server-side `WINDY_API_KEY`. Build it as a new project on current `main`, not by merging that branch |
 | Security follow-ups | Decide | From `docs/FEATURE_GAP_REVIEW.md` §5: breached-password check, change-password endpoint, `expo-secure-store` for tokens, shorter JWTs with refresh, set `CORS_ORIGINS` in production |
-| Passage planning 2.9.0 (G-20 – G-27) | Next | PR #27 ready to merge. Not yet verified: the NOAA GRIB download through a deployed server; Open-Meteo is free for non-commercial use only |
+| Server passage agent (3.1.3) | Next | Run the backend and try *Server agent: new NOAA forecast* signed in: tracking from departure, a new NOAA GRIB every 24 h, the update push. Covered by backend tests only |
+| Passage planning 2.9.0 (G-20 – G-27) | Next | Merged (PR #27). Not yet verified: the NOAA GRIB download through a deployed server; Open-Meteo is free for non-commercial use only |
 | React Navigation 7 | Next | Fixes known `query-string` / `decode-uri-component` vulnerabilities; major upgrade |
 | Type-check the test files | Next | `__tests__/` is excluded from `tsconfig.json` and Jest runs ts-jest with `diagnostics: false`, so CI's type check (PR #21) does not cover tests |
 | Shared rate-limit store | Later | Rate limits are in memory per instance (Redis needed for strict limits when scaled out) |
@@ -170,6 +186,9 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | 2026-12-06 22:31 | Owner | **2.8.2** merged (PR #25, `a306fd9`) |
 | 2026-12-06 | Session 11 | PassagePlannerFinal compared with Sailing AI (gaps G-20 – G-27). **Decision (owner):** implement all of them in TypeScript only (no Python), plus a Copenhagen → Oslo onboarding example. Done as 2.9.0 on `code4food/passage-planner-parity`: per-leg forecast timing, GRIB1/GRIB2 import, Open-Meteo without a key, NOAA GFS GRIB download (`GET /api/weather/gfs-grib`), polar CSV import, arrive-by time with a 20 % buffer, Plan B ports, pre-departure checklist. Earlier "polar JSON/CSV import ✅" in the gap review was wrong (export only) and is corrected |
 | 2026-12-07 00:50 | Session 11 | PR #27 opened (2.9.0; `main` with PR #25 merged in at `57523f5`); all three CI checks passed on `57523f5`. Local Windows runs fail AT-CONFIG-02/06/08 (CRLF) and AT-PWSH-01 (`\` paths), also on `main`; CI (Linux) passes them. Commits re-authored with the GitHub noreply address after GitHub refused the push (email privacy) |
+| 2026-12-07 01:16 | Owner | **2.9.0** merged (PR #27, `5219851`); GitHub release `2.9.0` published 01:18 |
+| 2026-12-08 23:58 – 2026-12-09 06:10 | Session 12 | **3.0.0 – 3.1.2** (PRs #28 – #31). **Decisions (owner):** remove the NWS storm and hurricane warnings, Compare Routes in Passage Plan and Save Route To Profile; wind rose modelled on a sail-steering instrument page; boat shape setting, monohull by default. The tracker was not updated in PRs #28 – #32 (rule missed); brought up to date in PR #33 |
+| 2026-12-09 07:10 | Session 12 | **3.1.3** merged (PR #32, `1bd49d9`) after CI passed on `2bd5598`. **Decision (owner):** server tracking and monitoring matter for safety: a clear warning whenever the server is not tracking a passage. Release `3.1.3` published from `main` |
 
 ### Before session tracking (2025-11 to 2026-04)
 
