@@ -3,7 +3,8 @@
 // Settings → NOAA GRIB configuration; the server starts tracking at the plan's departure time,
 // fetches a new NOAA GRIB every 24 h, re-checks the passage with it and says (push notification
 // and here) when the plan should be updated. "Update passage plan" then plans it again here.
-// Unticked, the server stops tracking it. Needs a signed-in account; planning works offline.
+// Unticked, the server stops tracking it. The tick is saved with the plan even when not signed
+// in or offline; the plan is registered as soon as the app is signed in and reaches the server.
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Route } from '../types/sailing';
@@ -21,7 +22,7 @@ import { loadNoaaGribSettings, NoaaGribSettings } from '../services/noaaGribSett
 import { replanPassage } from '../services/passageReplan';
 import { errorMessage, reportError, reportStatus } from '../services/statusBus';
 import { formatUtc } from '../utils/sun';
-import { serverTrackingState } from '../utils/serverTracking';
+import { needsRegistration, serverTrackingState } from '../utils/serverTracking';
 
 const when = (iso?: string | Date) => (iso ? formatUtc(new Date(iso)) : '—');
 
@@ -51,19 +52,38 @@ export default function PassageAgentPanel({ route, onRouteChange }: Props) {
     refresh();
   }, [route.id, refresh]);
 
-  const state = serverTrackingState({
+  const input = {
     checked: !!route.serverNoaaTracking,
     signedIn,
     serverRefresh: grib?.serverRefresh ?? true,
     status,
     routeId: route.id,
-  });
+  };
+  const state = serverTrackingState(input);
+
+  // Ticked before signing in or while offline: register it now that the server answers
+  const pending = needsRegistration(input);
+  useEffect(() => {
+    if (!pending) return;
+    loadNoaaGribSettings()
+      .then((g) => registerAgentPassage(agentPassageBody(route, g)))
+      .then((next) => {
+        setStatus(next);
+        reportStatus('success', 'Server agent', `"${route.name}" sent to the server: tracking starts at departure`);
+      })
+      .catch((e) => reportError('Server agent', e));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending, route.id]);
 
   const toggle = async () => {
     const on = !route.serverNoaaTracking;
     setBusy('toggle');
     try {
-      if (on) {
+      if (on && !agentAvailable()) {
+        // Off-grid / not signed in: keep the choice with the plan; it is sent later
+        await onRouteChange({ ...route, serverNoaaTracking: true });
+        reportStatus('info', 'Server agent', 'Saved with the plan: sent to the server when the app is signed in to a Sailing AI account');
+      } else if (on) {
         const body = agentPassageBody(route, await loadNoaaGribSettings());
         const next = await registerAgentPassage(body);
         setStatus(next);
@@ -76,7 +96,7 @@ export default function PassageAgentPanel({ route, onRouteChange }: Props) {
             : `"${body.name}": the server is tracking it now`
         );
       } else {
-        if (status?.registered && status.routeId === route.id) setStatus(await stopAgentPassage());
+        if (agentAvailable() && status?.registered && status.routeId === route.id) setStatus(await stopAgentPassage());
         await onRouteChange({ ...route, serverNoaaTracking: false });
         reportStatus('info', 'Server agent', 'The server no longer tracks this passage');
       }

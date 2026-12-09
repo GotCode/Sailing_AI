@@ -118,4 +118,5 @@ Sailing Tab:
 
 ## v3.1.3
 ✅ Passage → Passage Plan shows the auto-created plan once (removed the bottom "Active passage" copy)
-✅ Each passage plan has a "Server agent: new NOAA forecast" checkbox: ticked, the server tracks the passage with the Settings → NOAA GRIB configuration from its departure time (new NOAA GRIB every 24 h, notification when the plan should be updated)
+✅ Each passage plan has a "Server agent: new NOAA forecast" checkbox: ticked, the server tracks the passage with the Settings → NOAA GRIB configuration from its departure time (new NOAA GRIB every 24 h, notification when the plan should be updated); it can be ticked offline or before signing in and is sent to the server once signed in
+✅ Passage Auto Logging: asks for location at start; when the GPS cannot be read, uses the last GPS fix or the Sailing tab GPS tracking (≤ 15 min old) and explains how to allow location

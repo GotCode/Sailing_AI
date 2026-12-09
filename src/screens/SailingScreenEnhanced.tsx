@@ -101,6 +101,7 @@ import {
   DeviceType,
 } from '../utils/responsiveDesign';
 import { getGoogleMapsService } from '../services/googleMapsService';
+import { publishPosition } from '../services/positionBus';
 
 const SailingScreenEnhanced: React.FC = () => {
   const dims = useResponsiveDimensions();
@@ -188,6 +189,11 @@ const SailingScreenEnhanced: React.FC = () => {
   const [trackingPosition, setTrackingPosition] = useState<GPSCoordinates | null>(null);
   // Boat heading while tracking: GPS course when moving, compass below 1 kt (gap G-14)
   const [gpsMotion, setGpsMotion] = useState<{ course: number | null; speedKts: number | null }>({ course: null, speedKts: null });
+  // The simulated boat (demo) for Passage Auto Logging; real GPS fixes are published by tracking
+  useEffect(() => {
+    const p = simulationRunning ? simulatedWeather?.boatPosition : undefined;
+    if (p) publishPosition({ position: p, sogKts: null, headingDeg: simulatedWeather?.boatHeading ?? null, source: 'simulation', at: new Date() });
+  }, [simulationRunning, simulatedWeather]);
   // The device compass reads magnetic: the variation from Settings makes it true
   const magneticVariation = useMagneticVariation();
   const compassHeading = useCompassHeading(trackingRunning, magneticVariation ?? 0);
@@ -860,6 +866,14 @@ const SailingScreenEnhanced: React.FC = () => {
           };
           setTrackingPosition(newPosition);
           setCurrentPosition(newPosition);
+          // Passage Auto Logging uses it when it cannot read the GPS itself (v3.1.3)
+          publishPosition({
+            position: newPosition,
+            sogKts: location.coords.speed != null && location.coords.speed >= 0 ? location.coords.speed * MS_TO_KNOTS : null,
+            headingDeg: location.coords.heading != null && location.coords.heading >= 0 ? location.coords.heading : null,
+            source: 'gps',
+            at: new Date(location.timestamp ?? Date.now()),
+          });
           setGpsMotion({
             course: location.coords.heading ?? null,
             speedKts:

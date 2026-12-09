@@ -7,7 +7,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { serverTrackingState } from '../../src/utils/serverTracking';
+import { needsRegistration, serverTrackingState } from '../../src/utils/serverTracking';
 import { addPlannedPassage, listPlannedPassages, resetPlannedPassagesForTests, updatePlannedPassage } from '../../src/services/plannedPassages';
 import { agentPassageBody } from '../../src/services/passageAgentClient';
 import { DEFAULT_NOAA_GRIB_SETTINGS } from '../../src/services/noaaGribSettings';
@@ -72,10 +72,11 @@ describe('v3.1.3 Passage Plan', () => {
   });
 
   it('AT-V313-04 the checkbox explains its state', () => {
-    expect(serverTrackingState({ ...base, signedIn: false }).canToggle).toBe(false);
-    expect(serverTrackingState({ ...base, serverRefresh: false }).message(when)).toContain('Settings → NOAA GRIB');
-    expect(serverTrackingState({ ...base, serverRefresh: false }).canToggle).toBe(false);
-    expect(serverTrackingState({ ...base, serverRefresh: false, checked: true }).canToggle).toBe(true); // can still untick
+    // Always tickable: not signed in / offline, the tick is saved with the plan
+    expect(serverTrackingState({ ...base, signedIn: false }).canToggle).toBe(true);
+    expect(serverTrackingState({ ...base, signedIn: false, checked: true }).message(when)).toContain('Saved with this plan');
+    expect(serverTrackingState({ ...base, serverRefresh: false }).canToggle).toBe(true);
+    expect(serverTrackingState({ ...base, serverRefresh: false, checked: true }).message(when)).toContain('is off in Settings → NOAA GRIB');
     const waiting = serverTrackingState({ ...base, checked: true, status: { registered: true, routeId: 'r1', waitingForDeparture: true, nextGribAt: 'DEP' } });
     expect(waiting.tracking).toBe(true);
     expect(waiting.message(when)).toBe('Tracking starts at departure, @DEP, then a new NOAA GRIB every 24 hours.');
@@ -86,5 +87,15 @@ describe('v3.1.3 Passage Plan', () => {
     expect(serverTrackingState({ ...base, status: { registered: true, routeId: 'r9', name: 'Old trip' } }).message(when)).toContain('replaces the server’s tracking of "Old trip"');
     expect(serverTrackingState({ ...base, checked: true, status: { registered: false } }).warning).toBe(true);
     expect(serverTrackingState({ ...base, checked: true }).message(when)).toContain('cannot be reached');
+  });
+
+  it('AT-V313-05 a plan ticked offline is sent to the server once signed in; another passage is not replaced silently', () => {
+    expect(needsRegistration({ ...base, checked: true, status: { registered: false } })).toBe(true);
+    expect(needsRegistration({ ...base, checked: true, signedIn: false, status: null })).toBe(false);
+    expect(needsRegistration({ ...base, checked: true, status: null })).toBe(false); // server not reachable yet
+    expect(needsRegistration({ ...base, checked: true, status: { registered: true, routeId: 'r9' } })).toBe(false);
+    expect(needsRegistration({ ...base, checked: false, status: { registered: false } })).toBe(false);
+    const panel = read('src/components/PassageAgentPanel.tsx');
+    expect(panel).toContain('if (on && !agentAvailable()) {');
   });
 });

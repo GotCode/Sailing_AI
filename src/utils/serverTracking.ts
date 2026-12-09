@@ -17,7 +17,7 @@ export interface TrackingInput {
   /** Ticked on this plan */
   checked: boolean;
   signedIn: boolean;
-  /** Settings → NOAA GRIB → "Server: Fetch new GRIB every 24 hours" (master switch) */
+  /** Settings → NOAA GRIB → "Server: Fetch new GRIB every 24 hours" (the server fetches nothing when off) */
   serverRefresh: boolean;
   /** Server agent status; null when not known (offline, not signed in) */
   status: TrackingStatus | null;
@@ -43,19 +43,24 @@ export function serverTrackingState(i: TrackingInput): TrackingState {
     message,
   });
 
+  // The tick is a setting of the plan: it can always be changed, signed in or not (off-grid)
   if (!i.signedIn) {
-    return state(false, false, false, () =>
-      'Sign in to a Sailing AI account to let the server track this passage with a new NOAA forecast every 24 hours from its departure.'
-    );
-  }
-  if (!i.serverRefresh && !i.checked) {
-    return state(false, false, false, () => 'Turned off in Settings → NOAA GRIB ("Server: Fetch new GRIB every 24 hours").');
+    return i.checked
+      ? state(true, false, true, () =>
+          'Saved with this plan. The server starts tracking it when the app is signed in to a Sailing AI account with a server connection; the plan works without it.'
+        )
+      : state(true, false, false, () =>
+          'Tick to have the server fetch a new NOAA GRIB (Settings → NOAA GRIB) every 24 hours from this passage’s departure and tell you when the plan should be updated. Needs a Sailing AI account: until you sign in, the tick is saved with the plan.'
+        );
   }
   if (!i.checked) {
     return state(true, false, false, () =>
       'Tick to let the server fetch a new NOAA GRIB (Settings → NOAA GRIB) every 24 hours from this passage’s departure and tell you when the plan should be updated.' +
         (other ? ` Ticking replaces the server’s tracking of "${other}".` : '')
     );
+  }
+  if (!i.serverRefresh) {
+    return state(true, false, true, () => 'Ticked, but "Server: Fetch new GRIB every 24 hours" is off in Settings → NOAA GRIB: the server fetches no new forecast.');
   }
   if (!s) return state(true, false, true, () => 'Ticked, but the server cannot be reached now: the tracking status is not known.');
   if (other) {
@@ -71,4 +76,12 @@ export function serverTrackingState(i: TrackingInput): TrackingState {
   return state(true, true, !!error, (when) =>
     `✓ The server is tracking this passage${s.lastGribCycle ? ` · NOAA GRIB ${s.lastGribCycle}` : ''}${s.nextGribAt ? ` · next ${when(s.nextGribAt)}` : ' · first GRIB shortly'}.${error}`
   );
+}
+
+/**
+ * A ticked plan the server does not track yet, while the server tracks nothing else: register
+ * it now (ticked offline or before signing in). Another passage is never replaced silently.
+ */
+export function needsRegistration(i: TrackingInput): boolean {
+  return i.checked && i.signedIn && !!i.status && !i.status.registered;
 }

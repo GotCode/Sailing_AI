@@ -3,11 +3,11 @@
 // "<passage>-<date>.log", and shows the 5 most recent entries in "Passage Log Entry".
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { AutoLoggingState, getPassageLogger } from '../services/passageLogger';
+import { AutoLoggingState, ensureLocationPermission, getPassageLogger, locationHelp } from '../services/passageLogger';
 import { PassageLogEntry, DEFAULT_LOG_INTERVAL_MIN, logFileName } from '../utils/passageLog';
 import { GPSCoordinates, Route } from '../types/sailing';
 import { ButtonRow, GroupBox } from './InnerTabs';
-import { reportError } from '../services/statusBus';
+import { reportError, reportStatus } from '../services/statusBus';
 
 interface Props {
   route: Route | null;
@@ -57,6 +57,10 @@ export default function AutoLoggingPanel({ route }: Props) {
     try {
       if (on) {
         const minutes = Math.max(1, parseInt(interval, 10) || DEFAULT_LOG_INTERVAL_MIN);
+        // Ask for location now, while the user is here: a timed entry cannot show the question
+        if (!(await ensureLocationPermission())) {
+          reportStatus('warning', 'Passage Auto Logging', `Location is not allowed: entries use the Sailing tab GPS tracking when it runs. ${locationHelp()}`);
+        }
         await logger.start(passageName, destination, minutes);
       } else {
         await logger.stop();
