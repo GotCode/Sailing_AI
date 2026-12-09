@@ -28,6 +28,7 @@ import {
   Route,
 } from '../types/sailing';
 import { calculateBearing, calculateDistance, recommendSailConfiguration } from '../utils/sailingCalculations';
+import { useMagneticVariation } from '../services/magneticVariation';
 import { getReefingRecommendation } from '../data/lagoon440Polar';
 import { getWindyService } from '../services/windyService';
 import { planRoute, fetchRouteCorridorWeather, replanRouteForStorm } from '../services/routePlanningService';
@@ -187,7 +188,9 @@ const SailingScreenEnhanced: React.FC = () => {
   const [trackingPosition, setTrackingPosition] = useState<GPSCoordinates | null>(null);
   // Boat heading while tracking: GPS course when moving, compass below 1 kt (gap G-14)
   const [gpsMotion, setGpsMotion] = useState<{ course: number | null; speedKts: number | null }>({ course: null, speedKts: null });
-  const compassHeading = useCompassHeading(trackingRunning);
+  // The device compass reads magnetic: the variation from Settings makes it true
+  const magneticVariation = useMagneticVariation();
+  const compassHeading = useCompassHeading(trackingRunning, magneticVariation ?? 0);
   const boatHeadingReading = selectBoatHeading({
     gpsCourse: gpsMotion.course,
     gpsSpeedKts: gpsMotion.speedKts,

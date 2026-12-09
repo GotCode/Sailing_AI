@@ -18,6 +18,7 @@ import { LayoutChangeEvent, StyleSheet, Text, TouchableOpacity, View } from 'rea
 import Svg, { Circle, G, Line, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 import { SailRecommendation } from '../types/sailing';
 import { getOptimalAngles } from '../utils/sailingCalculations';
+import { useMagneticVariation } from '../services/magneticVariation';
 import {
   hms,
   inReference,
@@ -29,6 +30,7 @@ import {
   windRoseModel,
   ON_TARGET_COLOR,
   OFF_TARGET_COLOR,
+  pointerLetterRadius,
 } from '../utils/windRose';
 
 interface SailingRoseProps {
@@ -55,7 +57,7 @@ interface SailingRoseProps {
    * keeps its own history of the wind directions it is given.
    */
   windHistory?: number[];
-  /** Magnetic variation, east positive; when given the T/M badge switches the reference */
+  /** Magnetic variation, east positive. Default: Settings → Passage → Magnetic variation */
   variation?: number;
   sailRecommendation?: SailRecommendation;
   waveHeight?: number;
@@ -69,6 +71,9 @@ const R_TRACK = 146; // outer grey track: A and T pointers, wind shift sectors
 const R_BEZEL = 126; // white numbered compass ring
 const R_INNER = 104; // light centre
 const HISTORY = 30;
+/** Catamaran outline (offsets from the centre, bow up) */
+const CAT = { hullOffset: 22, hullHalfWidth: 7, bow: -52, stern: 56, beam: -28, deck: -10, deckLength: 46, bowsprit: -66 };
+
 const WIDE = 600; // tiles beside the rose from this width
 
 const COLORS = {
@@ -148,7 +153,7 @@ const SailingRose: React.FC<SailingRoseProps> = ({
   waypointName,
   current,
   windHistory,
-  variation,
+  variation: variationProp,
   sailRecommendation,
   waveHeight,
   conditions,
@@ -156,7 +161,10 @@ const SailingRose: React.FC<SailingRoseProps> = ({
 }) => {
   const heading = norm(boatHeading);
   const twd = norm(windDirection ?? heading + trueWindAngle);
-  const [reference, setReference] = useState<'T' | 'M'>('T');
+  const savedVariation = useMagneticVariation();
+  const variation = variationProp ?? savedVariation;
+  // Magnetic once a variation is known (tap the badge for true)
+  const [reference, setReference] = useState<'T' | 'M'>('M');
   const [width, setWidth] = useState(0);
   const ref = variation === undefined ? 'T' : reference;
   const deg = (d: number) => String(inReference(d, ref, variation));
@@ -186,23 +194,27 @@ const SailingRose: React.FC<SailingRoseProps> = ({
     targetSpeed: mode === 'upwind' ? optimal.upwind.speed : optimal.downwind.speed,
   });
   const lay = m.laylines;
+  const hasSpeed = boatSpeed !== undefined || sog !== undefined;
 
   const pt = (r: number, bearing: number) => rosePoint(C, C, r, bearing, heading);
   // The compass ring: in M it shows magnetic degrees (magnetic 0 lies at true bearing = variation)
   const ringOffset = ref === 'M' ? variation ?? 0 : 0;
 
-  // A pointer shape on the outer track pointing at the boat, with its letter
+  // A pointer on the outer track pointing at the boat. Its letter sits on the pointer's axis at
+  // the triangle's centroid and turns with it, so it stays inside the pointer at any angle.
   const pointer = (bearing: number, color: string, letter: string, key: string) => {
-    const tip = pt(R_BEZEL + 1, bearing);
-    const l = pt(R_TRACK + 2, bearing - 6);
-    const r = pt(R_TRACK + 2, bearing + 6);
-    const t = pt(R_TRACK - 9, bearing);
+    const tip = pt(R_BEZEL - 2, bearing);
+    const l = pt(R_TRACK, bearing - 8);
+    const r = pt(R_TRACK, bearing + 8);
+    const t = pt(pointerLetterRadius(R_BEZEL - 2, R_TRACK, 8), bearing);
     return (
-      <G key={key}>
+      <G key={key} testID={`rose-pointer-${letter}`}>
         <Polygon points={`${tip.x},${tip.y} ${l.x},${l.y} ${r.x},${r.y}`} fill={color} stroke="#FFF" strokeWidth={1.5} />
-        <SvgText x={t.x} y={t.y + 4} fontSize={11} fontWeight="bold" fill="#FFF" textAnchor="middle">
-          {letter}
-        </SvgText>
+        <G rotation={bearing - heading} origin={`${t.x}, ${t.y}`}>
+          <SvgText x={t.x} y={t.y + 4} fontSize={11} fontWeight="bold" fill="#FFF" textAnchor="middle">
+            {letter}
+          </SvgText>
+        </G>
       </G>
     );
   };
@@ -271,9 +283,31 @@ const SailingRose: React.FC<SailingRoseProps> = ({
         {wedge('port', COLORS.port, 'port')}
         {wedge('starboard', COLORS.starboard, 'stbd')}
 
-        {/* Boat: hull outline, bow up */}
-        <Path d={`M ${C} ${C - 70} Q ${C + 26} ${C - 20} ${C + 16} ${C + 70}`} stroke="#9E9E9E" strokeWidth={2.5} fill="none" />
-        <Path d={`M ${C} ${C - 70} Q ${C - 26} ${C - 20} ${C - 16} ${C + 70}`} stroke="#9E9E9E" strokeWidth={2.5} fill="none" />
+        {/* Boat: catamaran seen from above, bow up; the bowsprit on the centre line marks the heading */}
+        <G testID="rose-catamaran">
+          {[-1, 1].map((side) => {
+            const hx = C + side * CAT.hullOffset;
+            const w = CAT.hullHalfWidth;
+            return (
+              <Path
+                key={`hull${side}`}
+                d={`M ${hx} ${C + CAT.bow} Q ${hx + w} ${C + CAT.bow + 22} ${hx + w} ${C - 5} L ${hx + w - 1} ${C + CAT.stern} L ${hx - w + 1} ${C + CAT.stern} L ${hx - w} ${C - 5} Q ${hx - w} ${C + CAT.bow + 22} ${hx} ${C + CAT.bow} Z`}
+                fill="#E3E7EC"
+                stroke="#7A828C"
+                strokeWidth={1.5}
+              />
+            );
+          })}
+          {/* Trampoline between the forward beam and the bridge deck */}
+          <Rect x={C - CAT.hullOffset + CAT.hullHalfWidth} y={C + CAT.beam} width={2 * (CAT.hullOffset - CAT.hullHalfWidth)} height={CAT.deck - CAT.beam} fill="#CFD8DC" fillOpacity={0.6} stroke="#7A828C" strokeWidth={0.8} strokeDasharray="2,2" />
+          {/* Bridge deck and cabin */}
+          <Rect x={C - CAT.hullOffset + CAT.hullHalfWidth} y={C + CAT.deck} width={2 * (CAT.hullOffset - CAT.hullHalfWidth)} height={CAT.deckLength} rx={3} fill="#E3E7EC" stroke="#7A828C" strokeWidth={1.5} />
+          <Rect x={C - 9} y={C + CAT.deck + 4} width={18} height={CAT.deckLength - 14} rx={4} fill="#B0BEC5" />
+          {/* Forward beam and bowsprit on the centre line */}
+          <Line x1={C - CAT.hullOffset} y1={C + CAT.beam} x2={C + CAT.hullOffset} y2={C + CAT.beam} stroke="#7A828C" strokeWidth={2.5} />
+          <Line x1={C} y1={C + CAT.beam} x2={C} y2={C + CAT.bowsprit} stroke="#455A64" strokeWidth={3} strokeLinecap="round" />
+          <Circle cx={C} cy={C + CAT.bowsprit} r={2.5} fill="#455A64" />
+        </G>
 
 
         {/* Current: set and drift at the centre */}
@@ -303,8 +337,9 @@ const SailingRose: React.FC<SailingRoseProps> = ({
         {wpt ? <Circle cx={wpt.x} cy={wpt.y} r={6} fill={COLORS.waypoint} stroke="#5D4037" strokeWidth={1} /> : null}
 
         {/* True (T) and apparent (A) wind pointers on the outer track */}
+        {/* A needs the boat's speed (without it the apparent wind is the true wind); T on top */}
+        {hasSpeed ? pointer(heading + m.awa, COLORS.apparent, 'A', 'apparent') : null}
         {pointer(twd, m.trueColor, 'T', 'true')}
-        {pointer(heading + m.awa, COLORS.apparent, 'A', 'apparent')}
 
         {/* Heading box at the top */}
         <Rect x={C - 26} y={2} width={52} height={22} rx={3} fill="#FFFFFF" stroke="#1A1A1A" strokeWidth={1.5} />
@@ -339,7 +374,9 @@ const SailingRose: React.FC<SailingRoseProps> = ({
       small: m.status.mode === 'free' ? 'Free leg' : m.status.onTarget ? `${m.status.mode} · on target` : `${m.status.mode} · ${m.status.offBy}° off`,
       testID: 'rose-target',
     },
-    { label: 'AWA', unit: '°', value: String(Math.abs(m.awa)), color: '#64B5F6', small: `AWS ${m.aws} kn` },
+    hasSpeed
+      ? { label: 'AWA', unit: '°', value: String(Math.abs(m.awa)), color: '#64B5F6', small: `AWS ${m.aws} kn` }
+      : { label: 'AWA', unit: '°', value: '—', small: 'needs boat speed' },
     { label: 'TWS', unit: 'kn', value: windSpeed.toFixed(1) },
     { label: 'TWD', unit: `°${ref}`, value: deg(twd) },
   ];

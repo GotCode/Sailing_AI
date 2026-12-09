@@ -11,23 +11,26 @@ interface Props {
   max: number;
   step?: number;
   unit?: string;
+  /** Decimal places shown (e.g. 1 for 2.0) */
+  decimals?: number;
   accessibilityLabel: string;
   testID?: string;
 }
 
 export { clampStep };
 
-export default function NumberStepper({ value, onChange, min, max, step = 1, unit, accessibilityLabel, testID }: Props) {
-  const [text, setText] = useState(String(value));
+export default function NumberStepper({ value, onChange, min, max, step = 1, unit, decimals, accessibilityLabel, testID }: Props) {
+  const fmt = (v: number) => (decimals === undefined ? String(v) : v.toFixed(decimals));
+  const [text, setText] = useState(fmt(value));
   const inputRef = useRef<any>(null);
   const latest = useRef(value);
   latest.current = value;
 
-  useEffect(() => setText(String(value)), [value]);
+  useEffect(() => setText(fmt(value)), [value]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (v: number) => {
     const next = clampStep(v, min, max, step, latest.current);
-    setText(String(next));
+    setText(fmt(next));
     if (next !== latest.current) onChange(next);
   };
 

@@ -147,3 +147,62 @@ describe('v3.1.2 small UI changes', () => {
     expect(s.indexOf('testID="about-copyright"')).toBeGreaterThan(s.indexOf('<DisclaimerSummary />'));
   });
 });
+
+describe('v3.1.2 magnetic variation, pointer letters and catamaran', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const AsyncStorage = require('@react-native-async-storage/async-storage').default;
+  const mv = require('../../src/services/magneticVariation');
+  const { pointerLetterRadius } = require('../../src/utils/windRose');
+
+  beforeEach(async () => AsyncStorage.clear());
+
+  it('AT-V312-11 Settings has a magnetic variation of 0.0-5.0° East or West in a scroll edit box', async () => {
+    expect(await mv.loadMagneticVariation()).toBeNull(); // not set: true bearings only
+    expect(mv.normalizeVariation({ degrees: 7.36, direction: 'E' })).toEqual({ degrees: 5, direction: 'E' });
+    expect(mv.normalizeVariation({ degrees: -2 } as any)).toEqual({ degrees: 0, direction: 'W' });
+    expect(mv.normalizeVariation({ degrees: 2.34, direction: 'W' })).toEqual({ degrees: 2.3, direction: 'W' });
+    const changes: unknown[] = [];
+    const off = mv.onMagneticVariationChanged((v: unknown) => changes.push(v));
+    await mv.saveMagneticVariation({ degrees: 0.7, direction: 'W' });
+    expect(await mv.loadMagneticVariation()).toEqual({ degrees: 0.7, direction: 'W' });
+    expect(mv.signedVariation({ degrees: 0.7, direction: 'W' })).toBe(-0.7);
+    expect(mv.signedVariation({ degrees: 3, direction: 'E' })).toBe(3);
+    await mv.clearMagneticVariation();
+    expect(changes).toEqual([{ degrees: 0.7, direction: 'W' }, null]);
+    off();
+    const group = read('src/components/MagneticVariationGroup.tsx');
+    expect(group).toContain('title="Magnetic variation setting"');
+    expect(group).toMatch(/<NumberStepper[\s\S]*min=\{VARIATION_MIN\}[\s\S]*max=\{VARIATION_MAX\}[\s\S]*step=\{VARIATION_STEP\}[\s\S]*decimals=\{1\}/);
+    expect([mv.VARIATION_MIN, mv.VARIATION_MAX, mv.VARIATION_STEP]).toEqual([0, 5, 0.1]);
+    expect(read('src/screens/SettingsScreen.tsx')).toContain('<MagneticVariationGroup />');
+  });
+
+  it('AT-V312-12 the variation corrects the device compass and gives °M in the wind rose', () => {
+    expect(read('src/screens/SailingScreenEnhanced.tsx')).toContain('useCompassHeading(trackingRunning, magneticVariation ?? 0)');
+    const rose = read('src/components/SailingRose.tsx');
+    expect(rose).toContain('const variation = variationProp ?? savedVariation;');
+    expect(inReference(344, 'M', -0.7)).toBe(345); // 0.7°W: magnetic = true + 0.7
+  });
+
+  it('AT-V312-13 the T and A letters sit on the pointer axis at its centroid and turn with it', () => {
+    // Tip at 124, base at 146 with ±8°: centroid between them, nearer the base
+    const r = pointerLetterRadius(124, 146, 8);
+    expect(r).toBeGreaterThan(124);
+    expect(r).toBeLessThan(146);
+    expect(r).toBeCloseTo((124 + 2 * 146 * Math.cos((8 * Math.PI) / 180)) / 3, 6);
+    const rose = read('src/components/SailingRose.tsx');
+    expect(rose).toContain('pt(pointerLetterRadius(R_BEZEL - 2, R_TRACK, 8), bearing)');
+    expect(rose).toContain('<G rotation={bearing - heading} origin={`${t.x}, ${t.y}`}>');
+    // T is drawn last (on top); A only with a boat speed, else it would just cover T
+    expect(rose.indexOf("pointer(twd, m.trueColor, 'T', 'true')")).toBeGreaterThan(rose.indexOf("pointer(heading + m.awa"));
+    expect(rose).toContain("hasSpeed ? pointer(heading + m.awa, COLORS.apparent, 'A', 'apparent') : null");
+  });
+
+  it('AT-V312-14 the boat is drawn as a catamaran with the bowsprit on the centre line', () => {
+    const rose = read('src/components/SailingRose.tsx');
+    expect(rose).toContain('testID="rose-catamaran"');
+    expect(rose).toContain('[-1, 1].map((side)'); // two hulls
+    expect(rose).toContain('x1={C} y1={C + CAT.beam} x2={C} y2={C + CAT.bowsprit}'); // bowsprit on the centre line
+    expect(rose).toMatch(/bowsprit: -66/); // ahead of the bows (-52): the bowsprit is the forward-most point
+  });
+});

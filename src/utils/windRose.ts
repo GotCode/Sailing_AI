@@ -254,3 +254,9 @@ export function hms(hours: number): string {
 export function variationText(variation: number): string {
   return `${Math.abs(variation).toFixed(1)}°${variation < 0 ? 'W' : 'E'}`;
 }
+
+/** Radius of a pointer's centroid: tip at rTip, base (half-width `halfDeg`) at rBase */
+export function pointerLetterRadius(rTip: number, rBase: number, halfDeg: number): number {
+  // Base corners lie at rBase off-axis; their projection on the axis is rBase·cos(halfDeg)
+  return (rTip + 2 * rBase * Math.cos((halfDeg * Math.PI) / 180)) / 3;
+}

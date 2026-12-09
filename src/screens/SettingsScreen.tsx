@@ -24,6 +24,7 @@ import { DEFAULT_SEA_ROOM_NM, SEA_ROOM_MAX_NM, SEA_ROOM_MIN_NM } from '../utils/
 import { DisclaimerSummary } from '../components/Disclaimer';
 import InnerTabs from '../components/InnerTabs';
 import PassageSettingsGroup from '../components/PassageSettingsGroup';
+import MagneticVariationGroup from '../components/MagneticVariationGroup';
 import AIAgentParameters from '../components/AIAgentParameters';
 
 const WINDY_API_KEY_STORAGE = 'windy_api_key';
@@ -216,6 +217,7 @@ const SettingsScreen: React.FC = () => {
           render: () => (
             <View>
               <PassageSettingsGroup />
+              <MagneticVariationGroup />
             </View>
           ),
         },
