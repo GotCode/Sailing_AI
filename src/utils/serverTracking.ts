@@ -22,6 +22,12 @@ export interface TrackingInput {
   /** Server agent status; null when not known (offline, not signed in) */
   status: TrackingStatus | null;
   routeId: string;
+  /** The app runs in demo mode: there is no Sailing AI server */
+  demo?: boolean;
+  /** A Sailing AI server answers; null while not checked yet */
+  serverReachable?: boolean | null;
+  /** The server's address for messages */
+  serverHost?: string;
 }
 
 export interface TrackingState {
@@ -30,13 +36,49 @@ export interface TrackingState {
   tracking: boolean;
   warning: boolean;
   message: (when: (iso?: string) => string) => string;
+  /**
+   * Safety warning shown prominently when the server is not tracking the passage (v3.1.3):
+   * 'danger' when the plan is ticked, 'caution' when server tracking is not available at all.
+   */
+  alert: { level: 'danger' | 'caution'; text: string } | null;
+}
+
+/** Why the server cannot track a passage now, or null when it can */
+export function serverUnavailableReason(i: TrackingInput): string | null {
+  if (i.demo) return 'The app runs in demo mode: there is no Sailing AI server.';
+  if (i.serverReachable === false) return `No Sailing AI server answers${i.serverHost ? ` at ${i.serverHost}` : ''} (not running, or no connection).`;
+  if (!i.signedIn) return 'The app is not signed in to a Sailing AI account.';
+  if (!i.status) return 'The Sailing AI server cannot be reached now.';
+  return null;
+}
+
+const SELF_CHECK =
+  'No new NOAA forecast and no plan-update alerts will come from the server: check the forecast yourself before departure and regularly during the passage.';
+
+/** The safety warning for the plan */
+export function trackingAlert(i: TrackingInput, tracking: boolean): TrackingState['alert'] {
+  const reason = serverUnavailableReason(i);
+  if (i.checked && !tracking) {
+    const why = reason ?? (i.serverRefresh ? 'The server is tracking another passage, or stopped tracking this one.' : '"Server: Fetch new GRIB every 24 hours" is off in Settings → NOAA GRIB.');
+    return { level: 'danger', text: `⚠ The server is NOT tracking this passage. ${why} ${SELF_CHECK}` };
+  }
+  if (i.checked && tracking && !i.serverRefresh) {
+    return { level: 'danger', text: `⚠ "Server: Fetch new GRIB every 24 hours" is off in Settings → NOAA GRIB. ${SELF_CHECK}` };
+  }
+  if (!i.checked && reason) return { level: 'caution', text: `⚠ Server tracking and monitoring are not available. ${reason} ${SELF_CHECK}` };
+  return null;
 }
 
 export function serverTrackingState(i: TrackingInput): TrackingState {
+  const st = baseTrackingState(i);
+  return { ...st, alert: trackingAlert(i, st.tracking) };
+}
+
+function baseTrackingState(i: TrackingInput): Omit<TrackingState, 'alert'> {
   const s = i.status;
   const mine = !!s?.registered && s.routeId === i.routeId;
   const other = !!s?.registered && s.routeId !== i.routeId ? s.name ?? 'another passage' : null;
-  const state = (canToggle: boolean, tracking: boolean, warning: boolean, message: TrackingState['message']): TrackingState => ({
+  const state = (canToggle: boolean, tracking: boolean, warning: boolean, message: TrackingState['message']): Omit<TrackingState, 'alert'> => ({
     canToggle,
     tracking,
     warning,

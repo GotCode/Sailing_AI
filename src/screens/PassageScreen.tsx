@@ -139,6 +139,9 @@ export default function PassageScreen() {
       setActive(withChecklist);
       opLog('route', 'Make Active Passage', route.name);
       // Ticked "Server agent: new NOAA forecast": keep the server's tracking in step with it
+      if (withChecklist.serverNoaaTracking && !agentAvailable()) {
+        reportStatus('warning', 'Server agent', 'Active passage is NOT tracked by the server (no Sailing AI server or not signed in): check the forecast yourself during the passage.');
+      }
       if (withChecklist.serverNoaaTracking && agentAvailable()) {
         loadNoaaGribSettings()
           .then((grib) => registerAgentPassage(agentPassageBody(withChecklist, grib)))

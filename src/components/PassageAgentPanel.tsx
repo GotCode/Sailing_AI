@@ -16,13 +16,16 @@ import {
   AgentStatus,
   getAgentStatus,
   registerAgentPassage,
+  serverHost,
+  serverReachable,
   stopAgentPassage,
 } from '../services/passageAgentClient';
+import { DEMO_MODE } from '../config/api';
 import { loadNoaaGribSettings, NoaaGribSettings } from '../services/noaaGribSettings';
 import { replanPassage } from '../services/passageReplan';
 import { errorMessage, reportError, reportStatus } from '../services/statusBus';
 import { formatUtc } from '../utils/sun';
-import { needsRegistration, serverTrackingState } from '../utils/serverTracking';
+import { needsRegistration, serverTrackingState, serverUnavailableReason } from '../utils/serverTracking';
 
 const when = (iso?: string | Date) => (iso ? formatUtc(new Date(iso)) : '—');
 
@@ -36,10 +39,12 @@ export default function PassageAgentPanel({ route, onRouteChange }: Props) {
   const [status, setStatus] = useState<AgentStatus | null>(null);
   const [grib, setGrib] = useState<NoaaGribSettings | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [reachable, setReachable] = useState<boolean | null>(null);
   const signedIn = agentAvailable();
 
   const refresh = useCallback(async () => {
     loadNoaaGribSettings().then(setGrib).catch(() => setGrib(null));
+    if (!DEMO_MODE) serverReachable().then(setReachable);
     if (!agentAvailable()) return;
     try {
       setStatus(await getAgentStatus());
@@ -58,6 +63,9 @@ export default function PassageAgentPanel({ route, onRouteChange }: Props) {
     serverRefresh: grib?.serverRefresh ?? true,
     status,
     routeId: route.id,
+    demo: DEMO_MODE,
+    serverReachable: reachable,
+    serverHost: serverHost(),
   };
   const state = serverTrackingState(input);
 
@@ -82,7 +90,11 @@ export default function PassageAgentPanel({ route, onRouteChange }: Props) {
       if (on && !agentAvailable()) {
         // Off-grid / not signed in: keep the choice with the plan; it is sent later
         await onRouteChange({ ...route, serverNoaaTracking: true });
-        reportStatus('info', 'Server agent', 'Saved with the plan: sent to the server when the app is signed in to a Sailing AI account');
+        reportStatus(
+          'warning',
+          'Server agent',
+          `Saved with the plan, but the server is NOT tracking it: ${serverUnavailableReason(input) ?? 'not signed in.'} Check the forecast yourself.`
+        );
       } else if (on) {
         const body = agentPassageBody(route, await loadNoaaGribSettings());
         const next = await registerAgentPassage(body);
@@ -154,6 +166,15 @@ export default function PassageAgentPanel({ route, onRouteChange }: Props) {
         </GroupBox>
       ) : null}
 
+      {state.alert ? (
+        <View
+          style={[styles.alert, state.alert.level === 'danger' ? styles.alertDanger : styles.alertCaution]}
+          accessibilityRole="alert"
+          testID="server-tracking-alert"
+        >
+          <Text style={[styles.alertText, state.alert.level === 'danger' ? styles.alertDangerText : styles.alertCautionText]}>{state.alert.text}</Text>
+        </View>
+      ) : null}
       <View style={styles.row}>
         <TouchableOpacity
           style={[styles.check, !state.canToggle && styles.checkOff]}
@@ -185,6 +206,12 @@ const styles = StyleSheet.create({
   label: { fontSize: 14, fontWeight: '600', color: '#1F3A5F' },
   note: { fontSize: 11, color: '#666', marginTop: 2, fontStyle: 'italic' },
   warn: { color: '#E65100', fontStyle: 'normal' },
+  alert: { borderWidth: 1, borderRadius: 6, padding: 8, marginBottom: 6 },
+  alertDanger: { backgroundColor: '#FFEBEE', borderColor: '#E53935' },
+  alertCaution: { backgroundColor: '#FFF8E1', borderColor: '#FFB300' },
+  alertText: { fontSize: 13, fontWeight: '600' },
+  alertDangerText: { color: '#B71C1C' },
+  alertCautionText: { color: '#8D6E00' },
   updateBox: { marginBottom: 8, borderColor: '#FFB74D', backgroundColor: '#FFF8E1' },
   updateText: { fontSize: 13, fontWeight: '600', color: '#E65100' },
   small: { fontSize: 12, color: '#555', marginTop: 3 },

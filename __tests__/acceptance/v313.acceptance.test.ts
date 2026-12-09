@@ -89,6 +89,28 @@ describe('v3.1.3 Passage Plan', () => {
     expect(serverTrackingState({ ...base, checked: true }).message(when)).toContain('cannot be reached');
   });
 
+  it('AT-V313-06 safety: a clear warning whenever the server is not tracking the passage, with the reason', () => {
+    // Ticked, no server running
+    const none = serverTrackingState({ ...base, checked: true, signedIn: false, serverReachable: false, serverHost: 'localhost:3000' });
+    expect(none.alert?.level).toBe('danger');
+    expect(none.alert?.text).toContain('The server is NOT tracking this passage. No Sailing AI server answers at localhost:3000');
+    expect(none.alert?.text).toContain('check the forecast yourself');
+    // Not ticked, but no server: server tracking is not available
+    expect(serverTrackingState({ ...base, signedIn: false, serverReachable: false }).alert?.level).toBe('caution');
+    expect(serverTrackingState({ ...base, demo: true }).alert?.text).toContain('demo mode');
+    expect(serverTrackingState({ ...base, signedIn: false, serverReachable: true }).alert?.text).toContain('not signed in');
+    expect(serverTrackingState({ ...base, checked: true }).alert?.text).toContain('cannot be reached'); // signed in, no answer
+    expect(serverTrackingState({ ...base, checked: true, status: { registered: true, routeId: 'r9' } }).alert?.level).toBe('danger');
+    expect(serverTrackingState({ ...base, checked: true, serverRefresh: false, status: { registered: true, routeId: 'r1' } }).alert?.text).toContain('is off in Settings');
+    // Tracking: no warning; server fine and unticked: no warning
+    expect(serverTrackingState({ ...base, checked: true, serverReachable: true, status: { registered: true, routeId: 'r1' } }).alert).toBeNull();
+    expect(serverTrackingState({ ...base, serverReachable: true, status: { registered: false } }).alert).toBeNull();
+    const panel = read('src/components/PassageAgentPanel.tsx');
+    expect(panel).toContain('testID="server-tracking-alert"');
+    expect(panel).toContain('accessibilityRole="alert"');
+    expect(read('src/screens/PassageScreen.tsx')).toContain('Active passage is NOT tracked by the server');
+  });
+
   it('AT-V313-05 a plan ticked offline is sent to the server once signed in; another passage is not replaced silently', () => {
     expect(needsRegistration({ ...base, checked: true, status: { registered: false } })).toBe(true);
     expect(needsRegistration({ ...base, checked: true, signedIn: false, status: null })).toBe(false);

@@ -79,6 +79,25 @@ export function agentPassageBody(route: Route, grib: NoaaGribSettings, now = new
   };
 }
 
+/** Does a Sailing AI server answer (GET /api/health)? false when none runs or it is out of reach */
+export async function serverReachable(timeoutMs = 5000): Promise<boolean> {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const t = setTimeout(() => ctrl?.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${API_URL}/health`, { signal: ctrl?.signal as any });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** The server's address for messages, e.g. "localhost:3000" */
+export function serverHost(): string {
+  return API_URL.replace(/^https?:\/\//, '').replace(/\/api\/?$/, '');
+}
+
 export function agentAvailable(): boolean {
   return !!getSession() && isCloudEnabled();
 }
