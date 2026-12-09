@@ -354,9 +354,13 @@ ${EXAMPLE_DISCLAIMER}`);
       useEngine,
     };
 
-    // Validate daylight arrival
+    // Daylight arrival matters only at the final waypoint (End Point), not on the way (v3.1 #3)
+    const waypoints = currentRoute?.waypoints ?? [];
+    const isFinal = editingWaypoint
+      ? waypoints.length > 0 && waypoints[waypoints.length - 1].id === editingWaypoint.id
+      : true; // a new waypoint is added at the end of the route
     const daylightCheck = validateDaylightArrival(waypoint, { latitude: lat, longitude: lon });
-    if (!daylightCheck.isValid && waypoint.estimatedArrival) {
+    if (isFinal && !daylightCheck.isValid && waypoint.estimatedArrival) {
       Alert.alert(
         'Daylight Warning',
         daylightCheck.message || 'Arrival outside daylight hours',

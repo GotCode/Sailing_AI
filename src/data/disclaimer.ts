@@ -72,4 +72,7 @@ export const DISCLAIMER_SECTIONS: DisclaimerSection[] = [
   },
 ];
 
-export const DISCLAIMER_COPYRIGHT = '(c) 2025 Code4Food';
+export const DISCLAIMER_COPYRIGHT = '(C) 2025,2026 Code4Food';
+
+/** Copyright line in Settings → About (centred) */
+export const COPYRIGHT_TEXT = '(C) 2025,2026 copyrights, created by Code4Food for those who love sailing, Enjoyed!';

@@ -418,9 +418,9 @@ describe('G-27: keyless forecast and GRIB download for the route', () => {
         };
       },
     });
-    expect(calledUrl).toMatch(/\/weather\/gfs-grib\?south=[\d.]+&north=[\d.]+&west=[\d.]+&east=[\d.]+&hours=72$/);
+    expect(calledUrl).toMatch(/\/weather\/gfs-grib\?south=[\d.]+&north=[\d.]+&west=[\d.]+&east=[\d.]+&hours=72&res=0p(25|50)&vars=wind[\w,]*$/); // v3.1: NOAA filter resolution and variables
     expect(result.cycle).toBe('2026-12-06T12Z');
-    expect(getGribSummary()).toMatchObject({ origin: 'noaa-gfs', name: 'NOAA GFS 2026-12-06T12Z' });
+    expect(getGribSummary()).toMatchObject({ origin: 'noaa-gfs', name: 'NOAA GFS 0.25° 2026-12-06T12Z' });
     setSession(null);
     await clearGrib();
   });

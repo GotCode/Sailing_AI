@@ -12,7 +12,7 @@ import {
 } from '../types/sailing';
 import { getPointForecast } from './weatherSource';
 import { describePlanB, nearestPlanB } from '../utils/planB';
-import { calculateDistance, calculateBearing, evaluateStormTactic } from '../utils/sailingCalculations';
+import { calculateDistance, calculateBearing, evaluateStormTactic, DEFAULT_SEA_ROOM_NM } from '../utils/sailingCalculations';
 import { sendWeatherAlert } from './notificationApi';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { formatCoordsDM } from '../utils/coordinateParser';
@@ -75,7 +75,7 @@ const DEFAULT_STORM_CONFIG: StormHandlingConfig = {
   hasParachuteSeaAnchor: false,
   hasJordanSeriesDrogue: false,
   autopilotReliable: true,
-  defaultSeaRoomNm: 50,
+  defaultSeaRoomNm: DEFAULT_SEA_ROOM_NM,
 };
 
 export interface MonitoringConfig {

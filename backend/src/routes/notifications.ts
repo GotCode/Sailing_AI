@@ -108,7 +108,7 @@ async function sendOnChannel(
   }
 }
 
-interface PushResult {
+export interface PushResult {
   success: boolean;
   sent: number;
   tickets: ExpoPushTicket[];
@@ -120,7 +120,7 @@ interface PushResult {
  * tokens that aren't valid Expo tokens, and tokens Expo reports as DeviceNotRegistered
  * (app uninstalled / token rotated), are removed from the user.
  */
-async function sendPushToUser(user: IUser, build: (to: string) => ExpoPushMessage): Promise<PushResult> {
+export async function sendPushToUser(user: IUser, build: (to: string) => ExpoPushMessage): Promise<PushResult> {
   const stale = new Set<string>(user.pushTokens.filter((t) => !Expo.isExpoPushToken(t)));
   const messages = user.pushTokens.filter((t) => Expo.isExpoPushToken(t)).map(build);
   const tickets: ExpoPushTicket[] = [];

@@ -19,6 +19,8 @@ import { parseTrustProxy } from './config/trustProxy';
 import { findConfigProblems } from './config/env';
 import passkeyRoutes from './routes/passkeys';
 import wellKnownRoutes from './routes/wellKnown';
+import agentRoutes from './routes/agent';
+import { startPassageAgent } from './services/passageAgent';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -57,6 +59,7 @@ app.use('/api/routes', routeRoutes);
 app.use('/api/weather', weatherRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/polars', polarRoutes);
+app.use('/api/agent', agentRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
@@ -113,6 +116,9 @@ export const startServer = async () => {
     app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
     });
+
+    // Passage agent: storm and hurricane warnings, new NOAA GRIB every 24 h (v3.1)
+    startPassageAgent();
   } catch (error) {
     console.error('Failed to start server:', error);
     process.exit(1);

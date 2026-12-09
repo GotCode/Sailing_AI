@@ -16,6 +16,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getWindyService, initializeWindyService } from '../services/windyService';
 import { StormHandlingConfig } from '../types/sailing';
 import { APP_VERSION } from '../utils/appVersion';
+import { COPYRIGHT_TEXT } from '../data/disclaimer';
+import NumberStepper from '../components/NumberStepper';
+import NoaaGribSettingsGroup from '../components/NoaaGribSettingsGroup';
+import WeatherAgentSettingsGroup from '../components/WeatherAgentSettingsGroup';
+import OperationLogSettings from '../components/OperationLogSettings';
+import { DEFAULT_SEA_ROOM_NM, SEA_ROOM_MAX_NM, SEA_ROOM_MIN_NM } from '../utils/sailingCalculations';
 import { DisclaimerSummary } from '../components/Disclaimer';
 import InnerTabs from '../components/InnerTabs';
 import PassageSettingsGroup from '../components/PassageSettingsGroup';
@@ -46,7 +52,7 @@ const SettingsScreen: React.FC = () => {
     hasParachuteSeaAnchor: false,
     hasJordanSeriesDrogue: false,
     autopilotReliable: true,
-    defaultSeaRoomNm: 50,
+    defaultSeaRoomNm: DEFAULT_SEA_ROOM_NM,
   });
 
   // Load saved settings on mount
@@ -337,6 +343,16 @@ const SettingsScreen: React.FC = () => {
           ),
         },
         {
+          key: 'noaa',
+          label: 'NOAA GRIB',
+          render: () => <NoaaGribSettingsGroup />,
+        },
+        {
+          key: 'weather-agent',
+          label: 'Weather Agent',
+          render: () => <WeatherAgentSettingsGroup />,
+        },
+        {
           key: 'export',
           label: 'Route Export',
           render: () => (
@@ -439,14 +455,15 @@ const SettingsScreen: React.FC = () => {
             <Text style={styles.stormLabel}>Default Sea Room (nm)</Text>
             <Text style={styles.stormHint}>Available distance downwind before land</Text>
           </View>
-          <TextInput
-            style={styles.input}
-            value={stormConfig.defaultSeaRoomNm.toString()}
-            onChangeText={(text) => {
-              const nm = parseInt(text) || 50;
-              saveStormConfig({ ...stormConfig, defaultSeaRoomNm: Math.max(5, nm) });
-            }}
-            keyboardType="numeric"
+          <NumberStepper
+            value={stormConfig.defaultSeaRoomNm}
+            onChange={(nm) => saveStormConfig({ ...stormConfig, defaultSeaRoomNm: nm })}
+            min={SEA_ROOM_MIN_NM}
+            max={SEA_ROOM_MAX_NM}
+            step={1}
+            unit="nm"
+            accessibilityLabel="Default sea room in nautical miles"
+            testID="sea-room-stepper"
           />
         </View>
 
@@ -464,6 +481,11 @@ const SettingsScreen: React.FC = () => {
           ),
         },
         {
+          key: 'oplog',
+          label: 'Operation Log',
+          render: () => <OperationLogSettings />,
+        },
+        {
           key: 'about',
           label: 'About',
           render: () => (
@@ -476,7 +498,7 @@ const SettingsScreen: React.FC = () => {
           Features include route planning, AI-powered weather monitoring, polar diagrams, and sail configuration recommendations.
         </Text>
         <Text style={styles.version}>Version {APP_VERSION}</Text>
-        <Text style={styles.copyright}>(c) 2025 copyrights, created by Code4Food, Enjoyed!</Text>
+        <Text style={styles.copyright} testID="about-copyright">{COPYRIGHT_TEXT}</Text>
         <DisclaimerSummary />
       </View>
 
@@ -628,9 +650,11 @@ const styles = StyleSheet.create({
     color: '#999',
   },
   copyright: {
-    fontSize: 12,
-    color: '#666',
-    marginTop: 4,
+    fontSize: 13,
+    color: '#444',
+    marginTop: 10,
+    textAlign: 'center',
+    alignSelf: 'stretch',
   },
   formatOptions: {
     marginVertical: 12,

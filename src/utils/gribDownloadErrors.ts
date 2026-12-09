@@ -5,6 +5,7 @@
  * before losing coverage. Each failure is classified (what step failed), explained (why it
  * usually happens) and given a remedy, plus the technical facts (server, area, HTTP status).
  */
+import { NOAA_GRIBFILTER_PAGE } from './noaaGribFilter';
 
 export type GribFailureKind =
   | 'not-signed-in'
@@ -18,6 +19,7 @@ export type GribFailureKind =
   | 'server-error'
   | 'empty'
   | 'invalid-grib'
+  | 'direct-on-web'
   | 'unknown';
 
 export interface GribFailureContext {
@@ -32,6 +34,13 @@ export interface GribFailureContext {
   apiUrl?: string;
   area?: { south: number; north: number; west: number; east: number };
   hours?: number;
+  /** NOAA GRIB filter details (v3.1 #9) */
+  resolution?: string;
+  variables?: string[];
+  /** 'direct': fetched from NOAA by the device itself */
+  via?: 'server' | 'direct';
+  /** NOAA GRIB filter URL of the first step, for a manual download */
+  filterUrl?: string;
 }
 
 export interface GribFailureExplanation {
@@ -86,7 +95,11 @@ export function saildocsRequest(area?: GribFailureContext['area'], hours = 120):
 }
 
 function alternatives(ctx: GribFailureContext): string {
-  return `Alternative: e-mail "${saildocsRequest(ctx.area, ctx.hours)}" to query@saildocs.com, then load the GRIB you receive with "Import GRIB file".`;
+  return (
+    `Alternative: download it by hand from the NOAA GRIB filter, ${NOAA_GRIBFILTER_PAGE} (pick the newest gfs run, ` +
+    `UGRD/VGRD at 10 m above ground, GUST and PRMSL, tick "Sub Region" for the route area, then "Start Download"), ` +
+    `or e-mail "${saildocsRequest(ctx.area, ctx.hours)}" to query@saildocs.com; load the file with "Import GRIB file".`
+  );
 }
 
 export function explainGribFailure(ctx: GribFailureContext): GribFailureExplanation {
@@ -100,6 +113,10 @@ export function explainGribFailure(ctx: GribFailureContext): GribFailureExplanat
     );
   }
   if (ctx.hours) technical.push(`Forecast length: ${ctx.hours} h`);
+  if (ctx.resolution) technical.push(`Resolution: ${ctx.resolution.replace('p', '.')}°`);
+  if (ctx.variables?.length) technical.push(`Variables: ${ctx.variables.join(', ')}`);
+  if (ctx.via) technical.push(`Downloaded by: ${ctx.via === 'direct' ? 'this device, from NOAA' : 'the Sailing AI server'}`);
+  if (ctx.filterUrl) technical.push(`NOAA filter: ${ctx.filterUrl}`);
   if (ctx.status !== undefined) technical.push(`HTTP status: ${ctx.status}`);
   if (ctx.serverMessage) technical.push(`Server said: ${ctx.serverMessage}`);
   const cause = causeText(ctx.cause);
@@ -210,6 +227,18 @@ export function explainGribFailure(ctx: GribFailureContext): GribFailureExplanat
         what: 'A file was downloaded, but it is not a GRIB this app can read, or holds no wind data for the area.',
         why: 'The download was cut short, or a proxy / captive portal (marina Wi-Fi login page) answered instead of the server.',
         fix: ['Open a web page to finish any Wi-Fi login, then try again.', ALTERNATIVES],
+        technical,
+      };
+    case 'direct-on-web':
+      return {
+        kind,
+        title: 'NOAA does not allow downloads from a web browser',
+        what: 'Settings → NOAA GRIB is set to download directly from NOAA, which only works in the phone app.',
+        why: 'NOAA NOMADS does not allow web pages to fetch its files (no CORS), so the browser blocks the request.',
+        fix: [
+          'In Settings → NOAA GRIB, set "Download through" to "Sailing AI server", or use the phone app.',
+          ALTERNATIVES,
+        ],
         technical,
       };
     default:
