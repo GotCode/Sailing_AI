@@ -182,7 +182,15 @@ describe('v3.1 #10 Compare Routes', () => {
   it('AT-V31-19 the comparison table marks the differences', () => {
     const rows = compareRoutes(route('NOAA GRIB 2026-12-08 06Z', 6), route('Windy 2026-12-08 10:15 UTC', 5));
     expect(rows.some((r) => r.differs)).toBe(true);
-    expect(read('src/screens/SailingScreenEnhanced.tsx')).toContain('Compare Routes');
+    // On the Route tab, in place of the "Example route" button
+    const routeTab = read('src/screens/RouteScreenEnhanced.tsx');
+    expect(routeTab).toContain('testID="compare-routes"');
+    expect(routeTab).not.toContain('>Example route<');
+  });
+  it('AT-V31-24 the Sailing tab keeps the Copenhagen → Oslo sample route button', () => {
+    const s = read('src/screens/SailingScreenEnhanced.tsx');
+    expect(s).toContain('📘 Load Example: Copenhagen → Oslo');
+    expect(s).not.toContain('CompareRoutesModal');
   });
   it('AT-V31-20 the last 10 planned passages are kept for comparison', async () => {
     await AsyncStorage.clear();

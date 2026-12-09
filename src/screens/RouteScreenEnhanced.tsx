@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as DocumentPicker from 'expo-document-picker';
-import { EXAMPLE_DISCLAIMER, EXAMPLE_ROUTE_ID, exampleCopenhagenOsloRoute } from '../data/exampleRoutes';
+import CompareRoutesModal from '../components/CompareRoutesModal';
 import * as FileSystem from 'expo-file-system/legacy'; // SDK 54+: the classic API lives in /legacy
 import * as Sharing from 'expo-sharing';
 import { saveRoute as storeRoute } from '../services/routeStore';
@@ -79,6 +79,7 @@ const RouteScreenEnhanced: React.FC = () => {
   const { user } = useAuth();
   const [currentRoute, setCurrentRoute] = useState<Route | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
+  const [showCompare, setShowCompare] = useState(false);
   const [editingWaypoint, setEditingWaypoint] = useState<Waypoint | null>(null);
 
   // Waypoint form fields
@@ -147,24 +148,6 @@ const RouteScreenEnhanced: React.FC = () => {
       Alert.alert('Success', `Route "${currentRoute.name}" has been saved to your profile.`);
     } catch (err) {
       Alert.alert('Error', 'Failed to save route to profile.');
-    }
-  };
-
-  /** Onboarding: the Copenhagen -> Oslo example with waypoints and Plan B ports */
-  const handleLoadExample = () => {
-    const load = () => {
-      setCurrentRoute(exampleCopenhagenOsloRoute(new Date(Date.now() + 24 * 3600000)));
-      Alert.alert('Example route loaded', `Copenhagen → Oslo, 10 waypoints.
-
-${EXAMPLE_DISCLAIMER}`);
-    };
-    if (currentRoute && currentRoute.waypoints.length > 0 && currentRoute.id !== EXAMPLE_ROUTE_ID) {
-      Alert.alert('Replace the current route?', 'The example replaces the route on screen (saved routes are kept).', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Load example', onPress: load },
-      ]);
-    } else {
-      load();
     }
   };
 
@@ -829,8 +812,8 @@ ${EXAMPLE_DISCLAIMER}`);
           <Text style={styles.buttonText}>Import GPX</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.secondaryButton} onPress={handleLoadExample} accessibilityLabel="Load the Copenhagen to Oslo example route">
-          <Text style={styles.buttonText}>Example route</Text>
+        <TouchableOpacity style={styles.secondaryButton} onPress={() => setShowCompare(true)} accessibilityLabel="Compare Routes" testID="compare-routes">
+          <Text style={styles.buttonText}>⚖ Compare Routes</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -961,6 +944,7 @@ ${EXAMPLE_DISCLAIMER}`);
           </View>
         </View>
       </Modal>
+      <CompareRoutesModal visible={showCompare} onClose={() => setShowCompare(false)} />
     </View>
   );
 };

@@ -53,7 +53,6 @@ import { routeGribArea } from '../services/gfsGribDownload';
 import { opLog } from '../services/operationLog';
 import { addPlannedPassage } from '../services/plannedPassages';
 import { forecastLabel } from '../utils/routeComparison';
-import CompareRoutesModal from '../components/CompareRoutesModal';
 import { DEFAULT_PASSAGE_SETTINGS, loadPassageSettings, PassageSettings } from '../services/passageSettings';
 import { formatGribFailure, GribDownloadError, GribFailureExplanation } from '../utils/gribDownloadErrors';
 import { circleDateLabel, routeWeatherTimeline, windColor } from '../utils/routeWeatherTimeline';
@@ -150,7 +149,6 @@ const SailingScreenEnhanced: React.FC = () => {
   const [weatherBytesFetched, setWeatherBytesFetched] = useState(0);
   // When the forecast was fetched: part of the route's forecast name (v3.1 #10)
   const [weatherFetchedAt, setWeatherFetchedAt] = useState<Date | null>(null);
-  const [showCompare, setShowCompare] = useState(false);
 
   // ===== Planned Route =====
   const [plannedRoute, setPlannedRoute] = useState<Route | null>(null);
@@ -1337,12 +1335,13 @@ const SailingScreenEnhanced: React.FC = () => {
           <Text style={styles.topBarTitle}>Passage Planning</Text>
           <ButtonRow>
             <TouchableOpacity
-              onPress={() => setShowCompare(true)}
+              onPress={loadExamplePassage}
               style={styles.exampleButton}
-              accessibilityLabel="Compare Routes"
-              testID="compare-routes"
+              accessibilityLabel="Load the Copenhagen to Oslo example"
+              accessibilityHint="Fill the planner with the Copenhagen to Oslo example passage"
+              testID="load-example"
             >
-              <Text style={styles.exampleButtonText}>⚖ Compare Routes</Text>
+              <Text style={styles.exampleButtonText}>📘 Load Example: Copenhagen → Oslo</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={loadSimulationRoute}
@@ -1426,7 +1425,7 @@ const SailingScreenEnhanced: React.FC = () => {
                   <View style={{ backgroundColor: '#E3F2FD', borderRadius: 8, padding: 12, marginBottom: 10 }}>
                     <Text style={{ fontWeight: '700', color: '#0D47A1', marginBottom: 4 }}>New to Sailing AI?</Text>
                     <Text style={{ color: '#333', fontSize: 13 }}>
-                      Load the Copenhagen → Oslo example to see passage planning: weather along the route, polar-based timing, daylight arrival, Plan B ports and the pre-departure checklist on the Passage tab.
+                      Load the Copenhagen → Oslo example (button at the top) to see passage planning: weather along the route, polar-based timing, daylight arrival, Plan B ports and the pre-departure checklist on the Passage tab.
                     </Text>
                     <ButtonRow style={{ marginTop: 8 }}>
                       <TouchableOpacity onPress={loadExamplePassage} style={{ backgroundColor: '#0066CC', borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }} accessibilityLabel="Load the example passage">
@@ -2120,7 +2119,6 @@ const SailingScreenEnhanced: React.FC = () => {
       {/* Bottom spacing */}
       <View style={{ height: 40 }} />
 
-      <CompareRoutesModal visible={showCompare} onClose={() => setShowCompare(false)} />
 
       {/* ===== WAYPOINTS MODAL ===== */}
       <Modal
