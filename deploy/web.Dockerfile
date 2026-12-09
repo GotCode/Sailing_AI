@@ -10,6 +10,8 @@ FROM node:22-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
+# npm workspace: npm ci needs each workspace's package.json
+COPY packages/shared/package.json ./packages/shared/
 RUN npm ci --legacy-peer-deps
 
 COPY . .

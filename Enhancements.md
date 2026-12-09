@@ -98,3 +98,7 @@ Sailing Tab:
 ✅ 10. "Compare Routes" (Route tab, replaces the Example route button; the Sailing tab keeps "Load Example: Copenhagen → Oslo") compares two auto-created routes, each named with its forecast source and date, in a table of differences
 ✅ 11. "Load saved route" renamed "Load Saved Route In Profile"
 ✅ 12. Settings → Operation Log: when on, every subsystem action is written with its timestamp to Sailing_AI_Run.log
+
+## v3.1.1
+✅ Compare Routes is on the Route tab (in place of "Example route"); "Load Example: Copenhagen → Oslo" is back on the Sailing tab
+✅ Code shared by the app and the backend (GRIB decoder, NOAA GRIB filter, NWS alert rules) is one npm workspace package, packages/shared (@sailing-ai/shared)

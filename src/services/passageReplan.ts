@@ -15,7 +15,7 @@ import { downloadRouteGrib } from './gfsGribDownload';
 import { getGribSummary } from './gribStore';
 import { addPlannedPassage } from './plannedPassages';
 import { forecastLabel } from '../utils/routeComparison';
-import { gribHoursForPassage } from '../utils/noaaGribFilter';
+import { gribHoursForPassage } from '@sailing-ai/shared';
 import { opLog } from './operationLog';
 
 /** Same key as Settings → "Arrive in daylight" (SettingsScreen.ARRIVAL_TIME_WINDOW_STORAGE) */

@@ -9,7 +9,7 @@ import {
   GfsResolution,
   GRIB_VARIABLES,
   GribVariableId,
-} from '../utils/noaaGribFilter';
+} from '@sailing-ai/shared';
 
 export const NOAA_GRIB_SETTINGS_STORAGE = 'noaa_grib_settings';
 

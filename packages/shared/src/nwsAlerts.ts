@@ -9,7 +9,7 @@
  * NWS covers the United States and its coastal and offshore marine zones only: elsewhere no
  * alerts are returned, which does not mean there is no storm.
  *
- * The server's passage agent uses an identical copy (backend/src/shared/nwsAlerts.ts; a test keeps them equal).
+ * Shared by the app and the server's passage agent (package @sailing-ai/shared).
  */
 
 export const NWS_ALERTS_URL = 'https://api.weather.gov/alerts/active';

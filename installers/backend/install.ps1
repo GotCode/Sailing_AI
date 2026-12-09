@@ -42,8 +42,9 @@ if ($nodeMajor -lt 22) { throw "Node.js 22+ is required (found $(& node -v))." }
 Write-Step "Copying application to $InstallDir"
 $AppDir = Join-Path $InstallDir 'app'
 New-Item -ItemType Directory -Force -Path $AppDir | Out-Null
-$exclude = @('node_modules', 'dist', 'dist-seed', 'coverage')
-foreach ($rel in @('backend', 'src\data', 'src\types')) {
+$exclude = @('node_modules', 'dist', 'dist-seed', 'coverage', 'vendor')
+# The API uses the shared package packages\shared (built by npm run build)
+foreach ($rel in @('backend', 'packages\shared', 'src\data', 'src\types')) {
   $src = Join-Path $RepoRoot $rel
   $dst = Join-Path $AppDir $rel
   New-Item -ItemType Directory -Force -Path $dst | Out-Null

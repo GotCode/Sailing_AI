@@ -7,7 +7,7 @@ import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View 
 import { GribSummary } from '../services/gribStore';
 import { GribFailureExplanation } from '../utils/gribDownloadErrors';
 import { WeatherMode, WEATHER_MODE_LABELS } from '../services/weatherMode';
-import { manualGribFilterSteps, NOAA_GRIBFILTER_PAGE } from '../utils/noaaGribFilter';
+import { manualGribFilterSteps, NOAA_GRIBFILTER_PAGE } from '@sailing-ai/shared';
 import type { GribArea } from '../services/gfsGribDownload';
 
 interface Props {

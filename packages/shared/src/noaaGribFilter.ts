@@ -11,7 +11,7 @@
  *  - the finest resolution (0.25°, 0.5° or 1°) that keeps the file within a size budget, so it
  *    still fits on the device for offline use.
  *
- * The server uses an identical copy (backend/src/shared/noaaGribFilter.ts; a test keeps them equal).
+ * Shared by the app and the server (package @sailing-ai/shared).
  */
 /** Area of a GRIB request in degrees (west/east -180..180) */
 export interface GribArea {

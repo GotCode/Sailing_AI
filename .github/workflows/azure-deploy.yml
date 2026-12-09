@@ -59,6 +59,12 @@ jobs:
           npm prune --omit=dev
           rm -rf coverage
 
+      # The backend uses packages/shared (outside backend/): put a copy inside backend/,
+      # since only backend/ is deployed
+      - name: Bundle the shared package
+        working-directory: backend
+        run: node scripts/bundle-shared.js --deploy
+
       - name: Azure deploy switched off
         if: env.AZURE_DEPLOY != 'true'
         run: echo "::notice title=Azure deploy skipped::Repository variable AZURE_DEPLOY is '${AZURE_DEPLOY}'. Set it to true to deploy the backend to Azure."

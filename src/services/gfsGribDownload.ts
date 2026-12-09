@@ -16,7 +16,7 @@ import {
   NoaaGribPlan,
   planNoaaGrib,
   RESOLUTION_LABELS,
-} from '../utils/noaaGribFilter';
+} from '@sailing-ai/shared';
 
 export { GribDownloadError };
 

@@ -17,7 +17,7 @@ import {
   gfsForecastSteps,
   GRIB_VARIABLES,
   GribVariableId,
-} from '../shared/noaaGribFilter';
+} from '@sailing-ai/shared';
 
 export const NOMADS_BASE_URL = 'https://nomads.ncep.noaa.gov/cgi-bin';
 /** Without `res` (apps before 3.1): GFS 1°, wind and gusts, up to 168 h */

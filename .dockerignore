@@ -13,6 +13,8 @@ dist
 dist-web
 backend/dist
 backend/dist-seed
+backend/vendor
+packages/*/dist
 backend/coverage
 Images
 installers

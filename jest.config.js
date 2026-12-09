@@ -21,6 +21,8 @@ module.exports = {
     '^expo-constants$': '<rootDir>/__tests__/mocks/expo-constants.ts',
     '^react-native$': '<rootDir>/__tests__/mocks/react-native.ts',
     '^@react-native-async-storage/async-storage$': '<rootDir>/__tests__/mocks/async-storage.ts',
+    // The shared package's TypeScript source (no build needed for the app)
+    '^@sailing-ai/shared$': '<rootDir>/packages/shared/src/index.ts',
   },
   clearMocks: true,
 };

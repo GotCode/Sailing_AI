@@ -131,7 +131,13 @@ describe('Feature: Dependency check before the app starts', () => {
   it('AT-SETUP-06 both real lockfiles can be packed: every package comes from the npm registry with an integrity hash', () => {
     for (const project of setup.PROJECTS) {
       const lock = JSON.parse(fs.readFileSync(path.join(project.dir, 'package-lock.json'), 'utf8'));
-      const entries = Object.entries(lock.packages as Record<string, any>).filter(([k, p]) => k && !p.link);
+      const all = Object.entries(lock.packages as Record<string, any>).filter(([k, p]) => k && !p.link);
+      // Installed packages; the others are this repository's own folders (the shared workspace
+      // package packages/shared), which need no download
+      const entries = all.filter(([k]) => k.startsWith('node_modules/'));
+      expect(all.filter(([k]) => !k.startsWith('node_modules/')).map(([k]) => k)).toEqual(
+        project.name === 'backend' ? ['../packages/shared'] : ['packages/shared']
+      );
       expect(entries.length).toBeGreaterThan(100);
       for (const [key, pkg] of entries) {
         expect({ key, resolved: pkg.resolved?.startsWith('https://registry.npmjs.org/') }).toEqual({

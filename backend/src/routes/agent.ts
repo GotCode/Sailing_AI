@@ -14,7 +14,7 @@ import { authMiddleware, AuthRequest } from '../middleware/auth';
 import AgentPassage from '../models/AgentPassage';
 import { handleRouteError } from '../utils/errors';
 import { agentStatus } from '../services/passageAgent';
-import { GRIB_VARIABLES } from '../shared/noaaGribFilter';
+import { GRIB_VARIABLES } from '@sailing-ai/shared';
 
 const router = express.Router();
 

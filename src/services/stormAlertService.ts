@@ -14,7 +14,7 @@ import {
   sampleRoutePoints,
   StormAlert,
   stormAlertsFromResponses,
-} from '../utils/nwsAlerts';
+} from '@sailing-ai/shared';
 import { opLog } from './operationLog';
 
 export const AGENT_SETTINGS_STORAGE = 'weather_agent_settings';

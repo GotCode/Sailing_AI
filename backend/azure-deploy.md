@@ -1,6 +1,6 @@
 # Azure Deployment Guide for Lagoon 440 Backend API
 
-**Version:** 3.1.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-08 · [Change history](#change-history)
+**Version:** 3.1.1 (matches `package.json`, `app.json`, `backend/package.json` and `packages/shared/package.json`) · **Last updated:** 2026-12-08 · [Change history](#change-history)
 
 This guide covers the backend on Azure in detail. For the whole deployment in order (backend,
 Web app, CI secret, seeding), or for Docker and local host instead, see **Deployment options**
@@ -182,12 +182,24 @@ development. The limiter also strips any `:port` the front end includes with the
 
 ```bash
 cd backend
-npm run build
+npm ci
+npm run build                           # also builds packages/shared
+npm prune --omit=dev
+node scripts/bundle-shared.js --deploy  # puts the shared package inside backend/
 az webapp up \
   --name lagoon440-api \
   --resource-group lagoon440-rg \
   --runtime "NODE:22-lts"
+# Put the working copy back (bundle-shared changed package.json and package-lock.json)
+git checkout -- package.json package-lock.json
+npm ci
 ```
+
+The backend uses the shared package `packages/shared` (`@sailing-ai/shared`, outside `backend/`).
+`az webapp up` uploads `backend/` only, so `bundle-shared.js` first copies the built package into
+`backend/vendor/shared` and `backend/node_modules`, and points `package.json` at it. It changes
+`package.json` and `package-lock.json`, so put them back after deploying, as above.
+`npm run deploy` no longer deploys: it points here.
 
 **Upgrading an existing Web App to Node 22** (from Node 18 or 20): the runtime is a setting on
 the Web App itself, so redeploying code does not change it. Switch it once, then restart:
@@ -465,6 +477,7 @@ Dates are when the change reached `main`. Full history (backend and frontend): `
 
 | Version | Date | Backend changes |
 |---------|------|-----------------|
+| 3.1.1 | 2026-12-08 | The GRIB decoder, NOAA GRIB filter and NWS alert rules moved from `backend/src/shared/` to the shared package `packages/shared` (`@sailing-ai/shared`, also used by the app), a `file:../packages/shared` dependency. `npm run build`, `typecheck`, `test` and `dev` build it first (`npm run build:shared`). Deployments that ship `backend/` alone run `node scripts/bundle-shared.js --deploy` after pruning, which copies the package into `backend/` (the Docker image and the Azure workflow do this). Manual `az webapp up`: see Step 7, Option A; `npm run deploy` now only points there. Installers copy `packages/shared` too. No API or setting changes. |
 | 3.1.0 | 2026-12-08 | `GET /api/weather/gfs-grib` takes `res` (`0p25`, `0p50`, `1p00`) and `vars` (`wind,gust,pressure,rain,cape,waves`) for the NOAA GRIB filter, with up to 384 h; requests without `res` behave as before. New passage agent: `PUT/DELETE /api/agent/passage`, `GET /api/agent/status`, `POST /api/agent/grib-update/ack` (signed-in users, 120 per 15 min), MongoDB collection `agentpassages`. A scheduler inside the API process runs every 5 minutes: NWS active alerts for the watched route every `stormCheckHours` (default 12, hourly with a hurricane warning) and a new NOAA GRIB every 24 h, with push notifications. The App Service needs outbound HTTPS to `api.weather.gov` (new) and `nomads.ncep.noaa.gov` (allowed by default); keep one instance (or Always On) so the scheduler runs; no new App Settings. |
 | 3.0.0 | 2026-12-06 | No backend changes: version bumped to stay in sync with the v3.0 app. |
 | 2.9.0 | 2026-12-06 | New `GET /api/weather/gfs-grib?south&north&west&east&hours&waves`: downloads NOAA GFS 1° 10 m wind and surface gusts and GFS-Wave 0.25° significant wave height for the area (up to 40° × 60°, up to 168 h) from the NOMADS filter service and returns one GRIB2 file (`X-GFS-Cycle`, `X-GFS-Steps`, `X-GFS-Wave-Steps` headers); falls back to the previous cycle when the newest isn't published; 400 for a bad area, 502 when NOAA has nothing. Signed-in users only, 10 per user per hour, results cached 1 hour in memory. The App Service needs outbound HTTPS to `nomads.ncep.noaa.gov` (allowed by default); no new App Settings. Routes: new optional `passagePlan` (departure, ETA, buffer, latest arrival, weather sources, up to 10 Plan B ports) and `checklist` (up to 50 items) fields, validated on create, upsert and update; existing routes are unaffected. |

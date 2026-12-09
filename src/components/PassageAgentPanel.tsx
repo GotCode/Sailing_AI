@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Route } from '../types/sailing';
 import { ButtonRow, GroupBox } from './InnerTabs';
-import { StormAlert } from '../utils/nwsAlerts';
+import { StormAlert } from '@sailing-ai/shared';
 import { checkRouteStorms, lastStormCheck, loadAgentSettings, StormCheckResult } from '../services/stormAlertService';
 import {
   acknowledgeGribUpdate,

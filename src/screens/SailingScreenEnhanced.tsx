@@ -48,7 +48,7 @@ import { recommendArrival } from '../utils/arrivalRecommendation';
 import { DISCLAIMER_PLAN_NOTE } from '../data/disclaimer';
 import { getWeatherMode, setWeatherMode, subscribeWeatherMode, loadWeatherMode, WeatherMode, WEATHER_MODE_LABELS } from '../services/weatherMode';
 import { loadNoaaGribSettings, NoaaGribSettings, DEFAULT_NOAA_GRIB_SETTINGS } from '../services/noaaGribSettings';
-import { formatBytes, gribHoursForPassage, planNoaaGrib, RESOLUTION_LABELS } from '../utils/noaaGribFilter';
+import { formatBytes, gribHoursForPassage, planNoaaGrib, RESOLUTION_LABELS } from '@sailing-ai/shared';
 import { routeGribArea } from '../services/gfsGribDownload';
 import { opLog } from '../services/operationLog';
 import { addPlannedPassage } from '../services/plannedPassages';

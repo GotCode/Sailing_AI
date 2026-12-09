@@ -8,7 +8,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { decodeGrib, GribError, gridBounds, looksLikeGrib, sampleField } from '../../src/utils/grib';
+import { decodeGrib, GribError, gridBounds, looksLikeGrib, sampleField } from '@sailing-ai/shared';
 import { encodeGrib1, encodeGrib2, Grib2FieldSpec, TestGrid, uniformWindGrib, uvFor } from './gribEncoder';
 import { base64ToBytes, bytesToBase64 } from '../../src/utils/base64';
 
