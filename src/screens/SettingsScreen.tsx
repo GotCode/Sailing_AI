@@ -492,8 +492,8 @@ const SettingsScreen: React.FC = () => {
           Features include route planning, AI-powered weather monitoring, polar diagrams, and sail configuration recommendations.
         </Text>
         <Text style={styles.version}>Version {APP_VERSION}</Text>
-        <Text style={styles.copyright} testID="about-copyright">{COPYRIGHT_TEXT}</Text>
         <DisclaimerSummary />
+        <Text style={styles.copyright} testID="about-copyright">{COPYRIGHT_TEXT}</Text>
       </View>
 
             </View>

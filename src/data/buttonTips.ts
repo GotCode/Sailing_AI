@@ -25,7 +25,6 @@ export const BUTTON_TIPS: Record<string, ButtonTip> = {
   'auto create passage route fetch weather first': { tip: 'Fetch Weather First: the passage route is planned with the forecast along the route' },
   'reverse route': { tip: 'Swap the start and end points' },
   'save route': { tip: 'Save the planned route to your profile' },
-  'save route to profile': { tip: 'Save the planned route to your profile' },
   'save the planned route to your profile': { tip: 'Save the planned route to your profile' },
   'use gps for start point': { tip: 'Use the current GPS position as the start point' },
   gps: { tip: 'Use the current GPS position as the start point' },

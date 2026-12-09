@@ -82,6 +82,15 @@ export default function WaypointConditionsPanel({ waypoints, selectedIndex, onSe
           windSpeed={c.windSpeed!}
           boatHeading={c.heading}
           windDirection={c.windDirection}
+          boatSpeed={c.speedKts}
+          // The plan's leg: course and speed over ground
+          cog={c.heading}
+          sog={c.speedKts}
+          bearingToWaypoint={c.bearingToNext}
+          distanceToWaypoint={c.distanceToNext}
+          waypointName={c.legTo}
+          current={c.current}
+          windHistory={c.windHistory}
           waveHeight={c.waveHeight}
         />
       ) : null}

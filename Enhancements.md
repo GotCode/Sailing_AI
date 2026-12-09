@@ -106,4 +106,8 @@ Sailing Tab:
 ## v3.1.2
 ✅ Removed the Storm & hurricane warnings (NWS) feature (v3.1 #8): Passage Plan box, Settings → Weather Agent, app and server checks, shared NWS rules. The server's 24 h NOAA GRIB check (#9) stays
 ✅ Removed Compare Routes from the Passage Plan; it is on the Route tab
+✅ Removed "Save Route To Profile" from Passage Planning (routes are saved on the Route tab)
+✅ Renamed "Server: new GRIB every 24 hours" to "Server: Fetch new GRIB every 24 hours"
+✅ Settings → About: the copyright is below the disclaimer
+✅ New wind rose (sail-steering style): heading-up ring with heading box and T/M reference; A (apparent) and T (true, green on target TWA, blue off by 10°+ or on a free leg) pointers; wind shift arcs (lift/header); layline sectors bounded by the wind shifts with dashed target laylines, corrected for current; COG hourglass and yellow waypoint dot on the ring; tide arrow with drift; data tiles incl. time to laylines, TTW, DTW, WPT BRG
 ✅ Sailing → Route Map: the Conditions panel and wind rose are on the left of the map. Clicking a waypoint (chart or Google Map) shows its planned conditions (time, wind, gusts, waves, course, true wind angle, sails, speed, tacking note) and the wind rose for the boat on that leg

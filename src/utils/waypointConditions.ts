@@ -8,7 +8,7 @@
  * speed and sails of the leg that ENDS at them (cog, sog, sailConfiguration, useEngine).
  */
 import { Waypoint } from '../types/sailing';
-import { calculateBearing } from './sailingCalculations';
+import { calculateBearing, calculateDistance } from './sailingCalculations';
 
 export interface WaypointConditions {
   index: number;
@@ -33,6 +33,14 @@ export interface WaypointConditions {
   /** How the plan sails the leg when the course is too close to the wind (tack/gybe) */
   routingTactic?: 'direct' | 'tack' | 'gybe';
   routingNote?: string;
+  /** Rhumb-line bearing to the next waypoint (none at the last one) */
+  bearingToNext?: number;
+  /** Distance to the next waypoint, nm (none at the last one) */
+  distanceToNext?: number;
+  /** Tidal current on the leg: set (towards) and drift (kts) */
+  current?: { set: number; drift: number };
+  /** Forecast wind directions at the previous, this and the next waypoint: the planned shifts */
+  windHistory: number[];
 }
 
 const pos = (w: Waypoint) => w.coordinates ?? { latitude: w.latitude, longitude: w.longitude };
@@ -58,6 +66,10 @@ export function waypointConditions(waypoints: Waypoint[], index: number): Waypoi
   heading = Math.round(norm(heading));
   const f = wp.weatherForecast;
   const wind = f ? trueWindAngle(heading, f.windDirection ?? f.direction) : undefined;
+  const windHistory = waypoints
+    .slice(Math.max(0, i - 1), i + 2)
+    .map((w) => w.weatherForecast?.windDirection ?? w.weatherForecast?.direction)
+    .filter((d): d is number => d !== undefined && Number.isFinite(d));
   return {
     index: i,
     name: wp.name,
@@ -76,5 +88,9 @@ export function waypointConditions(waypoints: Waypoint[], index: number): Waypoi
     speedKts: legEnd.sog,
     routingTactic: legEnd.routingTactic,
     routingNote: legEnd.routingNote,
+    bearingToNext: last ? undefined : Math.round(norm(calculateBearing(pos(wp), pos(legEnd)))),
+    distanceToNext: last ? undefined : Math.round(calculateDistance(pos(wp), pos(legEnd)) * 100) / 100,
+    current: legEnd.currentSpeed ? { set: legEnd.currentDirection ?? 0, drift: legEnd.currentSpeed } : undefined,
+    windHistory,
   };
 }
