@@ -115,3 +115,7 @@ Sailing Tab:
 ✅ "Auto Logging" renamed "Passage Auto Logging"
 ✅ Settings → Passage → Wind Rose Boat Shape: Monohull (default) or Catamaran; the catamaran has bigger hulls and a shorter bowsprit
 ✅ Sailing → Route Map: the Conditions panel and wind rose are on the left of the map. Clicking a waypoint (chart or Google Map) shows its planned conditions (time, wind, gusts, waves, course, true wind angle, sails, speed, tacking note) and the wind rose for the boat on that leg
+
+## v3.1.3
+✅ Passage → Passage Plan shows the auto-created plan once (removed the bottom "Active passage" copy)
+✅ Each passage plan has a "Server agent: new NOAA forecast" checkbox: ticked, the server tracks the passage with the Settings → NOAA GRIB configuration from its departure time (new NOAA GRIB every 24 h, notification when the plan should be updated)

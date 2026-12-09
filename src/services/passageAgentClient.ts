@@ -1,6 +1,7 @@
 /**
- * The server's passage agent (v3.1 #9). When a passage is made active, the app registers it
- * with the Sailing AI server, which then fetches a new NOAA GRIB every 24 hours, re-evaluates
+ * The server's passage agent (v3.1 #9). When "Server agent: new NOAA forecast" is ticked on a
+ * passage plan (v3.1.3), the app registers it with the Sailing AI server, which from the
+ * passage's departure time fetches a new NOAA GRIB every 24 hours, re-evaluates
  * the passage with it and says (push notification and in the app) when the passage plan should
  * be updated. Needs a signed-in account; without one the app plans offline as before.
  */
@@ -39,6 +40,10 @@ export interface AgentStatus {
   lastGribCycle?: string;
   lastGribAt?: string;
   nextGribAt?: string;
+  /** The passage's departure; tracking starts then (v3.1.3) */
+  departure?: string;
+  waitingForDeparture?: boolean;
+  lastGribError?: string;
   gribUpdate?: GribUpdate | null;
 }
 

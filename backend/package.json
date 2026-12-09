@@ -1,6 +1,6 @@
 {
   "name": "lagoon440-backend",
-  "version": "3.1.2",
+  "version": "3.1.3",
   "description": "Backend API for Lagoon 440 Sailing App",
   "main": "dist/server.js",
   "scripts": {

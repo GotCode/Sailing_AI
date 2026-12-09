@@ -1,6 +1,6 @@
 {
   "name": "@sailing-ai/shared",
-  "version": "3.1.2",
+  "version": "3.1.3",
   "private": true,
   "description": "Code used by both the Sailing AI app and its backend: GRIB decoder and NOAA GRIB filter",
   "main": "dist/index.js",

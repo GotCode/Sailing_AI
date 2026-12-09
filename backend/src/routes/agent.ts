@@ -2,7 +2,8 @@
  * /api/agent: the app registers its active passage with the server's passage agent (v3.1 #9)
  * and reads what the agent found (a new NOAA forecast that changes the passage).
  *
- *   PUT    /api/agent/passage           register / update the watched passage and its settings
+ *   PUT    /api/agent/passage           register / update the watched passage and its settings;
+ *                                        tracking starts at its departure time (v3.1.3)
  *   GET    /api/agent/status            last and next GRIB, forecast update
  *   POST   /api/agent/grib-update/ack   the user has seen the forecast update
  *   DELETE /api/agent/passage           stop watching (the record is kept, marked inactive)
@@ -69,6 +70,10 @@ router.put('/passage', passageValidators, async (req: AuthRequest, res: express.
     if (!variables.includes('wind')) variables.unshift('wind');
     const existing = await AgentPassage.findOne({ userId: req.userId });
     const samePassage = existing?.active && existing.routeId === b.routeId;
+    // Tracking starts when the passage starts: the first NOAA GRIB is fetched at the departure
+    // time (straight away when the passage has already departed or has no departure time)
+    const departure = b.departure ? new Date(b.departure) : undefined;
+    const startAt = departure && departure.getTime() > Date.now() ? departure : null;
     const update = {
       userId: req.userId,
       active: true,
@@ -88,10 +93,12 @@ router.put('/passage', passageValidators, async (req: AuthRequest, res: express.
       variables,
       resolution: b.resolution ?? '0p25',
       gribRefresh: b.gribRefresh ?? true,
-      // A new passage starts fresh and is checked on the next pass
+      // A new passage starts fresh at its departure; one not started yet follows a new departure
       ...(samePassage
-        ? {}
-        : { nextGribAt: null, lastGribCycle: undefined, gribUpdate: null }),
+        ? existing?.lastGribCycle
+          ? {}
+          : { nextGribAt: startAt }
+        : { nextGribAt: startAt, lastGribCycle: undefined, gribUpdate: null }),
     };
     const agent = await AgentPassage.findOneAndUpdate({ userId: req.userId }, update, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
     res.json(agentStatus(agent));
