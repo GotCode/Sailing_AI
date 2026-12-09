@@ -19,6 +19,7 @@ import Svg, { Circle, G, Line, Path, Polygon, Rect, Text as SvgText } from 'reac
 import { SailRecommendation } from '../types/sailing';
 import { getOptimalAngles } from '../utils/sailingCalculations';
 import { useMagneticVariation } from '../services/magneticVariation';
+import { BoatShape, useBoatShape } from '../services/windRoseSettings';
 import {
   hms,
   inReference,
@@ -57,6 +58,8 @@ interface SailingRoseProps {
    * keeps its own history of the wind directions it is given.
    */
   windHistory?: number[];
+  /** Boat drawn at the centre. Default: Settings → Passage → Wind Rose Boat Shape */
+  boatShape?: BoatShape;
   /** Magnetic variation, east positive. Default: Settings → Passage → Magnetic variation */
   variation?: number;
   sailRecommendation?: SailRecommendation;
@@ -71,8 +74,10 @@ const R_TRACK = 146; // outer grey track: A and T pointers, wind shift sectors
 const R_BEZEL = 126; // white numbered compass ring
 const R_INNER = 104; // light centre
 const HISTORY = 30;
-/** Catamaran outline (offsets from the centre, bow up) */
-const CAT = { hullOffset: 22, hullHalfWidth: 7, bow: -52, stern: 56, beam: -28, deck: -10, deckLength: 46, bowsprit: -66 };
+/** Catamaran outline (offsets from the centre, bow up): wide hulls, short bowsprit */
+const CAT = { hullOffset: 27, hullHalfWidth: 11, bow: -62, stern: 62, beam: -34, deck: -14, deckLength: 52, bowsprit: -68 };
+/** Monohull outline (offsets from the centre, bow up) */
+const MONO = { halfBeam: 22, bow: -70, stern: 62, transomHalf: 15 };
 
 const WIDE = 600; // tiles beside the rose from this width
 
@@ -154,6 +159,7 @@ const SailingRose: React.FC<SailingRoseProps> = ({
   current,
   windHistory,
   variation: variationProp,
+  boatShape: boatShapeProp,
   sailRecommendation,
   waveHeight,
   conditions,
@@ -161,6 +167,8 @@ const SailingRose: React.FC<SailingRoseProps> = ({
 }) => {
   const heading = norm(boatHeading);
   const twd = norm(windDirection ?? heading + trueWindAngle);
+  const savedShape = useBoatShape();
+  const boatShape = boatShapeProp ?? savedShape;
   const savedVariation = useMagneticVariation();
   const variation = variationProp ?? savedVariation;
   // Magnetic once a variation is known (tap the badge for true)
@@ -283,7 +291,9 @@ const SailingRose: React.FC<SailingRoseProps> = ({
         {wedge('port', COLORS.port, 'port')}
         {wedge('starboard', COLORS.starboard, 'stbd')}
 
-        {/* Boat: catamaran seen from above, bow up; the bowsprit on the centre line marks the heading */}
+        {/* Boat (Settings → Wind Rose Boat Shape), seen from above, bow up */}
+        {boatShape === 'catamaran' ? (
+        // Catamaran: two hulls; the bowsprit on the centre line marks the heading
         <G testID="rose-catamaran">
           {[-1, 1].map((side) => {
             const hx = C + side * CAT.hullOffset;
@@ -308,6 +318,21 @@ const SailingRose: React.FC<SailingRoseProps> = ({
           <Line x1={C} y1={C + CAT.beam} x2={C} y2={C + CAT.bowsprit} stroke="#455A64" strokeWidth={3} strokeLinecap="round" />
           <Circle cx={C} cy={C + CAT.bowsprit} r={2.5} fill="#455A64" />
         </G>
+        ) : (
+          // Monohull: pointed bow, transom stern, cabin, mast and cockpit on the centre line
+          <G testID="rose-monohull">
+            <Path
+              d={`M ${C} ${C + MONO.bow} Q ${C + MONO.halfBeam + 4} ${C + MONO.bow + 40} ${C + MONO.halfBeam} ${C + 8} Q ${C + MONO.halfBeam - 1} ${C + MONO.stern - 16} ${C + MONO.transomHalf} ${C + MONO.stern} L ${C - MONO.transomHalf} ${C + MONO.stern} Q ${C - MONO.halfBeam + 1} ${C + MONO.stern - 16} ${C - MONO.halfBeam} ${C + 8} Q ${C - MONO.halfBeam - 4} ${C + MONO.bow + 40} ${C} ${C + MONO.bow} Z`}
+              fill="#E3E7EC"
+              stroke="#7A828C"
+              strokeWidth={1.5}
+            />
+            <Rect x={C - 11} y={C - 30} width={22} height={40} rx={6} fill="#B0BEC5" stroke="#7A828C" strokeWidth={1} />
+            <Rect x={C - 12} y={C + 20} width={24} height={30} rx={3} fill="#CFD8DC" stroke="#7A828C" strokeWidth={1} />
+            <Line x1={C} y1={C + MONO.bow + 4} x2={C} y2={C - 36} stroke="#455A64" strokeWidth={1.5} strokeDasharray="3,3" />
+            <Circle cx={C} cy={C - 36} r={3.5} fill="#455A64" />
+          </G>
+        )}
 
 
         {/* Current: set and drift at the centre */}

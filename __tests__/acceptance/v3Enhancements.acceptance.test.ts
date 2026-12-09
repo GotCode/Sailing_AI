@@ -416,7 +416,7 @@ describe('#11 Monitor Agent: Auto Logging', () => {
       getDepth: async () => null,
     });
     await logger.start('Test', EXAMPLE_DESTINATION, 60);
-    expect(getErrors()[0]).toMatchObject({ source: 'Auto Logging', message: 'No GPS signal' });
+    expect(getErrors()[0]).toMatchObject({ source: 'Passage Auto Logging', message: 'No GPS signal' });
     expect(logger.getState()!.running).toBe(true);
     await logger.stop();
   });

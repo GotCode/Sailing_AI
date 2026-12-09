@@ -25,6 +25,7 @@ import { DisclaimerSummary } from '../components/Disclaimer';
 import InnerTabs from '../components/InnerTabs';
 import PassageSettingsGroup from '../components/PassageSettingsGroup';
 import MagneticVariationGroup from '../components/MagneticVariationGroup';
+import BoatShapeGroup from '../components/BoatShapeGroup';
 import AIAgentParameters from '../components/AIAgentParameters';
 
 const WINDY_API_KEY_STORAGE = 'windy_api_key';
@@ -218,6 +219,7 @@ const SettingsScreen: React.FC = () => {
             <View>
               <PassageSettingsGroup />
               <MagneticVariationGroup />
+              <BoatShapeGroup />
             </View>
           ),
         },

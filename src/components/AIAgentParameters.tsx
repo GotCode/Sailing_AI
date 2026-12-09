@@ -21,7 +21,7 @@ export default function AIAgentParameters() {
       ))}
       <Text style={styles.description}>
         The AI agent continuously learns from your sailing patterns and weather conditions to provide increasingly accurate
-        predictions and more relevant alerts. Monitoring thresholds and Auto Logging are set on the Monitor Agent tab.
+        predictions and more relevant alerts. Monitoring thresholds and Passage Auto Logging are set on the Monitor Agent tab.
       </Text>
     </GroupBox>
   );

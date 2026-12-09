@@ -70,7 +70,7 @@ export const BUTTON_TIPS: Record<string, ButtonTip> = {
   'import waypoints from a gpx file': { tip: 'Load waypoints from a GPX file' },
   'activate route for navigation': { tip: 'Start navigating this route' },
   // Monitor Agent
-  'auto logging': { tip: 'Turn the hourly passage log on or off' },
+  'passage auto logging': { tip: 'Turn the hourly passage log on or off' },
   'record a log entry now': { tip: 'Write a passage log entry now' },
   'log entry now': { tip: 'Write a passage log entry now' },
   'refresh forecast accuracy': { tip: 'Compare the forecasts with what was measured' },

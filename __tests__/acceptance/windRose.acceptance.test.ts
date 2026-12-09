@@ -203,6 +203,40 @@ describe('v3.1.2 magnetic variation, pointer letters and catamaran', () => {
     expect(rose).toContain('testID="rose-catamaran"');
     expect(rose).toContain('[-1, 1].map((side)'); // two hulls
     expect(rose).toContain('x1={C} y1={C + CAT.beam} x2={C} y2={C + CAT.bowsprit}'); // bowsprit on the centre line
-    expect(rose).toMatch(/bowsprit: -66/); // ahead of the bows (-52): the bowsprit is the forward-most point
+    // Bigger hulls and a short bowsprit: just ahead of the bows, the forward-most point
+    const cat = rose.match(/const CAT = \{ hullOffset: (\d+), hullHalfWidth: (\d+), bow: (-\d+), stern: (\d+), beam: (-\d+), [^}]*bowsprit: (-\d+) \}/)!;
+    const [, , halfWidth, bow, stern, beam, bowsprit] = cat.map(Number);
+    expect(halfWidth).toBeGreaterThanOrEqual(10); // hulls were 7 wide (half)
+    expect(stern - bow).toBeGreaterThanOrEqual(120); // and 108 long
+    expect(bowsprit).toBeLessThan(bow); // ahead of the bows
+    expect(bow - bowsprit).toBeLessThanOrEqual(6); // short: it stuck out 14 before
+    expect(beam - bowsprit).toBeLessThan(38); // shorter from the beam too
+  });
+
+  it('AT-V312-15 Settings "Wind Rose Boat Shape": Monohull (default) or Catamaran, drawn accordingly', async () => {
+    const ws = require('../../src/services/windRoseSettings');
+    expect(await ws.loadBoatShape()).toBe('monohull');
+    expect(ws.DEFAULT_BOAT_SHAPE).toBe('monohull');
+    expect(ws.normalizeBoatShape('trimaran')).toBe('monohull');
+    const seen: string[] = [];
+    const off = ws.onBoatShapeChanged((v: string) => seen.push(v));
+    await ws.saveBoatShape('catamaran');
+    expect(await ws.loadBoatShape()).toBe('catamaran');
+    expect(seen).toEqual(['catamaran']);
+    off();
+    expect(read('src/components/BoatShapeGroup.tsx')).toContain('title="Wind Rose Boat Shape"');
+    expect(read('src/screens/SettingsScreen.tsx')).toContain('<BoatShapeGroup />');
+    const rose = read('src/components/SailingRose.tsx');
+    expect(rose).toContain("{boatShape === 'catamaran' ? (");
+    expect(rose).toContain('testID="rose-monohull"');
+    expect(rose).toContain('const boatShape = boatShapeProp ?? savedShape;');
+  });
+
+  it('AT-V312-16 "Auto Logging" is now "Passage Auto Logging"', () => {
+    expect(read('src/screens/WeatherMonitorScreen.tsx')).toContain("label: 'Passage Auto Logging'");
+    const panel = read('src/components/AutoLoggingPanel.tsx');
+    expect(panel).toContain('title="Passage Auto Logging"');
+    expect(panel).not.toMatch(/[^e] Auto Logging|"Auto Logging"/);
+    expect(read('src/services/passageLogger.ts')).not.toMatch(/'Auto Logging'/);
   });
 });

@@ -1,4 +1,4 @@
-// Monitor Agent → Auto Logging (v3.0 #11): records time, GPS position, wind, speed, depth,
+// Monitor Agent → Passage Auto Logging (v3.0 #11): records time, GPS position, wind, speed, depth,
 // heading, VMG, AWS and AWA every hour until the passage is complete, into the device file
 // "<passage>-<date>.log", and shows the 5 most recent entries in "Passage Log Entry".
 import React, { useEffect, useState } from 'react';
@@ -62,7 +62,7 @@ export default function AutoLoggingPanel({ route }: Props) {
         await logger.stop();
       }
     } catch (e) {
-      reportError('Auto Logging', e);
+      reportError('Passage Auto Logging', e);
     } finally {
       setBusy(false);
     }
@@ -77,14 +77,14 @@ export default function AutoLoggingPanel({ route }: Props) {
   return (
     <View>
       <GroupBox
-        title="Auto Logging"
+        title="Passage Auto Logging"
         right={
           <Switch
             value={running}
             onValueChange={toggle}
             disabled={busy}
             trackColor={{ false: '#DDD', true: '#0066CC' }}
-            accessibilityLabel="Auto Logging"
+            accessibilityLabel="Passage Auto Logging"
             testID="auto-logging-switch"
           />
         }
@@ -132,7 +132,7 @@ export default function AutoLoggingPanel({ route }: Props) {
 
       <GroupBox title="Passage Log Entry">
         {recent.length === 0 ? (
-          <Text style={styles.small}>No entries yet. Turn on Auto Logging to start the passage log.</Text>
+          <Text style={styles.small}>No entries yet. Turn on Passage Auto Logging to start the passage log.</Text>
         ) : (
           <ScrollView horizontal>
             <View>

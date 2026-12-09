@@ -112,4 +112,6 @@ Sailing Tab:
 ✅ New wind rose (sail-steering style): heading-up ring with heading box and T/M reference; A (apparent) and T (true, green on target TWA, blue off by 10°+ or on a free leg) pointers; wind shift arcs (lift/header); layline sectors bounded by the wind shifts with dashed target laylines, corrected for current; COG hourglass and yellow waypoint dot on the ring; tide arrow with drift; data tiles incl. time to laylines, TTW, DTW, WPT BRG
 ✅ Settings → Passage → Magnetic variation setting: 0.0–5.0° East/West scroll edit box; corrects the device compass to true and gives °M in the wind rose
 ✅ Wind rose: T and A letters centred in their pointers and turned with them; the boat is a catamaran with the bowsprit on the centre line
+✅ "Auto Logging" renamed "Passage Auto Logging"
+✅ Settings → Passage → Wind Rose Boat Shape: Monohull (default) or Catamaran; the catamaran has bigger hulls and a shorter bowsprit
 ✅ Sailing → Route Map: the Conditions panel and wind rose are on the left of the map. Clicking a waypoint (chart or Google Map) shows its planned conditions (time, wind, gusts, waves, course, true wind angle, sails, speed, tacking note) and the wind rose for the boat on that leg
