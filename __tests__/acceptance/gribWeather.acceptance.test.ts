@@ -30,6 +30,7 @@ import {
   resetGribStoreForTests,
 } from '../../src/services/gribStore';
 import { getPointForecast } from '../../src/services/weatherSource';
+import { setWeatherMode } from '../../src/services/weatherMode';
 import { forecastAt, windFromUV } from '../../src/utils/forecastSeries';
 import { WindForecast } from '../../src/types/sailing';
 
@@ -250,9 +251,11 @@ describe('Feature: forecast source and forecast time (G-20, G-27)', () => {
     expect(mockOpenMeteo).not.toHaveBeenCalled();
   });
 
-  it('AT-WXSRC-03 a current GRIB on the device is used first, with no network call at all', async () => {
+  it('AT-WXSRC-03 with Weather Source GRIB (v3.1), a current GRIB on the device is used with no network call at all', async () => {
     await loadGribBytes(uniformWindGrib([{ hours: 0, speedKts: 8, fromDeg: 45 }, { hours: 48, speedKts: 9, fromDeg: 45 }], new Date(Date.now() - 3600000), grid), 'now.grb');
+    await setWeatherMode('grib');
     const r = await getPointForecast(KATTEGAT, 48);
+    await setWeatherMode('online');
     expect(r.source).toBe('grib');
     expect(mockWindy).not.toHaveBeenCalled();
     expect(mockOpenMeteo).not.toHaveBeenCalled();

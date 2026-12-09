@@ -8,7 +8,6 @@
  * works with no network: the wind comes from the GRIB on the device when there is one.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as FileSystem from 'expo-file-system/legacy';
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
 import { GPSCoordinates } from '../types/sailing';
@@ -29,37 +28,10 @@ import { getPointForecast } from './weatherSource';
 import { errorMessage, reportError, reportStatus } from './statusBus';
 
 const STATE_KEY = 'auto_logging_state';
-const WEB_FILE_PREFIX = 'passage_log_file:';
 
-/** Where log files are kept: a file on the device, or browser storage on Web */
-export interface LogStorage {
-  read(fileName: string): Promise<string | null>;
-  write(fileName: string, text: string): Promise<void>;
-  /** Full path / location shown to the user */
-  location(fileName: string): string;
-}
-
-export const deviceLogStorage: LogStorage = {
-  async read(fileName) {
-    if (Platform.OS === 'web' || !FileSystem.documentDirectory) return AsyncStorage.getItem(WEB_FILE_PREFIX + fileName);
-    try {
-      return await FileSystem.readAsStringAsync(FileSystem.documentDirectory + fileName);
-    } catch {
-      return null;
-    }
-  },
-  async write(fileName, text) {
-    if (Platform.OS === 'web' || !FileSystem.documentDirectory) {
-      await AsyncStorage.setItem(WEB_FILE_PREFIX + fileName, text);
-      return;
-    }
-    await FileSystem.writeAsStringAsync(FileSystem.documentDirectory + fileName, text);
-  },
-  location(fileName) {
-    if (Platform.OS === 'web' || !FileSystem.documentDirectory) return `browser storage: ${fileName}`;
-    return FileSystem.documentDirectory + fileName;
-  },
-};
+export { deviceLogStorage } from './deviceFiles';
+export type { LogStorage } from './deviceFiles';
+import { deviceLogStorage, LogStorage } from './deviceFiles';
 
 export interface LoggerSensors {
   /** Position, speed over ground and heading (GPS) */

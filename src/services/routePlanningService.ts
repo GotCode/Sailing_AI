@@ -19,6 +19,7 @@ import {
   recommendSailConfiguration,
   assessPreventer,
   evaluateStormTactic,
+  DEFAULT_SEA_ROOM_NM,
   normalizeTWA,
   planComfortRouting
 } from '../utils/sailingCalculations';
@@ -43,13 +44,13 @@ const DEFAULT_STORM_CONFIG: StormHandlingConfig = {
   hasParachuteSeaAnchor: false,
   hasJordanSeriesDrogue: false,
   autopilotReliable: true,
-  defaultSeaRoomNm: 50,
+  defaultSeaRoomNm: DEFAULT_SEA_ROOM_NM,
 };
 
 async function loadStormConfig(): Promise<StormHandlingConfig> {
   try {
     const stored = await AsyncStorage.getItem(STORM_HANDLING_CONFIG_STORAGE);
-    if (stored) return JSON.parse(stored);
+    if (stored) return { ...DEFAULT_STORM_CONFIG, ...JSON.parse(stored) };
   } catch (e) {
     console.warn('Failed to load storm config, using defaults');
   }
@@ -714,15 +715,11 @@ export async function planRoute(config: RoutePlanningConfig): Promise<Route> {
     if (wp.isHeaveTo && !wp.nearestPlanB) wp.nearestPlanB = nearestPlanB(wp.coordinates, config.planBPorts);
   }
 
-  // Validate daylight arrival for all waypoints
-  for (const wp of finalWaypoints) {
-    if (wp.estimatedArrival) {
-      const validation = validateDaylightArrival(wp, wp.coordinates);
-      if (!validation.isValid) {
-        console.warn(`Waypoint ${wp.name}: ${validation.message}`);
-      }
-    }
-  }
+  // Daylight arrival applies only to the final waypoint (the End Point), not to each waypoint
+  // on the way (v3.1 #3): sailing through the night between waypoints is normal.
+  const finalPoint = finalWaypoints[finalWaypoints.length - 1];
+  const finalDaylight = finalDaylightWarning(finalWaypoints);
+  if (finalDaylight && ensureDaytimeArrival && !config.arriveBy && finalPoint) notes.push(`${finalPoint.name}: ${finalDaylight}`);
 
   if (corridorWeather.weatherPoints.length === 0) {
     notes.push(`No forecast was available: planned at ${DEFAULT_PLANNING_SPEED_KTS} kt with no wind data`);
@@ -763,6 +760,10 @@ export async function planRoute(config: RoutePlanningConfig): Promise<Route> {
     routeTimeLabel = days > 0 ? `${days}d ${hours}h` : `${hours}h`;
   }
 
+  // Average speed over the whole passage (v3.1 #6)
+  passagePlan.distanceNm = Math.round(routeTotalDistance * 10) / 10;
+  passagePlan.averageSpeedKts = passageHours > 0 ? Math.round((routeTotalDistance / passageHours) * 10) / 10 : undefined;
+
   const startLabel = formatCoordsDM(startPoint.latitude, startPoint.longitude);
   const endLabel = formatCoordsDM(destination.latitude, destination.longitude);
 
@@ -785,6 +786,18 @@ function daylightMessage(arrival: Date, coordinates: GPSCoordinates, sunrise: Da
     return `Arrival at ${when} is in polar night: no daylight at this waypoint`;
   }
   return `Arrival at ${when} is outside daylight hours (sunrise ${formatUtc(sunrise)}, sunset ${formatUtc(sunset)}; about ${local(sunrise)} - ${local(sunset)} local)`;
+}
+
+/**
+ * The daylight warning for a route: only the final waypoint (End Point) is checked, because
+ * arriving at an intermediate waypoint at night is normal on a passage. Null when the final
+ * arrival is in daylight or has no time.
+ */
+export function finalDaylightWarning(waypoints: Waypoint[]): string | null {
+  const last = waypoints[waypoints.length - 1];
+  if (!last?.estimatedArrival) return null;
+  const v = validateDaylightArrival(last, last.coordinates ?? { latitude: last.latitude, longitude: last.longitude });
+  return v.isValid ? null : v.message ?? 'Arrival outside daylight hours';
 }
 
 /**

@@ -46,6 +46,10 @@ export interface IPassagePlan {
   staleWeather?: boolean;
   planBPorts?: IPlanBPort[];
   notes?: string[];
+  /** v3.1: sailed distance, average speed and the forecast the route was planned with */
+  distanceNm?: number;
+  averageSpeedKts?: number;
+  forecastLabel?: string;
 }
 
 /** Pre-departure checklist item */
@@ -119,6 +123,9 @@ const PassagePlanSchema = new Schema<IPassagePlan>(
     staleWeather: { type: Boolean },
     planBPorts: [PlanBPortSchema],
     notes: [{ type: String, maxlength: 300 }],
+    distanceNm: { type: Number, min: 0 },
+    averageSpeedKts: { type: Number, min: 0 },
+    forecastLabel: { type: String, maxlength: 80 },
   },
   { _id: false }
 );

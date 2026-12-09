@@ -502,6 +502,11 @@ export function getOptimalAngles(
  *  Override: If sea room < 20 nm and wind > 35 kts → heave-to regardless
  *            If no drogue available and wind > 45 kts → heave-to + engine assist
  */
+/** Default sea room downwind before land for the storm tactic (v3.1: 10 nm, set in Settings → Storm Equipment) */
+export const DEFAULT_SEA_ROOM_NM = 10;
+export const SEA_ROOM_MIN_NM = 1;
+export const SEA_ROOM_MAX_NM = 500;
+
 export function evaluateStormTactic(
   windSpeed: number,      // TWS in knots
   waveHeight: number,     // metres

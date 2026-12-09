@@ -16,10 +16,13 @@ export default function PassagePlanSummaryCard({ plan }: Props) {
   return (
     <View style={styles.card}>
       <Text style={styles.title}>Passage Plan</Text>
+      {plan.forecastLabel ? <Row label="Forecast" value={plan.forecastLabel} /> : null}
       <Row label="Depart" value={d(plan.departure)} />
       <Row label="ETA" value={`${d(plan.eta)} (${plan.passageHours.toFixed(1)} h)`} />
       <Row label={`With ${plan.bufferPct}% buffer`} value={`${d(plan.latestArrival)} (${plan.bufferedHours.toFixed(1)} h)`} />
       {plan.arriveBy ? <Row label="Arrive by" value={d(plan.arriveBy)} /> : null}
+      {plan.distanceNm !== undefined ? <Row label="Distance" value={`${plan.distanceNm.toFixed(1)} nm`} /> : null}
+      {plan.averageSpeedKts !== undefined ? <Row label="Average speed" value={`${plan.averageSpeedKts.toFixed(1)} kts`} /> : null}
       <Row
         label="Arrival in daylight"
         value={plan.arrivalInDaylight === undefined ? '—' : plan.arrivalInDaylight ? 'Yes' : 'NO: adjust departure or add a stopover'}

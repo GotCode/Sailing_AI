@@ -497,9 +497,9 @@ describe('About: version and copyright', () => {
   const root = pathNode.join(__dirname, '..', '..');
   const read = (p: string) => fsNode.readFileSync(pathNode.join(root, p), 'utf8');
 
-  it('AT-V3-ABOUT-01 the version is 3.0.0 and matches everywhere it is kept', () => {
+  it('AT-V3-ABOUT-01 the version is 3.1.0 and matches everywhere it is kept', () => {
     const version = JSON.parse(read('app.json')).expo.version;
-    expect(version).toBe('3.0.0');
+    expect(version).toBe('3.1.0');
     for (const p of ['package.json', 'backend/package.json']) expect(JSON.parse(read(p)).version).toBe(version);
     for (const p of ['package-lock.json', 'backend/package-lock.json']) {
       const lock = JSON.parse(read(p));
@@ -510,7 +510,8 @@ describe('About: version and copyright', () => {
   });
 
   it('AT-V3-ABOUT-02 About shows the copyright', () => {
-    expect(read('src/screens/SettingsScreen.tsx')).toContain('(c) 2025 copyrights, created by Code4Food, Enjoyed!');
+    expect(read('src/screens/SettingsScreen.tsx')).toContain('{COPYRIGHT_TEXT}');
+    expect(read('src/data/disclaimer.ts')).toContain('(C) 2025,2026 copyrights, created by Code4Food for those who love sailing, Enjoyed!');
   });
 });
 

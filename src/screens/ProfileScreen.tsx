@@ -129,7 +129,7 @@ export default function ProfileScreen() {
 
         <View style={styles.featureItem}>
           <Text style={styles.featureIcon}>✓</Text>
-          <Text style={styles.featureText}>Automated Route Planning</Text>
+          <Text style={styles.featureText}>Automated Passage Planning</Text>
         </View>
 
         <View style={styles.featureItem}>

@@ -148,6 +148,11 @@ export interface PassagePlanSummary {
   staleWeather?: boolean;
   planBPorts: PlanBPort[];
   notes: string[];
+  /** Sailed distance (nm) and average speed over the passage (kts) (v3.1 #6) */
+  distanceNm?: number;
+  averageSpeedKts?: number;
+  /** Forecast the route was planned with, e.g. "NOAA GRIB 2026-12-08 06Z" or "Open-Meteo 2026-12-08 10:15 UTC" (v3.1 #10) */
+  forecastLabel?: string;
 }
 
 export interface Route {
@@ -162,6 +167,8 @@ export interface Route {
   localRevision?: number; // Incremented on every local save (sync conflict detection)
   passagePlan?: PassagePlanSummary; // Timing, weather sources and Plan B ports from the planner
   checklist?: ChecklistItem[]; // Pre-departure checklist for this passage
+  /** How "Auto Create Passage Route" made it, so it can be planned again with a new forecast (v3.1 #9) */
+  planning?: { sailingMode: string; ensureDaytimeArrival: boolean; startDate?: string; arriveBy?: string };
 }
 
 export interface NavigationRecommendation {

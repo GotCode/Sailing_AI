@@ -83,3 +83,18 @@ Sailing Tab:
 ✅ 11. "Weather Monitor" renamed "Monitor Agent"; "Auto Logging" records time, GPS, wind, speed, depth, heading, VMG, AWS, AWA every hour until the passage is complete into <passage>-<date>.log; last 5 entries in "Passage Log Entry"
 ✅ 12. Sailing AI Agent Parameters moved to Settings → AI Agent
 ✅ 13. Safety disclaimer: must be accepted on first launch (kept on the device, asked again when the wording changes); short and full text in Settings → About; planning-aid note under the departure / arrival recommendation
+
+## Enhancements for v3.1
+✅ 1. "Default Sea Room (nm)" is a scroll edit box (▲/▼, mouse wheel, arrow keys), default 10 nm; "Route Planning" renamed "Passage Planning"
+✅ 2. About: centred "(C) 2025,2026 copyrights, created by Code4Food for those who love sailing, Enjoyed!"
+✅ 3. Defect: the daylight arrival warning applies only to the final waypoint (End Point)
+✅ 3b. "Weather Source:" Online (default) or GRIB; GRIB shows the GRIB commands; manual NOAA filter steps (gribfilter.php?ds=gfs_0p25) in the GRIB help
+✅ 4. Mouse-hover messages on the buttons (web)
+✅ 5. Auto Create Passage Route is greyed out until the weather is fetched; pressing it then says "Fetch Weather First"
+✅ 6. "Auto Plan Route" renamed "Auto Create Passage Route"; when created, the app opens Passage → Passage Plan; the plan shows the average speed
+✅ 7. "Reverse Route" has the size and colour of "Fetch Weather"
+✅ 8. NWS active alerts for storm and hurricane warnings on the route (filtered by event and severity); checked every 12 h (Settings → Weather Agent), every hour while a hurricane warning is active; by the app and by the server agent
+✅ 9. Download GRIB for Route uses the NOAA GRIB filter, built automatically (passage days + 1, variables and levels, resolution within the size budget) in Settings → NOAA GRIB; the server agent fetches a new GRIB every 24 h, re-evaluates the passage and tells the user to update the passage plan
+✅ 10. "Compare Routes" (replaces the Example Route button) compares two auto-created routes, each named with its forecast source and date, in a table of differences
+✅ 11. "Load saved route" renamed "Load Saved Route In Profile"
+✅ 12. Settings → Operation Log: when on, every subsystem action is written with its timestamp to Sailing_AI_Run.log

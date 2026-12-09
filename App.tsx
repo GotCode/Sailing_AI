@@ -15,6 +15,8 @@ import PassageScreen from './src/screens/PassageScreen';
 import AppStatusBar from './src/components/AppStatusBar';
 import { installAlertReporting, installGlobalErrorHandlers, reportError } from './src/services/statusBus';
 import { getPassageLogger } from './src/services/passageLogger';
+import { installOperationLog } from './src/services/operationLog';
+import { installButtonTips } from './src/services/buttonTips';
 import LoginScreen from './src/screens/LoginScreen';
 import { DisclaimerScreen } from './src/components/Disclaimer';
 import { isDisclaimerAccepted } from './src/services/disclaimerStore';
@@ -30,6 +32,10 @@ configureForegroundNotifications();
 // Errors nobody handled still show in the status bar (v3.0 #6)
 installGlobalErrorHandlers();
 installAlertReporting(Alert);
+// Operation log (v3.1 #12): writes actions to Sailing_AI_Run.log when turned on in Settings
+installOperationLog();
+// Hover tips on buttons (v3.1 #4, web)
+installButtonTips();
 
 const WINDY_API_KEY_STORAGE = 'windy_api_key';
 

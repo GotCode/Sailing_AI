@@ -46,6 +46,14 @@ import { reportError, reportStatus, classifyAlertTitle } from '../services/statu
 import { getChecklist, loadChecklist, setChecklist as storeChecklist, subscribeChecklist } from '../services/checklistStore';
 import { recommendArrival } from '../utils/arrivalRecommendation';
 import { DISCLAIMER_PLAN_NOTE } from '../data/disclaimer';
+import { getWeatherMode, setWeatherMode, subscribeWeatherMode, loadWeatherMode, WeatherMode, WEATHER_MODE_LABELS } from '../services/weatherMode';
+import { loadNoaaGribSettings, NoaaGribSettings, DEFAULT_NOAA_GRIB_SETTINGS } from '../services/noaaGribSettings';
+import { formatBytes, gribHoursForPassage, planNoaaGrib, RESOLUTION_LABELS } from '../utils/noaaGribFilter';
+import { routeGribArea } from '../services/gfsGribDownload';
+import { opLog } from '../services/operationLog';
+import { addPlannedPassage } from '../services/plannedPassages';
+import { forecastLabel } from '../utils/routeComparison';
+import CompareRoutesModal from '../components/CompareRoutesModal';
 import { DEFAULT_PASSAGE_SETTINGS, loadPassageSettings, PassageSettings } from '../services/passageSettings';
 import { formatGribFailure, GribDownloadError, GribFailureExplanation } from '../utils/gribDownloadErrors';
 import { circleDateLabel, routeWeatherTimeline, windColor } from '../utils/routeWeatherTimeline';
@@ -120,6 +128,9 @@ const SailingScreenEnhanced: React.FC = () => {
   // Ticked off on the Passage tab (v3.0 #2A); kept with the planned route
   const [checklist, setChecklistState] = useState<ChecklistItem[]>(() => getChecklist());
   const [showOnboarding, setShowOnboarding] = useState(false);
+  // "Weather Source:" Online (default) or GRIB (v3.1 #3), and the NOAA GRIB filter (v3.1 #9)
+  const [weatherMode, setWeatherModeState] = useState<WeatherMode>(getWeatherMode());
+  const [noaaGrib, setNoaaGrib] = useState<NoaaGribSettings>(DEFAULT_NOAA_GRIB_SETTINGS);
 
   // ===== Sailing Mode (Radio Buttons) =====
   const [sailingMode, setSailingMode] = useState<SailingMode>(SailingMode.MIXED);
@@ -137,6 +148,9 @@ const SailingScreenEnhanced: React.FC = () => {
   const [loadingWeather, setLoadingWeather] = useState(false);
   const [loadingRoute, setLoadingRoute] = useState(false);
   const [weatherBytesFetched, setWeatherBytesFetched] = useState(0);
+  // When the forecast was fetched: part of the route's forecast name (v3.1 #10)
+  const [weatherFetchedAt, setWeatherFetchedAt] = useState<Date | null>(null);
+  const [showCompare, setShowCompare] = useState(false);
 
   // ===== Planned Route =====
   const [plannedRoute, setPlannedRoute] = useState<Route | null>(null);
@@ -245,8 +259,22 @@ const SailingScreenEnhanced: React.FC = () => {
   useFocusEffect(
     useCallback(() => {
       loadPassageSettings().then(setPassageSettings);
+      loadNoaaGribSettings().then(setNoaaGrib);
     }, [])
   );
+
+  useEffect(() => {
+    loadWeatherMode();
+    return subscribeWeatherMode(setWeatherModeState);
+  }, []);
+
+  const changeWeatherMode = (m: WeatherMode) => {
+    if (m === weatherMode) return;
+    setWeatherMode(m);
+    setCorridorWeather(null); // fetched with the other source: fetch again
+    opLog('weather', `Weather Source set to ${WEATHER_MODE_LABELS[m]}`);
+    reportStatus('info', 'Weather Source', m === 'grib' ? 'GRIB: forecasts only from the GRIB file on this device' : 'Online: Windy or Open-Meteo');
+  };
 
   // Start / end points are parsed as they are typed, so the Arrive by recommendation follows them
   useEffect(() => {
@@ -360,7 +388,7 @@ const SailingScreenEnhanced: React.FC = () => {
     Alert.alert(
       'Example: Copenhagen → Oslo',
       `${EXAMPLE_START.name} to ${EXAMPLE_DESTINATION.name}, with Plan B ports at Helsingør, Gothenburg, Skagen and Strömstad.\n\n` +
-        'Next: tap "Fetch Weather", then "Auto Plan Route". The Route tab can load the full example with waypoints through the Kattegat and Oslofjord.\n\n' +
+        'Next: tap "Fetch Weather", then "Auto Create Passage Route". The Route tab can load the full example with waypoints through the Kattegat and Oslofjord.\n\n' +
         EXAMPLE_DISCLAIMER
     );
   };
@@ -396,6 +424,31 @@ const SailingScreenEnhanced: React.FC = () => {
     }
   };
 
+  // Forecast hours for the GRIB: from now to the end of the passage plus the extra day(s) (v3.1 #9)
+  const gribHours = gribHoursForPassage({
+    now: new Date(),
+    departure: plannedRoute?.passagePlan?.departure ? new Date(plannedRoute.passagePlan.departure) : arrivalRecommendation?.departure ?? null,
+    passageHours: plannedRoute?.passagePlan?.passageHours ?? arrivalRecommendation?.passageHours ?? 48,
+    extraDays: noaaGrib.extraDays,
+  });
+  const gribArea = (() => {
+    const pts = [startPoint, destination].filter((p) => p.latitude !== 0 || p.longitude !== 0);
+    if (pts.length < 2) return undefined;
+    try {
+      return routeGribArea(pts);
+    } catch {
+      return undefined;
+    }
+  })();
+  const gribPlanPreview = gribArea
+    ? planNoaaGrib(gribArea, gribHours, new Date(), { variables: noaaGrib.variables, resolution: noaaGrib.resolution, maxBytes: noaaGrib.maxMb * 1024 * 1024 })
+    : null;
+  const gribDownloadDescription = gribPlanPreview
+    ? `NOAA GFS ${RESOLUTION_LABELS[gribPlanPreview.resolution]}, ${gribHours} h (passage + ${noaaGrib.extraDays} day${noaaGrib.extraDays === 1 ? '' : 's'}), ` +
+      `${gribPlanPreview.variables.join(', ')}, about ${formatBytes(gribPlanPreview.estimatedBytes)} — ` +
+      `${noaaGrib.via === 'direct' ? 'straight from NOAA' : 'through the Sailing AI server'} (Settings → NOAA GRIB).`
+    : undefined;
+
   const handleDownloadGrib = async () => {
     const start = startPoint.latitude !== 0 || startPoint.longitude !== 0 ? startPoint : await parseLocationInput(startInput);
     const dest = destination.latitude !== 0 || destination.longitude !== 0 ? destination : await parseLocationInput(destInput);
@@ -408,11 +461,23 @@ const SailingScreenEnhanced: React.FC = () => {
     setGribError(null);
     setStatusMessage('Downloading NOAA GFS GRIB...');
     try {
-      const { summary } = await downloadRouteGrib([start, dest, ...ports]);
+      opLog('grib', 'Download GRIB for route', gribDownloadDescription);
+      const { summary, plan } = await downloadRouteGrib([start, dest, ...ports], {
+        hours: gribHours,
+        variables: noaaGrib.variables,
+        resolution: noaaGrib.resolution,
+        maxBytes: noaaGrib.maxMb * 1024 * 1024,
+        via: noaaGrib.via,
+      });
       setGribSummary(summary);
       setCorridorWeather(null);
       setStatusMessage('GRIB downloaded');
-      Alert.alert('GRIB downloaded', `NOAA GFS: ${summary.steps} steps to ${summary.lastTime.slice(0, 16).replace('T', ' ')} UTC${summary.hasWaves ? ', with waves' : ''}. Kept on this device for offline use.`);
+      opLog('grib', 'GRIB downloaded', `${summary.name}: ${summary.steps} steps, ${RESOLUTION_LABELS[plan.resolution]}, ${plan.hours} h`);
+      Alert.alert(
+        'GRIB downloaded',
+        `${summary.name}: ${summary.steps} steps to ${summary.lastTime.slice(0, 16).replace('T', ' ')} UTC${summary.hasWaves ? ', with waves' : ''}. Kept on this device for offline use.` +
+          (summary.persisted ? '' : '\n\nThe file is larger than can be kept after a restart: lower the size or resolution in Settings → NOAA GRIB.')
+      );
     } catch (e) {
       // Explain in detail what went wrong and what to do (v3.0 #7)
       const explanation =
@@ -421,6 +486,7 @@ const SailingScreenEnhanced: React.FC = () => {
           : new GribDownloadError({ cause: e }).explanation;
       setGribError(explanation);
       setStatusMessage('GRIB download failed');
+      opLog('grib', 'GRIB download failed', explanation.title);
       // The alert is also shown in the status bar, with the full explanation as its detail
       Alert.alert(explanation.title, formatGribFailure(explanation));
     } finally {
@@ -984,6 +1050,7 @@ const SailingScreenEnhanced: React.FC = () => {
         return;
       }
       setCorridorWeather(weather);
+      setWeatherFetchedAt(new Date());
       const sourceNames = (weather.sources ?? []).map((s) => WEATHER_SOURCE_LABELS[s as WeatherSourceId] ?? s).join(', ');
 
       // Estimate bytes fetched (rough calculation based on data points)
@@ -991,6 +1058,7 @@ const SailingScreenEnhanced: React.FC = () => {
       setWeatherBytesFetched(bytesEstimate);
 
       setStatusMessage(`Weather fetched: ${bytesEstimate.toLocaleString()} bytes`);
+      opLog('weather', 'Fetch Weather', `${weather.weatherPoints.length} points from ${sourceNames || 'unknown'} (Weather Source ${WEATHER_MODE_LABELS[getWeatherMode()]})`);
       Alert.alert(
         'Weather Data Fetched',
         `Source: ${sourceNames || 'unknown'}\n` +
@@ -1009,7 +1077,14 @@ const SailingScreenEnhanced: React.FC = () => {
     }
   };
 
-  // ===== Auto Plan Route =====
+  /** "Auto Create Passage Route" pressed before the forecast is loaded */
+  const explainFetchWeatherFirst = () => {
+    reportStatus('warning', 'Auto Create Passage Route', 'Fetch Weather First: the passage route is planned with the forecast along the route');
+    opLog('auto-route', 'Auto Create Passage Route refused', 'Fetch Weather First');
+    Alert.alert('Fetch Weather First', 'Tap "Fetch Weather" to load the forecast along the route, then "Auto Create Passage Route".');
+  };
+
+  // ===== Auto Create Passage Route =====
   const handlePlanRoute = async () => {
     setStatusMessage('Planning route...');
 
@@ -1069,15 +1144,34 @@ const SailingScreenEnhanced: React.FC = () => {
         Alert.alert('Arrive by', 'Use the format YYYY-MM-DD HH:MM (UTC). Planning from the start date instead.');
       }
 
-      const route = { ...(await planRoute(config)), checklist };
+      opLog('auto-route', 'Auto Create Passage Route started', `${sailingMode} mode, engine below ${threshold} kts`);
+      const route: Route = {
+        ...(await planRoute(config)),
+        checklist,
+        planning: {
+          sailingMode,
+          ensureDaytimeArrival,
+          startDate: new Date(startDate).toISOString(),
+          arriveBy: config.arriveBy ? config.arriveBy.toISOString() : undefined,
+        },
+      };
+      // Named after the forecast it was made with, for Compare Routes (v3.1 #10)
+      const label = forecastLabel(route.passagePlan?.weatherSources ?? corridorWeather?.sources ?? [], weatherFetchedAt ?? new Date(), gribSummary);
+      if (route.passagePlan) route.passagePlan.forecastLabel = label;
+      route.name = `${label}: ${route.name}`;
       setPlannedRoute(route);
-      setShowWaypointsModal(true);
-      setStatusMessage(`Route planned: ${route.waypoints.length} waypoints`);
+      await addPlannedPassage(route);
+      const avg = route.passagePlan?.averageSpeedKts;
+      setStatusMessage(`Passage route created: ${route.waypoints.length} waypoints${avg ? `, average ${avg.toFixed(1)} kts` : ''}`);
+      opLog('auto-route', 'Auto Create Passage Route done', `${label}, ${route.waypoints.length} waypoints, ${route.passagePlan?.distanceNm ?? '?'} nm, average ${avg ?? '?'} kts`);
+      // Show the new plan straight away on Passage → Passage Plan (v3.1 #6)
+      (navigation as any).navigate('Passage', { tab: 'plan', routeId: route.id });
 
     } catch (err: any) {
       setErrorState(err.message || 'Failed to plan route'); // reported by the alert below
       setStatusMessage('Route planning failed');
-      Alert.alert('Route Planning Failed', err.message || 'An error occurred');
+      opLog('auto-route', 'Auto Create Passage Route failed', err?.message);
+      Alert.alert('Passage Planning Failed', err.message || 'An error occurred');
     } finally {
       setLoadingRoute(false);
     }
@@ -1240,15 +1334,15 @@ const SailingScreenEnhanced: React.FC = () => {
       onSelect={setInnerTab}
       header={
         <View style={styles.topBar}>
-          <Text style={styles.topBarTitle}>Route Planning</Text>
+          <Text style={styles.topBarTitle}>Passage Planning</Text>
           <ButtonRow>
             <TouchableOpacity
-              onPress={loadExamplePassage}
+              onPress={() => setShowCompare(true)}
               style={styles.exampleButton}
-              accessibilityLabel="Load the Copenhagen to Oslo example"
-              accessibilityHint="Fill the planner with the Copenhagen to Oslo example passage"
+              accessibilityLabel="Compare Routes"
+              testID="compare-routes"
             >
-              <Text style={styles.exampleButtonText}>📘 Load Example: Copenhagen → Oslo</Text>
+              <Text style={styles.exampleButtonText}>⚖ Compare Routes</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={loadSimulationRoute}
@@ -1263,10 +1357,10 @@ const SailingScreenEnhanced: React.FC = () => {
             <TouchableOpacity
               onPress={() => setShowSavedRoutesModal(true)}
               style={styles.loadButton}
-              accessibilityLabel="Load saved route"
+              accessibilityLabel="Load Saved Route In Profile"
               accessibilityHint="View and load previously saved routes"
             >
-              <Text style={styles.loadButtonText}>Load saved route</Text>
+              <Text style={styles.loadButtonText}>Load Saved Route In Profile</Text>
             </TouchableOpacity>
           </ButtonRow>
         </View>
@@ -1332,7 +1426,7 @@ const SailingScreenEnhanced: React.FC = () => {
                   <View style={{ backgroundColor: '#E3F2FD', borderRadius: 8, padding: 12, marginBottom: 10 }}>
                     <Text style={{ fontWeight: '700', color: '#0D47A1', marginBottom: 4 }}>New to Sailing AI?</Text>
                     <Text style={{ color: '#333', fontSize: 13 }}>
-                      Load the Copenhagen → Oslo example (button at the top) to see passage planning: weather along the route, polar-based timing, daylight arrival, Plan B ports and the pre-departure checklist on the Passage tab.
+                      Load the Copenhagen → Oslo example to see passage planning: weather along the route, polar-based timing, daylight arrival, Plan B ports and the pre-departure checklist on the Passage tab.
                     </Text>
                     <ButtonRow style={{ marginTop: 8 }}>
                       <TouchableOpacity onPress={loadExamplePassage} style={{ backgroundColor: '#0066CC', borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }} accessibilityLabel="Load the example passage">
@@ -1470,7 +1564,7 @@ const SailingScreenEnhanced: React.FC = () => {
                       Recommended: depart {arrivalRecommendation.departureText} UTC → arrive by {arrivalRecommendation.arriveByText} UTC
                     </Text>
                     <Text style={styles.helpText}>
-                      {arrivalRecommendation.distanceNm.toFixed(0)} nm at {passageSettings.planningSpeedKts} kts + {passageSettings.bufferPct}% buffer time ≈ {arrivalRecommendation.passageHours.toFixed(0)} h: allow {arrivalRecommendation.maxDays} day{arrivalRecommendation.maxDays === 1 ? '' : 's'} and arrive in the morning ({String(passageSettings.arrivalHourUtc).padStart(2, '0')}:00 UTC). "Auto Plan Route" refines the departure from your polar and the forecast.
+                      {arrivalRecommendation.distanceNm.toFixed(0)} nm at {passageSettings.planningSpeedKts} kts + {passageSettings.bufferPct}% buffer time ≈ {arrivalRecommendation.passageHours.toFixed(0)} h: allow {arrivalRecommendation.maxDays} day{arrivalRecommendation.maxDays === 1 ? '' : 's'} and arrive in the morning ({String(passageSettings.arrivalHourUtc).padStart(2, '0')}:00 UTC). "Auto Create Passage Route" refines the departure from your polar and the forecast.
                     </Text>
                   </View>
                 ) : (
@@ -1489,6 +1583,11 @@ const SailingScreenEnhanced: React.FC = () => {
                   onClearGrib={handleClearGrib}
                   gribError={gribError}
                   onDismissGribError={() => setGribError(null)}
+                  weatherMode={weatherMode}
+                  onWeatherModeChange={changeWeatherMode}
+                  gribArea={gribArea}
+                  gribHours={gribHours}
+                  downloadDescription={gribDownloadDescription}
                 />
               </View>
 
@@ -1510,33 +1609,32 @@ const SailingScreenEnhanced: React.FC = () => {
                     )}
                   </TouchableOpacity>
 
+                  {/* Greyed out until the weather is fetched; pressing it then says "Fetch Weather First" (v3.1 #5) */}
                   <TouchableOpacity
-                    style={[
-                      styles.actionButton,
-                      styles.planButton,
-                      (loadingRoute || !corridorWeather) && styles.buttonDisabled,
-                    ]}
-                    onPress={handlePlanRoute}
-                    disabled={loadingRoute || !corridorWeather}
+                    style={[styles.actionButton, styles.planButton, (loadingRoute || !corridorWeather) && styles.buttonDisabled]}
+                    onPress={corridorWeather ? handlePlanRoute : explainFetchWeatherFirst}
+                    disabled={loadingRoute}
+                    accessibilityLabel={corridorWeather ? 'Auto Create Passage Route' : 'Auto Create Passage Route (Fetch Weather First)'}
+                    testID="auto-create-passage-route"
                   >
                     {loadingRoute ? (
                       <ActivityIndicator color="#FFFFFF" size="small" />
                     ) : (
                       <>
                         <Text style={styles.buttonIcon}>🗺️</Text>
-                        <Text style={styles.actionButtonText}>
-                          {corridorWeather ? 'Auto Plan Route' : 'Fetch Weather First'}
-                        </Text>
+                        <Text style={styles.actionButtonText}>Auto Create Passage Route</Text>
                       </>
                     )}
                   </TouchableOpacity>
+                  {/* Same size and colour as Fetch Weather (v3.1 #7) */}
                   <TouchableOpacity
                     onPress={reverseRoute}
-                    style={styles.reverseButton}
+                    style={[styles.actionButton, styles.weatherButton]}
                     accessibilityLabel="Reverse Route"
-                    accessibilityHint="Swap start and end points"
+                    testID="reverse-route"
                   >
-                    <Text style={styles.reverseButtonText}>⇅ Reverse Route</Text>
+                    <Text style={styles.buttonIcon}>⇅</Text>
+                    <Text style={styles.actionButtonText}>Reverse Route</Text>
                   </TouchableOpacity>
                   {plannedRoute && (
                     <TouchableOpacity
@@ -1672,7 +1770,7 @@ const SailingScreenEnhanced: React.FC = () => {
                 </View>
               </View>
               <Text style={styles.suggestedStartHint}>
-                From the recommended morning arrival (Arrive by) and the passage time with buffer. "Auto Plan Route" works out the departure from your polar and the forecast for each leg.
+                From the recommended morning arrival (Arrive by) and the passage time with buffer. "Auto Create Passage Route" works out the departure from your polar and the forecast for each leg.
               </Text>
             </View>
           )}
@@ -1810,7 +1908,7 @@ const SailingScreenEnhanced: React.FC = () => {
             <View>
               {!(plannedRoute && plannedRoute.waypoints.length >= 2) ? (
                 <View style={styles.section}>
-                  <Text style={styles.helpText}>Plan a route (Plan tab → Auto Plan Route) or load a saved route to see it on the map.</Text>
+                  <Text style={styles.helpText}>Plan a route (Plan tab → Auto Create Passage Route) or load a saved route to see it on the map.</Text>
                 </View>
               ) : null}
       {/* ===== SECTION 7: ROUTE MAP VIEW ===== */}
@@ -2021,6 +2119,8 @@ const SailingScreenEnhanced: React.FC = () => {
 
       {/* Bottom spacing */}
       <View style={{ height: 40 }} />
+
+      <CompareRoutesModal visible={showCompare} onClose={() => setShowCompare(false)} />
 
       {/* ===== WAYPOINTS MODAL ===== */}
       <Modal

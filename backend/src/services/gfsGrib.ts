@@ -10,8 +10,21 @@
  * and results are cached for an hour.
  */
 
+import {
+  GFS_MAX_FORECAST_HOURS,
+  GfsResolution,
+  gfsFilterUrl,
+  gfsForecastSteps,
+  GRIB_VARIABLES,
+  GribVariableId,
+} from '../shared/noaaGribFilter';
+
 export const NOMADS_BASE_URL = 'https://nomads.ncep.noaa.gov/cgi-bin';
+/** Without `res` (apps before 3.1): GFS 1°, wind and gusts, up to 168 h */
 export const GFS_MAX_HOURS = 168;
+/** With `res` (v3.1 NOAA GRIB filter): up to the 384 h of the GFS run */
+export const GFS_FILTER_MAX_HOURS = GFS_MAX_FORECAST_HOURS;
+const RESOLUTIONS: GfsResolution[] = ['0p25', '0p50', '1p00'];
 export const GFS_MAX_LAT_SPAN = 40;
 export const GFS_MAX_LON_SPAN = 60;
 /** NOMADS publishes a cycle about 3.5-5 hours after its nominal time. */
@@ -29,6 +42,9 @@ export interface GfsRequest {
   east: number;
   hours: number;
   waves: boolean;
+  /** v3.1: NOAA GRIB filter resolution and variables (see shared/noaaGribFilter.ts) */
+  resolution?: GfsResolution;
+  variables?: GribVariableId[];
 }
 
 export interface GfsResult {
@@ -74,6 +90,10 @@ function area(req: GfsRequest): string {
 
 export function windUrl(cycle: Date, step: number, req: GfsRequest): string {
   const { ymd, hh } = cycleParts(cycle);
+  if (req.resolution) {
+    const url = gfsFilterUrl({ ymd, hh }, step, req, req.resolution, req.variables ?? ['wind', 'gust']);
+    if (url) return url;
+  }
   const fff = String(step).padStart(3, '0');
   return (
     `${NOMADS_BASE_URL}/filter_gfs_1p00.pl?dir=%2Fgfs.${ymd}%2F${hh}%2Fatmos&file=gfs.t${hh}z.pgrb2.1p00.f${fff}` +
@@ -127,14 +147,37 @@ export function validateGfsRequest(q: Record<string, unknown>): GfsRequest | str
   const west = num('west');
   const east = num('east');
   const hours = q.hours === undefined ? 120 : num('hours');
+  const res = q.res === undefined || q.res === '' ? undefined : String(q.res);
+  if (res !== undefined && !RESOLUTIONS.includes(res as GfsResolution)) return `res must be one of ${RESOLUTIONS.join(', ')}`;
+  const known = new Set(GRIB_VARIABLES.map((v) => v.id));
+  let variables: GribVariableId[] | undefined;
+  if (q.vars !== undefined && q.vars !== '') {
+    const list = String(q.vars).split(',').map((v) => v.trim()).filter(Boolean);
+    const unknown = list.filter((v) => !known.has(v as GribVariableId));
+    if (unknown.length) return `Unknown GRIB variable(s): ${unknown.join(', ')}`;
+    variables = list as GribVariableId[];
+    if (!variables.includes('wind')) variables.unshift('wind');
+  }
+  const maxHours = res ? GFS_FILTER_MAX_HOURS : GFS_MAX_HOURS;
   if (![south, north, west, east].every(Number.isFinite)) return 'south, north, west and east are required numbers';
   if (south < -90 || north > 90 || south >= north) return 'south and north must be latitudes with south < north';
   if (west < -180 || east > 180 || west >= east) return 'west and east must be longitudes (-180..180) with west < east';
   if (north - south > GFS_MAX_LAT_SPAN || east - west > GFS_MAX_LON_SPAN) {
     return `Area too large (at most ${GFS_MAX_LAT_SPAN}° of latitude by ${GFS_MAX_LON_SPAN}° of longitude)`;
   }
-  if (!Number.isFinite(hours) || hours < 0 || hours > GFS_MAX_HOURS) return `hours must be 0-${GFS_MAX_HOURS}`;
-  return { south, north, west, east, hours: Math.round(hours), waves: q.waves !== 'false' && q.waves !== '0' };
+  if (!Number.isFinite(hours) || hours < 0 || hours > maxHours) return `hours must be 0-${maxHours}`;
+  const wavesParam = q.waves !== 'false' && q.waves !== '0';
+  const waves = variables ? variables.includes('waves') && wavesParam : wavesParam;
+  return {
+    south,
+    north,
+    west,
+    east,
+    hours: Math.round(hours),
+    waves,
+    ...(res ? { resolution: res as GfsResolution } : {}),
+    ...(variables ? { variables } : {}),
+  };
 }
 
 const cache = new Map<string, { at: number; result: GfsResult }>();
@@ -157,7 +200,7 @@ export async function downloadGfsGrib(
   const now = options.now ?? new Date();
 
   for (const cycle of candidateCycles(now)) {
-    const key = `${cycle.toISOString()}|${req.south},${req.north},${req.west},${req.east}|${req.hours}|${req.waves}`;
+    const key = `${cycle.toISOString()}|${req.south},${req.north},${req.west},${req.east}|${req.hours}|${req.waves}|${req.resolution ?? ''}|${(req.variables ?? []).join(',')}`;
     const hit = cache.get(key);
     if (hit && now.getTime() - hit.at < CACHE_TTL_MS) return hit.result;
 
@@ -165,7 +208,7 @@ export async function downloadGfsGrib(
     const first = await fetchGrib(fetcher, windUrl(cycle, 0, req));
     if (!first) continue;
 
-    const steps = forecastSteps(req.hours);
+    const steps = req.resolution ? gfsForecastSteps(req.hours) : forecastSteps(req.hours);
     const wind = await mapLimited(steps.slice(1), CONCURRENCY, (s) => fetchGrib(fetcher, windUrl(cycle, s, req)));
     const windParts = [first, ...wind];
     const waveParts = req.waves ? await mapLimited(steps, CONCURRENCY, (s) => fetchGrib(fetcher, waveUrl(cycle, s, req))) : [];
