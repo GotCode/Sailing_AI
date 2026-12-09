@@ -114,7 +114,7 @@ export default function NoaaGribSettingsGroup() {
         <Text style={styles.help}>For a 5-day, 600 nm passage: {sizes.join(' · ')}</Text>
       </GroupBox>
 
-      <GroupBox title="Server: new GRIB every 24 hours">
+      <GroupBox title="Server: Fetch new GRIB every 24 hours">
         <View style={styles.row}>
           <Text style={[styles.help, { flex: 1 }]}>
             While a passage is active and watched by the server (Passage → Passage Plan), the server fetches a new NOAA GRIB

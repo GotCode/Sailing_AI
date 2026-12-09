@@ -1,5 +1,5 @@
 /**
- * Monitor Agent "Auto Logging" (v3.0 #11).
+ * Monitor Agent "Passage Auto Logging" (v3.0 #11).
  *
  * While on, records a log entry (time, GPS position, wind, speed, depth, heading, VMG, AWS,
  * AWA) when started and then every hour until the passage is complete (the boat is within
@@ -47,7 +47,7 @@ const MS_TO_KTS = 1.943844;
 export const deviceSensors: LoggerSensors = {
   async getFix() {
     const perm = await Location.requestForegroundPermissionsAsync();
-    if (perm.status !== 'granted') throw new Error('Location permission is needed for Auto Logging');
+    if (perm.status !== 'granted') throw new Error('Location permission is needed for Passage Auto Logging');
     const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High } as any);
     const c = loc.coords as any;
     return {
@@ -138,7 +138,7 @@ export class PassageLogger {
       if (saved.running) this.schedule();
       this.emit();
     } catch (e) {
-      reportError('Auto Logging', e);
+      reportError('Passage Auto Logging', e);
     }
   }
 
@@ -170,7 +170,7 @@ export class PassageLogger {
     if (!existing) await this.storage.write(fileName, `${LOG_HEADER}\n`);
     await this.loadRecent();
     await this.persist();
-    reportStatus('info', 'Auto Logging', `Logging "${passageName}" to ${fileName}`);
+    reportStatus('info', 'Passage Auto Logging', `Logging "${passageName}" to ${fileName}`);
     this.emit();
     await this.logNow();
     return this.state;
@@ -181,7 +181,7 @@ export class PassageLogger {
     if (!this.state) return;
     this.state = { ...this.state, running: false, completedAt: reason === 'arrived' ? this.now().toISOString() : this.state.completedAt };
     await this.persist();
-    reportStatus(reason === 'arrived' ? 'success' : 'info', 'Auto Logging', reason === 'arrived' ? 'Passage complete: Auto Logging stopped' : 'Auto Logging stopped');
+    reportStatus(reason === 'arrived' ? 'success' : 'info', 'Passage Auto Logging', reason === 'arrived' ? 'Passage complete: Passage Auto Logging stopped' : 'Passage Auto Logging stopped');
     this.emit();
   }
 
@@ -197,7 +197,7 @@ export class PassageLogger {
       try {
         wind = await this.sensors.getWind(fix.position, time);
       } catch (e) {
-        reportStatus('warning', 'Auto Logging', `No wind data for this entry: ${errorMessage(e)}`);
+        reportStatus('warning', 'Passage Auto Logging', `No wind data for this entry: ${errorMessage(e)}`);
       }
       let depth: number | null = null;
       try {
@@ -228,7 +228,7 @@ export class PassageLogger {
       }
       return entry;
     } catch (e) {
-      reportError('Auto Logging', e, 'The entry was not recorded. Logging continues and tries again at the next interval.');
+      reportError('Passage Auto Logging', e, 'The entry was not recorded. Logging continues and tries again at the next interval.');
       if (this.state?.running) this.schedule();
       return null;
     } finally {

@@ -27,7 +27,8 @@ import {
   Waypoint,
   Route,
 } from '../types/sailing';
-import { recommendSailConfiguration } from '../utils/sailingCalculations';
+import { calculateBearing, calculateDistance, recommendSailConfiguration } from '../utils/sailingCalculations';
+import { useMagneticVariation } from '../services/magneticVariation';
 import { getReefingRecommendation } from '../data/lagoon440Polar';
 import { getWindyService } from '../services/windyService';
 import { planRoute, fetchRouteCorridorWeather, replanRouteForStorm } from '../services/routePlanningService';
@@ -36,7 +37,7 @@ import ErrorPanel from '../components/ErrorPanel';
 import SailingRose from '../components/SailingRose';
 import RouteMapView from '../components/RouteMapView';
 import SavedRoutesModal from '../components/SavedRoutesModal';
-import { saveRoute as storeRoute, deleteRoute as removeStoredRoute, onRoutesChanged } from '../services/routeStore';
+import { deleteRoute as removeStoredRoute, onRoutesChanged } from '../services/routeStore';
 import { getActivePolar } from '../services/polarCloud';
 import * as DocumentPicker from 'expo-document-picker';
 import PassagePlanPanel from '../components/PassagePlanPanel';
@@ -187,7 +188,9 @@ const SailingScreenEnhanced: React.FC = () => {
   const [trackingPosition, setTrackingPosition] = useState<GPSCoordinates | null>(null);
   // Boat heading while tracking: GPS course when moving, compass below 1 kt (gap G-14)
   const [gpsMotion, setGpsMotion] = useState<{ course: number | null; speedKts: number | null }>({ course: null, speedKts: null });
-  const compassHeading = useCompassHeading(trackingRunning);
+  // The device compass reads magnetic: the variation from Settings makes it true
+  const magneticVariation = useMagneticVariation();
+  const compassHeading = useCompassHeading(trackingRunning, magneticVariation ?? 0);
   const boatHeadingReading = selectBoatHeading({
     gpsCourse: gpsMotion.course,
     gpsSpeedKts: gpsMotion.speedKts,
@@ -498,18 +501,6 @@ const SailingScreenEnhanced: React.FC = () => {
     setCorridorWeather(null);
   };
 
-
-  const saveRouteToProfile = async (route: Route) => {
-    try {
-      // Saved on the device immediately and synced to the cloud when online
-      await storeRoute(user?.id || 'guest', route);
-      await loadSavedRoutes();
-      setStatusMessage(`Route "${route.name}" saved to profile`);
-      Alert.alert('Success', `Route "${route.name}" has been saved to your profile.`);
-    } catch (err) {
-      Alert.alert('Error', 'Failed to save route to profile.');
-    }
-  };
 
   const loadRouteFromProfile = (route: Route) => {
     if (route.waypoints.length >= 2) {
@@ -1635,16 +1626,6 @@ const SailingScreenEnhanced: React.FC = () => {
                     <Text style={styles.buttonIcon}>⇅</Text>
                     <Text style={styles.actionButtonText}>Reverse Route</Text>
                   </TouchableOpacity>
-                  {plannedRoute && (
-                    <TouchableOpacity
-                      onPress={() => saveRouteToProfile(plannedRoute)}
-                      style={styles.saveToProfileButton}
-                      accessibilityLabel="Save Route"
-                      accessibilityHint="Save current route to your profile for later use"
-                    >
-                      <Text style={styles.saveToProfileButtonText}>Save Route to Profile</Text>
-                    </TouchableOpacity>
-                  )}
                 </ButtonRow>
                 <Text style={styles.helpText}>
                   Pre-departure checklist: {checklist.filter((c) => c.done).length}/{checklist.length} done (Passage tab).
@@ -1872,29 +1853,35 @@ const SailingScreenEnhanced: React.FC = () => {
           </View>
         )}
 
-        {/* Sailing Rose - B&G Style Wind Display */}
-        <SailingRose
-          trueWindAngle={
-            simulationRunning && simulatedWeather?.windDirection !== undefined
-              ? Math.abs((simulatedWeather.windDirection - 90) % 180) // Calculate TWA from wind direction
-              : parseFloat(trueWindAngle) || 90
-          }
-          windSpeed={
-            simulationRunning && simulatedWeather?.windSpeed !== undefined
-              ? simulatedWeather.windSpeed
-              : parseFloat(windSpeed) || 10
-          }
-          boatHeading={
-            trackingRunning
-              ? boatHeadingReading?.heading ?? 0
-              : simulatedWeather?.boatHeading || 0
-          }
-          sailRecommendation={sailRecommendation}
-          windDirection={simulatedWeather?.windDirection}
-          waveHeight={simulatedWeather?.waveHeight}
-          conditions={simulatedWeather?.conditions}
-          isSimulation={simulationRunning}
-        />
+        {/* Wind rose (heading-up). Simulation: its wind, heading, COG, next waypoint and current.
+            Otherwise the wind speed and TWA typed above, on the compass/GPS heading. */}
+        {(() => {
+          const sim = simulationRunning ? simulatedWeather : null;
+          const boatPos = trackingRunning ? trackingPosition : sim?.boatPosition;
+          const wps = plannedRoute?.waypoints ?? [];
+          const next = wps[(sim?.currentWaypointIndex ?? 0) + 1];
+          const nextPos = next ? next.coordinates ?? { latitude: next.latitude, longitude: next.longitude } : undefined;
+          const bearing = boatPos && nextPos ? calculateBearing(boatPos, nextPos) : undefined;
+          const distance = boatPos && nextPos ? calculateDistance(boatPos, nextPos) : undefined;
+          return (
+            <SailingRose
+              trueWindAngle={parseFloat(trueWindAngle) || 90}
+              windDirection={sim?.windDirection}
+              windSpeed={sim?.windSpeed ?? (parseFloat(windSpeed) || 10)}
+              boatHeading={trackingRunning ? boatHeadingReading?.heading ?? 0 : sim?.boatHeading ?? 0}
+              cog={sim?.courseOverGround}
+              boatSpeed={sailRecommendation?.expectedSpeed}
+              bearingToWaypoint={bearing}
+              distanceToWaypoint={distance}
+              waypointName={next?.name}
+              current={next?.currentSpeed ? { set: next.currentDirection ?? 0, drift: next.currentSpeed } : undefined}
+              sailRecommendation={sailRecommendation}
+              waveHeight={sim?.waveHeight}
+              conditions={sim?.conditions}
+              isSimulation={simulationRunning}
+            />
+          );
+        })()}
       </View>
 
             </View>
@@ -2548,13 +2535,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: 'bold',
   },
-  saveToProfileButton: {
-    backgroundColor: '#4CAF50',
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
   topBar: {
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 12,
@@ -2608,11 +2588,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#0D47A1',
-  },
-  saveToProfileButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: 'bold',
   },
   subsection: {
     marginBottom: 16,

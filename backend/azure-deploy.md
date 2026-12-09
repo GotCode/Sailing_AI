@@ -1,6 +1,6 @@
 # Azure Deployment Guide for Lagoon 440 Backend API
 
-**Version:** 3.1.1 (matches `package.json`, `app.json`, `backend/package.json` and `packages/shared/package.json`) · **Last updated:** 2026-12-08 · [Change history](#change-history)
+**Version:** 3.1.2 (matches `package.json`, `app.json`, `backend/package.json` and `packages/shared/package.json`) · **Last updated:** 2026-12-08 · [Change history](#change-history)
 
 This guide covers the backend on Azure in detail. For the whole deployment in order (backend,
 Web app, CI secret, seeding), or for Docker and local host instead, see **Deployment options**
@@ -477,6 +477,7 @@ Dates are when the change reached `main`. Full history (backend and frontend): `
 
 | Version | Date | Backend changes |
 |---------|------|-----------------|
+| 3.1.2 | 2026-12-08 | The passage agent's NWS storm and hurricane warnings are removed: no more calls to api.weather.gov. The agent keeps the 24-hour NOAA GRIB check and its forecast-update notification. `PUT /api/agent/passage` ignores `stormAlerts` and `stormCheckHours`; `GET /api/agent/status` no longer returns `alerts`, `lastStormCheckAt`, `nextStormCheckAt`, `hurricaneMode` or `stormCheckHours`. Storm fields already stored in `agentpassages` are ignored (no migration). `packages/shared` no longer has the NWS rules. |
 | 3.1.1 | 2026-12-08 | The GRIB decoder, NOAA GRIB filter and NWS alert rules moved from `backend/src/shared/` to the shared package `packages/shared` (`@sailing-ai/shared`, also used by the app), a `file:../packages/shared` dependency. `npm run build`, `typecheck`, `test` and `dev` build it first (`npm run build:shared`). Deployments that ship `backend/` alone run `node scripts/bundle-shared.js --deploy` after pruning, which copies the package into `backend/` (the Docker image and the Azure workflow do this). Manual `az webapp up`: see Step 7, Option A; `npm run deploy` now only points there. Installers copy `packages/shared` too. No API or setting changes. |
 | 3.1.0 | 2026-12-08 | `GET /api/weather/gfs-grib` takes `res` (`0p25`, `0p50`, `1p00`) and `vars` (`wind,gust,pressure,rain,cape,waves`) for the NOAA GRIB filter, with up to 384 h; requests without `res` behave as before. New passage agent: `PUT/DELETE /api/agent/passage`, `GET /api/agent/status`, `POST /api/agent/grib-update/ack` (signed-in users, 120 per 15 min), MongoDB collection `agentpassages`. A scheduler inside the API process runs every 5 minutes: NWS active alerts for the watched route every `stormCheckHours` (default 12, hourly with a hurricane warning) and a new NOAA GRIB every 24 h, with push notifications. The App Service needs outbound HTTPS to `api.weather.gov` (new) and `nomads.ncep.noaa.gov` (allowed by default); keep one instance (or Always On) so the scheduler runs; no new App Settings. |
 | 3.0.0 | 2026-12-06 | No backend changes: version bumped to stay in sync with the v3.0 app. |

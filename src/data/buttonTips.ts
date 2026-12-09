@@ -25,7 +25,6 @@ export const BUTTON_TIPS: Record<string, ButtonTip> = {
   'auto create passage route fetch weather first': { tip: 'Fetch Weather First: the passage route is planned with the forecast along the route' },
   'reverse route': { tip: 'Swap the start and end points' },
   'save route': { tip: 'Save the planned route to your profile' },
-  'save route to profile': { tip: 'Save the planned route to your profile' },
   'save the planned route to your profile': { tip: 'Save the planned route to your profile' },
   'use gps for start point': { tip: 'Use the current GPS position as the start point' },
   gps: { tip: 'Use the current GPS position as the start point' },
@@ -58,8 +57,7 @@ export const BUTTON_TIPS: Record<string, ButtonTip> = {
   // Passage
   'make active passage': { tip: 'Make this plan the active passage: Route tab, Monitor Agent and the server agent use it' },
   'reset the checklist': { tip: 'Untick every checklist item for a new passage' },
-  'check storm warnings now': { tip: 'Ask the US National Weather Service for storm and hurricane warnings along the route now' },
-  'let the server watch this passage': { tip: 'The server checks storm warnings on a schedule and fetches a new NOAA GRIB every 24 h, with push notifications' },
+  'let the server watch this passage': { tip: 'The server fetches a new NOAA GRIB every 24 h for this passage and tells you when to update the plan' },
   'update passage plan': { tip: 'Plan the passage again with the newest forecast; the new plan can be compared with the old one' },
   'dismiss the forecast update': { tip: 'Keep the current passage plan' },
   // Route
@@ -72,7 +70,7 @@ export const BUTTON_TIPS: Record<string, ButtonTip> = {
   'import waypoints from a gpx file': { tip: 'Load waypoints from a GPX file' },
   'activate route for navigation': { tip: 'Start navigating this route' },
   // Monitor Agent
-  'auto logging': { tip: 'Turn the hourly passage log on or off' },
+  'passage auto logging': { tip: 'Turn the hourly passage log on or off' },
   'record a log entry now': { tip: 'Write a passage log entry now' },
   'log entry now': { tip: 'Write a passage log entry now' },
   'refresh forecast accuracy': { tip: 'Compare the forecasts with what was measured' },

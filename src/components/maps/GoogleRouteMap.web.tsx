@@ -38,11 +38,15 @@ export default function GoogleRouteMap({
   mapType = DEFAULT_MAP_TYPE,
   height = 360,
   onError,
+  onWaypointPress,
 }: GoogleRouteMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<any>(null);
   const overlaysRef = useRef<any[]>([]);
   const boatMarkerRef = useRef<any>(null);
+  // Latest click handler, without re-creating the markers when it changes
+  const waypointPressRef = useRef(onWaypointPress);
+  waypointPressRef.current = onWaypointPress;
   const infoWindowRef = useRef<any>(null);
   const [gmaps, setGmaps] = useState<GMaps | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -140,6 +144,7 @@ export default function GoogleRouteMap({
         zIndex: m.role === 'current' ? 10 : 1,
       });
       marker.addListener('click', () => {
+        waypointPressRef.current?.(m.waypointIndex);
         const doc = (globalThis as any).document; // web-only file; no DOM types in the app's type-check
         const el = doc.createElement('div');
         const strong = doc.createElement('strong');

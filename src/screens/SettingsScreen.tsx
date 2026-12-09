@@ -19,12 +19,13 @@ import { APP_VERSION } from '../utils/appVersion';
 import { COPYRIGHT_TEXT } from '../data/disclaimer';
 import NumberStepper from '../components/NumberStepper';
 import NoaaGribSettingsGroup from '../components/NoaaGribSettingsGroup';
-import WeatherAgentSettingsGroup from '../components/WeatherAgentSettingsGroup';
 import OperationLogSettings from '../components/OperationLogSettings';
 import { DEFAULT_SEA_ROOM_NM, SEA_ROOM_MAX_NM, SEA_ROOM_MIN_NM } from '../utils/sailingCalculations';
 import { DisclaimerSummary } from '../components/Disclaimer';
 import InnerTabs from '../components/InnerTabs';
 import PassageSettingsGroup from '../components/PassageSettingsGroup';
+import MagneticVariationGroup from '../components/MagneticVariationGroup';
+import BoatShapeGroup from '../components/BoatShapeGroup';
 import AIAgentParameters from '../components/AIAgentParameters';
 
 const WINDY_API_KEY_STORAGE = 'windy_api_key';
@@ -217,6 +218,8 @@ const SettingsScreen: React.FC = () => {
           render: () => (
             <View>
               <PassageSettingsGroup />
+              <MagneticVariationGroup />
+              <BoatShapeGroup />
             </View>
           ),
         },
@@ -346,11 +349,6 @@ const SettingsScreen: React.FC = () => {
           key: 'noaa',
           label: 'NOAA GRIB',
           render: () => <NoaaGribSettingsGroup />,
-        },
-        {
-          key: 'weather-agent',
-          label: 'Weather Agent',
-          render: () => <WeatherAgentSettingsGroup />,
         },
         {
           key: 'export',
@@ -498,8 +496,8 @@ const SettingsScreen: React.FC = () => {
           Features include route planning, AI-powered weather monitoring, polar diagrams, and sail configuration recommendations.
         </Text>
         <Text style={styles.version}>Version {APP_VERSION}</Text>
-        <Text style={styles.copyright} testID="about-copyright">{COPYRIGHT_TEXT}</Text>
         <DisclaimerSummary />
+        <Text style={styles.copyright} testID="about-copyright">{COPYRIGHT_TEXT}</Text>
       </View>
 
             </View>

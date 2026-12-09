@@ -1,9 +1,9 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
 /**
- * A passage watched by the server's passage agent (v3.1 #8, #9): one per user, registered by
- * the app when a passage is made active. The agent checks NWS storm and hurricane warnings for
- * the route on a schedule and fetches a new NOAA GRIB every 24 hours.
+ * A passage watched by the server's passage agent (v3.1 #9): one per user, registered by the
+ * app when a passage is made active. The agent fetches a new NOAA GRIB every 24 hours and
+ * re-checks the passage with it.
  */
 export interface IAgentPoint {
   latitude: number;
@@ -11,20 +11,6 @@ export interface IAgentPoint {
   eta?: Date;
   plannedWindKts?: number;
   name?: string;
-}
-
-export interface IAgentAlert {
-  id: string;
-  event: string;
-  severity: string;
-  urgency?: string;
-  headline: string;
-  areaDesc: string;
-  onset?: string;
-  expires?: string;
-  senderName?: string;
-  instruction?: string;
-  hurricane: boolean;
 }
 
 export interface IGribUpdate {
@@ -48,15 +34,7 @@ export interface IAgentPassage extends Document {
   gribHours: number;
   variables: string[];
   resolution: string;
-  stormAlerts: boolean;
-  stormCheckHours: number;
   gribRefresh: boolean;
-  alerts: IAgentAlert[];
-  notifiedAlertIds: string[];
-  hurricaneMode: boolean;
-  lastStormCheckAt?: Date;
-  nextStormCheckAt?: Date;
-  lastStormError?: string;
   lastGribAt?: Date;
   lastGribCycle?: string;
   nextGribAt?: Date;
@@ -73,23 +51,6 @@ const PointSchema = new Schema<IAgentPoint>(
     eta: { type: Date },
     plannedWindKts: { type: Number, min: 0, max: 200 },
     name: { type: String, maxlength: 80 },
-  },
-  { _id: false }
-);
-
-const AlertSchema = new Schema<IAgentAlert>(
-  {
-    id: { type: String, required: true, maxlength: 300 },
-    event: { type: String, maxlength: 100 },
-    severity: { type: String, maxlength: 20 },
-    urgency: { type: String, maxlength: 20 },
-    headline: { type: String, maxlength: 500 },
-    areaDesc: { type: String, maxlength: 2000 },
-    onset: { type: String, maxlength: 40 },
-    expires: { type: String, maxlength: 40 },
-    senderName: { type: String, maxlength: 120 },
-    instruction: { type: String, maxlength: 2000 },
-    hurricane: { type: Boolean },
   },
   { _id: false }
 );
@@ -112,15 +73,7 @@ const AgentPassageSchema = new Schema<IAgentPassage>(
     gribHours: { type: Number, min: 24, max: 384 },
     variables: [{ type: String, maxlength: 20 }],
     resolution: { type: String, enum: ['0p25', '0p50', '1p00'], default: '0p25' },
-    stormAlerts: { type: Boolean, default: true },
-    stormCheckHours: { type: Number, min: 1, max: 168, default: 12 },
     gribRefresh: { type: Boolean, default: true },
-    alerts: [AlertSchema],
-    notifiedAlertIds: [{ type: String, maxlength: 300 }],
-    hurricaneMode: { type: Boolean, default: false },
-    lastStormCheckAt: { type: Date },
-    nextStormCheckAt: { type: Date },
-    lastStormError: { type: String, maxlength: 500 },
     lastGribAt: { type: Date },
     lastGribCycle: { type: String, maxlength: 20 },
     nextGribAt: { type: Date },
@@ -143,7 +96,6 @@ const AgentPassageSchema = new Schema<IAgentPassage>(
   { timestamps: true }
 );
 
-AgentPassageSchema.index({ active: 1, nextStormCheckAt: 1 });
 AgentPassageSchema.index({ active: 1, nextGribAt: 1 });
 
 export default mongoose.model<IAgentPassage>('AgentPassage', AgentPassageSchema);

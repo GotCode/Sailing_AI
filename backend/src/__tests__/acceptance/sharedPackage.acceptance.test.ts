@@ -1,6 +1,6 @@
 /**
  * Feature: the code used by both the app and the server lives once, in the npm workspace
- * package @sailing-ai/shared (packages/shared): GRIB decoder, NOAA GRIB filter, NWS alert rules.
+ * package @sailing-ai/shared (packages/shared): GRIB decoder and NOAA GRIB filter.
  */
 import fs from 'fs';
 import os from 'os';
@@ -12,15 +12,16 @@ const REPO = path.resolve(__dirname, '../../../..');
 const read = (p: string) => fs.readFileSync(path.join(REPO, p), 'utf8');
 
 describe('Feature: @sailing-ai/shared package', () => {
-  it('AT-SHARED-01 the package exports the GRIB decoder, NOAA filter and NWS rules', () => {
+  it('AT-SHARED-01 the package exports the GRIB decoder and NOAA filter, and no NWS rules (removed in 3.1.2)', () => {
     expect(typeof shared.decodeGrib).toBe('function');
     expect(typeof shared.planNoaaGrib).toBe('function');
-    expect(typeof shared.stormAlertsFromResponses).toBe('function');
+    expect((shared as Record<string, unknown>).stormAlertsFromResponses).toBeUndefined();
     expect(shared.NOAA_GRIBFILTER_PAGE).toContain('gribfilter.php');
   });
 
   it('AT-SHARED-02 there is one copy: no duplicates in the app or the backend', () => {
-    for (const f of ['grib.ts', 'noaaGribFilter.ts', 'nwsAlerts.ts']) {
+    expect(fs.existsSync(path.join(REPO, 'packages/shared/src/nwsAlerts.ts'))).toBe(false);
+    for (const f of ['grib.ts', 'noaaGribFilter.ts']) {
       expect(fs.existsSync(path.join(REPO, 'packages/shared/src', f))).toBe(true);
       expect(fs.existsSync(path.join(REPO, 'src/utils', f))).toBe(false);
       expect(fs.existsSync(path.join(REPO, 'backend/src/shared', f))).toBe(false);

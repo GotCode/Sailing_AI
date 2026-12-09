@@ -9,7 +9,6 @@ import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/nativ
 import InnerTabs, { ButtonRow, GroupBox } from '../components/InnerTabs';
 import PreDepartureChecklist from '../components/PreDepartureChecklist';
 import PassagePlanSummaryCard from '../components/PassagePlanSummaryCard';
-import CompareRoutesModal from '../components/CompareRoutesModal';
 import PassageAgentPanel from '../components/PassageAgentPanel';
 import { ChecklistItem, Route, Waypoint } from '../types/sailing';
 import { loadChecklist, setChecklist, subscribeChecklist, toggleChecklist } from '../services/checklistStore';
@@ -20,7 +19,6 @@ import { subscribePlannedPassages } from '../services/plannedPassages';
 import { opLog } from '../services/operationLog';
 import { formatUtc } from '../utils/sun';
 import { agentAvailable, agentPassageBody, registerAgentPassage } from '../services/passageAgentClient';
-import { loadAgentSettings } from '../services/stormAlertService';
 import { loadNoaaGribSettings } from '../services/noaaGribSettings';
 
 const ACTIVE_ROUTE_STORAGE = 'activeRoute';
@@ -91,7 +89,6 @@ export default function PassageScreen() {
   const [active, setActive] = useState<Route | null>(null);
   const [planned, setPlanned] = useState<Route[]>([]);
   const [tab, setTab] = useState<string>('checklist');
-  const [showCompare, setShowCompare] = useState(false);
 
   useEffect(() => {
     loadChecklist();
@@ -131,10 +128,10 @@ export default function PassageScreen() {
       await AsyncStorage.setItem(ACTIVE_ROUTE_STORAGE, JSON.stringify(withChecklist));
       setActive(withChecklist);
       opLog('route', 'Make Active Passage', route.name);
-      // Let the server agent watch it (storm checks, new NOAA GRIB every 24 h) when signed in
+      // Let the server agent watch it (new NOAA GRIB every 24 h) when signed in
       if (agentAvailable()) {
-        Promise.all([loadAgentSettings(), loadNoaaGribSettings()])
-          .then(([agent, grib]) => registerAgentPassage(agentPassageBody(withChecklist, agent, grib)))
+        loadNoaaGribSettings()
+          .then((grib) => registerAgentPassage(agentPassageBody(withChecklist, grib)))
           .then(() => opLog('route', 'Passage registered with the server agent', route.name))
           .catch((e) => reportError('Server agent', e));
       }
@@ -193,9 +190,6 @@ export default function PassageScreen() {
                           <Text style={styles.primaryText}>Make Active Passage</Text>
                         </TouchableOpacity>
                       )}
-                      <TouchableOpacity style={styles.secondary} onPress={() => setShowCompare(true)} accessibilityLabel="Compare Routes">
-                        <Text style={styles.secondaryText}>Compare Routes</Text>
-                      </TouchableOpacity>
                     </ButtonRow>
                     {latest.passagePlan ? <PassagePlanSummaryCard plan={latest.passagePlan} /> : null}
                     <Text style={styles.subTitle}>Waypoints</Text>
@@ -221,7 +215,6 @@ export default function PassageScreen() {
           },
         ]}
       />
-      <CompareRoutesModal visible={showCompare} onClose={() => setShowCompare(false)} />
     </View>
   );
 }

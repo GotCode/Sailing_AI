@@ -416,7 +416,7 @@ describe('#11 Monitor Agent: Auto Logging', () => {
       getDepth: async () => null,
     });
     await logger.start('Test', EXAMPLE_DESTINATION, 60);
-    expect(getErrors()[0]).toMatchObject({ source: 'Auto Logging', message: 'No GPS signal' });
+    expect(getErrors()[0]).toMatchObject({ source: 'Passage Auto Logging', message: 'No GPS signal' });
     expect(logger.getState()!.running).toBe(true);
     await logger.stop();
   });
@@ -497,9 +497,9 @@ describe('About: version and copyright', () => {
   const root = pathNode.join(__dirname, '..', '..');
   const read = (p: string) => fsNode.readFileSync(pathNode.join(root, p), 'utf8');
 
-  it('AT-V3-ABOUT-01 the version is 3.1.1 and matches everywhere it is kept', () => {
+  it('AT-V3-ABOUT-01 the version is 3.1.2 and matches everywhere it is kept', () => {
     const version = JSON.parse(read('app.json')).expo.version;
-    expect(version).toBe('3.1.1');
+    expect(version).toBe('3.1.2');
     for (const p of ['package.json', 'backend/package.json']) expect(JSON.parse(read(p)).version).toBe(version);
     for (const p of ['package-lock.json', 'backend/package-lock.json']) {
       const lock = JSON.parse(read(p));

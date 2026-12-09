@@ -1,5 +1,5 @@
 // Monitor Agent Screen (was "Weather Monitor", v3.0 #11)
-// Weather monitoring along the route, alerts, and Auto Logging of the passage
+// Weather monitoring along the route, alerts, and Passage Auto Logging of the passage
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
@@ -408,7 +408,7 @@ export default function WeatherMonitorScreen() {
         },
         {
           key: 'logging',
-          label: 'Auto Logging',
+          label: 'Passage Auto Logging',
           render: () => (
             <View>
               <AutoLoggingPanel route={activeRoute} />

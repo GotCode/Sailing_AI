@@ -1,5 +1,5 @@
 /**
- * Passage log (v3.0 #11): what the Monitor Agent's Auto Logging records every hour.
+ * Passage log (v3.0 #11): what the Monitor Agent's Passage Auto Logging records every hour.
  *
  * Each entry holds the time, GPS position, true wind, speed over ground, depth, heading, VMG
  * towards the destination, and apparent wind (AWS / AWA). Entries are written one per line to
@@ -64,7 +64,7 @@ export const LOG_COLUMNS = [
 
 export const LOG_HEADER = LOG_COLUMNS.join(',');
 
-/** Default Auto Logging interval: every hour */
+/** Default Passage Auto Logging interval: every hour */
 export const DEFAULT_LOG_INTERVAL_MIN = 60;
 
 /** The passage is complete within this distance of the destination (nm) */

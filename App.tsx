@@ -236,7 +236,7 @@ function AppContent() {
     };
 
     loadWindyApiKey();
-    // Resume Auto Logging after a restart if a passage was being logged
+    // Resume Passage Auto Logging after a restart if a passage was being logged
     getPassageLogger().restore();
   }, []);
 

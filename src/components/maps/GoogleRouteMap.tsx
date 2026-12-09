@@ -24,6 +24,7 @@ export default function GoogleRouteMap({
   stormLocations = [],
   mapType = DEFAULT_MAP_TYPE,
   height = 360,
+  onWaypointPress,
 }: GoogleRouteMapProps) {
   const mapRef = useRef<MapView | null>(null);
 
@@ -96,7 +97,14 @@ export default function GoogleRouteMap({
         ))}
 
         {markers.map((m) => (
-          <Marker key={m.id} coordinate={m.position} title={m.title} description={m.description} pinColor={m.color} />
+          <Marker
+            key={m.id}
+            coordinate={m.position}
+            title={m.title}
+            description={m.description}
+            pinColor={m.color}
+            onPress={() => onWaypointPress?.(m.waypointIndex)}
+          />
         ))}
 
         {boatPosition && (

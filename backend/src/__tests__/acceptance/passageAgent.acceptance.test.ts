@@ -1,10 +1,9 @@
 /**
  * Feature: v3.1 passage agent on the server.
- *  #8 NWS storm and hurricane warnings for the route, checked every N hours (default 12) and every
- *     hour while a hurricane warning is active.
  *  #9 NOAA GRIB filter (resolution, variables, passage days + 1) and a new GRIB every 24 h that
  *     re-evaluates the passage and tells the user to update the plan.
- * NWS and NOAA are replaced with fakes, so nothing leaves the machine.
+ * NOAA is replaced with a fake, so nothing leaves the machine.
+ * (v3.1.2: the NWS storm and hurricane warnings, item #8, were removed.)
  */
 import fs from 'fs';
 import path from 'path';
@@ -35,21 +34,14 @@ const passage = (over: Record<string, unknown> = {}) => ({
   gribHours: 48,
   variables: ['wind', 'gust'],
   resolution: '0p50',
-  stormCheckHours: 12,
   ...over,
 });
 
-const feature = (event: string, severity = /Statement|Advisory/.test(event) ? 'Minor' : 'Severe') => ({
-  id: `urn:${event}`,
-  properties: { id: `urn:${event}`, event, severity, headline: `${event} for the Florida Keys`, areaDesc: 'Florida Keys' },
-});
-
-function fakeDeps(opts: { events?: string[]; windKts?: number; cycle?: string } = {}) {
+function fakeDeps(opts: { windKts?: number; cycle?: string } = {}) {
   const pushes: string[] = [];
   let now = NOW;
   const deps: AgentDeps = {
     now: () => now,
-    fetchJson: async () => ({ ok: true, status: 200, json: async () => ({ features: (opts.events ?? []).map((e) => feature(e)) }) }),
     downloadGrib: async () => {
       const grid = { ni: 9, nj: 9, la1: 20, lo1: -86 + 360, di: 1, dj: 1, scan: 0x40 };
       const data = uniformWindGrib(
@@ -74,37 +66,10 @@ describe('Feature: passage agent (v3.1)', () => {
     expect(bad.status).toBe(400);
     const ok = await request(app).put('/api/agent/passage').set(auth(user)).send(passage());
     expect(ok.status).toBe(200);
-    expect(ok.body).toMatchObject({ registered: true, routeId: 'r1', stormCheckHours: 12 });
+    expect(ok.body).toMatchObject({ registered: true, routeId: 'r1' });
+    expect(ok.body).not.toHaveProperty('alerts');
     const status = await request(app).get('/api/agent/status').set(auth(user));
     expect(status.body.registered).toBe(true);
-  });
-
-  it('AT-V31-AGENT-02 storm warnings are filtered, pushed once, and the check runs every 12 h', async () => {
-    const user = await registerUser();
-    await request(app).put('/api/agent/passage').set(auth(user)).send(passage({ variables: ['wind'] }));
-    const { deps, pushes } = fakeDeps({ events: ['Gale Warning', 'Beach Hazards Statement'] });
-    await runAgentTick(deps);
-    const agent = await AgentPassage.findOne({});
-    expect(agent!.alerts.map((a) => a.event)).toEqual(['Gale Warning']);
-    expect(agent!.hurricaneMode).toBe(false);
-    expect(agent!.nextStormCheckAt!.getTime() - NOW.getTime()).toBe(12 * H);
-    expect(pushes.filter((p) => p.includes('Gale Warning'))).toHaveLength(1);
-    // The same warning on the next check is not pushed again
-    agent!.nextStormCheckAt = NOW;
-    await agent!.save();
-    await runAgentTick(deps);
-    expect(pushes.filter((p) => p.includes('Gale Warning'))).toHaveLength(1);
-  });
-
-  it('AT-V31-AGENT-03 with a hurricane warning for the region the check runs every hour', async () => {
-    const user = await registerUser();
-    await request(app).put('/api/agent/passage').set(auth(user)).send(passage());
-    const { deps, pushes } = fakeDeps({ events: ['Hurricane Warning'] });
-    await runAgentTick(deps);
-    const agent = await AgentPassage.findOne({});
-    expect(agent!.hurricaneMode).toBe(true);
-    expect(agent!.nextStormCheckAt!.getTime() - NOW.getTime()).toBe(1 * H);
-    expect(pushes[0]).toContain('Hurricane Warning');
   });
 
   it('AT-V31-AGENT-04 a new GRIB that changes the wind tells the user to update the passage plan; 24 h later it runs again', async () => {
@@ -126,7 +91,7 @@ describe('Feature: passage agent (v3.1)', () => {
 
   it('AT-V31-AGENT-05 an unchanged forecast is not reported as an update', async () => {
     const user = await registerUser();
-    await request(app).put('/api/agent/passage').set(auth(user)).send(passage({ stormAlerts: false }));
+    await request(app).put('/api/agent/passage').set(auth(user)).send(passage());
     const { deps, pushes } = fakeDeps({ windKts: 13 });
     await runAgentTick(deps);
     const agent = await AgentPassage.findOne({});
