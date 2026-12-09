@@ -36,6 +36,16 @@ export async function addPlannedPassage(route: Route): Promise<Route[]> {
   return cache;
 }
 
+/** Save a changed copy of a planned passage in place (same position in the list) */
+export async function updatePlannedPassage(route: Route): Promise<Route[]> {
+  const list = await listPlannedPassages();
+  if (!list.some((r) => r.id === route.id)) return list;
+  cache = list.map((r) => (r.id === route.id ? route : r));
+  await AsyncStorage.setItem(PLANNED_PASSAGES_STORAGE, JSON.stringify(cache));
+  emit();
+  return cache;
+}
+
 export async function latestPlannedPassage(): Promise<Route | null> {
   return (await listPlannedPassages())[0] ?? null;
 }

@@ -1,6 +1,7 @@
 /**
- * The server's passage agent (v3.1 #9). When a passage is made active, the app registers it
- * with the Sailing AI server, which then fetches a new NOAA GRIB every 24 hours, re-evaluates
+ * The server's passage agent (v3.1 #9). When "Server agent: new NOAA forecast" is ticked on a
+ * passage plan (v3.1.3), the app registers it with the Sailing AI server, which from the
+ * passage's departure time fetches a new NOAA GRIB every 24 hours, re-evaluates
  * the passage with it and says (push notification and in the app) when the passage plan should
  * be updated. Needs a signed-in account; without one the app plans offline as before.
  */
@@ -39,6 +40,10 @@ export interface AgentStatus {
   lastGribCycle?: string;
   lastGribAt?: string;
   nextGribAt?: string;
+  /** The passage's departure; tracking starts then (v3.1.3) */
+  departure?: string;
+  waitingForDeparture?: boolean;
+  lastGribError?: string;
   gribUpdate?: GribUpdate | null;
 }
 
@@ -72,6 +77,25 @@ export function agentPassageBody(route: Route, grib: NoaaGribSettings, now = new
     resolution: plan.resolution,
     gribRefresh: grib.serverRefresh,
   };
+}
+
+/** Does a Sailing AI server answer (GET /api/health)? false when none runs or it is out of reach */
+export async function serverReachable(timeoutMs = 5000): Promise<boolean> {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const t = setTimeout(() => ctrl?.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${API_URL}/health`, { signal: ctrl?.signal as any });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** The server's address for messages, e.g. "localhost:3000" */
+export function serverHost(): string {
+  return API_URL.replace(/^https?:\/\//, '').replace(/\/api\/?$/, '');
 }
 
 export function agentAvailable(): boolean {

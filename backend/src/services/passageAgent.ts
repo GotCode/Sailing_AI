@@ -234,6 +234,9 @@ export function agentStatus(agent: IAgentPassage | null) {
     lastGribCycle: agent.lastGribCycle,
     lastGribAt: agent.lastGribAt,
     nextGribAt: agent.nextGribAt,
+    departure: agent.departure,
+    // No GRIB yet and the first is at the departure time: tracking has not started
+    waitingForDeparture: !agent.lastGribCycle && !!agent.nextGribAt && agent.nextGribAt.getTime() > Date.now(),
     lastGribError: agent.lastGribError,
     gribUpdate: agent.gribUpdate ?? null,
   };

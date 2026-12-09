@@ -72,6 +72,43 @@ describe('Feature: passage agent (v3.1)', () => {
     expect(status.body.registered).toBe(true);
   });
 
+  it('AT-V313-AGENT-01 tracking starts at the departure time: no GRIB before it, the first at departure', async () => {
+    const user = await registerUser();
+    const departs = new Date(Date.now() + 30 * H);
+    const pts = passage().points.map((p, i) => ({ ...p, eta: new Date(departs.getTime() + (i + 1) * 6 * H).toISOString() }));
+    const res = await request(app)
+      .put('/api/agent/passage')
+      .set(auth(user))
+      .send(passage({ departure: departs.toISOString(), eta: new Date(departs.getTime() + 12 * H).toISOString(), points: pts }));
+    expect(res.status).toBe(200);
+    expect(res.body.waitingForDeparture).toBe(true);
+    expect(new Date(res.body.nextGribAt).getTime()).toBe(departs.getTime());
+    const { deps, setNow } = fakeDeps();
+    let fetched = 0;
+    const counting: AgentDeps = { ...deps, downloadGrib: async (...a) => (fetched++, deps.downloadGrib(...a)) };
+    setNow(new Date(departs.getTime() - H)); // an hour before departure: nothing yet
+    await runAgentTick(counting);
+    expect(fetched).toBe(0);
+    setNow(new Date(departs.getTime() + 60000)); // the passage has started
+    await runAgentTick(counting);
+    expect(fetched).toBe(1);
+    const agent = await AgentPassage.findOne({ userId: user.id });
+    expect(agent!.lastGribCycle).toBeDefined();
+    expect(agent!.nextGribAt!.getTime() - (departs.getTime() + 60000)).toBe(24 * H);
+  });
+
+  it('AT-V313-AGENT-02 a new departure time before tracking started moves the start; one already departed starts now', async () => {
+    const user = await registerUser();
+    const first = new Date(Date.now() + 30 * H);
+    await request(app).put('/api/agent/passage').set(auth(user)).send(passage({ departure: first.toISOString() }));
+    const later = new Date(Date.now() + 50 * H);
+    const moved = await request(app).put('/api/agent/passage').set(auth(user)).send(passage({ departure: later.toISOString() }));
+    expect(new Date(moved.body.nextGribAt).getTime()).toBe(later.getTime());
+    const past = await request(app).put('/api/agent/passage').set(auth(user)).send(passage({ routeId: 'r2', departure: new Date(Date.now() - H).toISOString() }));
+    expect(past.body.waitingForDeparture).toBe(false);
+    expect(past.body.nextGribAt).toBeNull();
+  });
+
   it('AT-V31-AGENT-04 a new GRIB that changes the wind tells the user to update the passage plan; 24 h later it runs again', async () => {
     const user = await registerUser();
     await request(app).put('/api/agent/passage').set(auth(user)).send(passage());

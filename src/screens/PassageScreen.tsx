@@ -15,7 +15,7 @@ import { loadChecklist, setChecklist, subscribeChecklist, toggleChecklist } from
 import { checklistStatus, checklistWarning, createChecklist } from '../utils/preDepartureChecklist';
 import { reportError, reportStatus } from '../services/statusBus';
 import { formatCoordsDM } from '../utils/coordinateParser';
-import { subscribePlannedPassages } from '../services/plannedPassages';
+import { subscribePlannedPassages, updatePlannedPassage } from '../services/plannedPassages';
 import { opLog } from '../services/operationLog';
 import { formatUtc } from '../utils/sun';
 import { agentAvailable, agentPassageBody, registerAgentPassage } from '../services/passageAgentClient';
@@ -120,6 +120,16 @@ export default function PassageScreen() {
   };
 
   const latest = planned[0] ?? null;
+
+  /** Keep a changed plan (e.g. the server tracking tick) in the plan list and the active passage */
+  const saveRoute = async (route: Route) => {
+    await updatePlannedPassage(route);
+    if (active && active.id === route.id) {
+      const next = { ...active, serverNoaaTracking: route.serverNoaaTracking };
+      await AsyncStorage.setItem(ACTIVE_ROUTE_STORAGE, JSON.stringify(next));
+      setActive(next);
+    }
+  };
   const latestIsActive = !!latest && !!active && latest.id === active.id;
 
   const makeActive = async (route: Route) => {
@@ -128,8 +138,11 @@ export default function PassageScreen() {
       await AsyncStorage.setItem(ACTIVE_ROUTE_STORAGE, JSON.stringify(withChecklist));
       setActive(withChecklist);
       opLog('route', 'Make Active Passage', route.name);
-      // Let the server agent watch it (new NOAA GRIB every 24 h) when signed in
-      if (agentAvailable()) {
+      // Ticked "Server agent: new NOAA forecast": keep the server's tracking in step with it
+      if (withChecklist.serverNoaaTracking && !agentAvailable()) {
+        reportStatus('warning', 'Server agent', 'Active passage is NOT tracked by the server (no Sailing AI server or not signed in): check the forecast yourself during the passage.');
+      }
+      if (withChecklist.serverNoaaTracking && agentAvailable()) {
         loadNoaaGribSettings()
           .then((grib) => registerAgentPassage(agentPassageBody(withChecklist, grib)))
           .then(() => opLog('route', 'Passage registered with the server agent', route.name))
@@ -175,7 +188,6 @@ export default function PassageScreen() {
             label: 'Passage Plan',
             render: () => (
               <View>
-                <PassageAgentPanel route={latestIsActive ? active : active ?? latest} />
                 {latest ? (
                   <GroupBox title={latestIsActive ? 'Passage plan (active)' : 'New passage plan'} style={styles.box}>
                     <Text style={styles.forecast} testID="passage-plan-forecast">
@@ -191,12 +203,19 @@ export default function PassageScreen() {
                         </TouchableOpacity>
                       )}
                     </ButtonRow>
+                    {active && !latestIsActive ? (
+                      <Text style={styles.activeOther} testID="other-active-passage">
+                        Active passage now: {active.passagePlan?.forecastLabel ?? active.name}. Make this plan active to replace it.
+                      </Text>
+                    ) : null}
+                    <PassageAgentPanel route={latest} onRouteChange={saveRoute} />
                     {latest.passagePlan ? <PassagePlanSummaryCard plan={latest.passagePlan} /> : null}
                     <Text style={styles.subTitle}>Waypoints</Text>
                     <WaypointTable waypoints={latest.waypoints} />
                   </GroupBox>
                 ) : null}
-                {active && !latestIsActive ? (
+                {!latest && active ? (
+                  // Only an older active passage (made before plans were kept here): show it once
                   <GroupBox title={`Active passage: ${active.passagePlan?.forecastLabel ?? active.name}`} style={styles.box}>
                     <RouteHeader route={active} />
                     {active.passagePlan ? <PassagePlanSummaryCard plan={active.passagePlan} /> : null}
@@ -223,6 +242,7 @@ const styles = StyleSheet.create({
   pad: { paddingHorizontal: 12 },
   box: { marginBottom: 8 },
   actions: { marginTop: 10 },
+  activeOther: { fontSize: 12, color: '#555', marginTop: 6 },
   help: { fontSize: 12, color: '#666', marginTop: 8 },
   line: { fontSize: 13, color: '#333', marginBottom: 3 },
   forecast: { fontSize: 14, fontWeight: '700', color: '#0D47A1', marginBottom: 4 },

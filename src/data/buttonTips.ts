@@ -57,7 +57,7 @@ export const BUTTON_TIPS: Record<string, ButtonTip> = {
   // Passage
   'make active passage': { tip: 'Make this plan the active passage: Route tab, Monitor Agent and the server agent use it' },
   'reset the checklist': { tip: 'Untick every checklist item for a new passage' },
-  'let the server watch this passage': { tip: 'The server fetches a new NOAA GRIB every 24 h for this passage and tells you when to update the plan' },
+  'server agent: new noaa forecast': { tip: 'Let the server track this passage from its departure: a new NOAA GRIB every 24 h, and a message when the plan should be updated' },
   'update passage plan': { tip: 'Plan the passage again with the newest forecast; the new plan can be compared with the old one' },
   'dismiss the forecast update': { tip: 'Keep the current passage plan' },
   // Route
