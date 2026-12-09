@@ -15,7 +15,7 @@
  */
 import AgentPassage, { IAgentAlert, IAgentPassage, IAgentPoint, IGribUpdate } from '../models/AgentPassage';
 import User from '../models/User';
-import { decodeGrib, GribField, sampleField } from '../shared/grib';
+import { decodeGrib, GribField, sampleField } from '@sailing-ai/shared';
 import {
   inNwsCoverage,
   nextStormCheckHours,
@@ -23,8 +23,8 @@ import {
   sampleRoutePoints,
   StormAlert,
   stormAlertsFromResponses,
-} from '../shared/nwsAlerts';
-import { GfsResolution, GribVariableId } from '../shared/noaaGribFilter';
+} from '@sailing-ai/shared';
+import { GfsResolution, GribVariableId } from '@sailing-ai/shared';
 import { downloadGfsGrib, GfsResult } from './gfsGrib';
 import { sendPushToUser, WEATHER_ALERT_CHANNEL } from '../routes/notifications';
 

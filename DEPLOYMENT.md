@@ -1,6 +1,6 @@
 # Lagoon 440 Sailing App - Complete Deployment Guide
 
-**Version:** 3.1.0 (matches `package.json`, `app.json` and `backend/package.json`) · **Last updated:** 2026-12-08 · [Change history](#change-history)
+**Version:** 3.1.1 (matches `package.json`, `app.json`, `backend/package.json` and `packages/shared/package.json`) · **Last updated:** 2026-12-08 · [Change history](#change-history)
 
 ## Contents
 
@@ -527,11 +527,18 @@ az webapp update \
   --name lagoon440-api \
   --https-only true
 
-# Build and deploy
-npm run build
+# Build and deploy (the backend ships with the shared package: see backend/azure-deploy.md, Step 7)
+npm ci
+npm run build                           # also builds packages/shared
+npm prune --omit=dev
+node scripts/bundle-shared.js --deploy  # puts the shared package inside backend/
 az webapp up \
   --name lagoon440-api \
-  --resource-group lagoon440-rg
+  --resource-group lagoon440-rg \
+  --runtime "NODE:22-lts"
+# Put the working copy back (bundle-shared changed package.json and package-lock.json)
+git checkout -- package.json package-lock.json
+npm ci
 
 # Test deployment
 curl https://lagoon440-api.azurewebsites.net/api/health
@@ -1460,6 +1467,7 @@ Dates are when the change reached `main`.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 3.1.1 | 2026-12-08 | **Shared package and Compare Routes fix.** App: **Compare Routes** is on the **Route** tab, in place of its "Example route" button (v3.1 had put it in place of the Sailing tab's sample-route button); the Sailing tab has **Load Example: Copenhagen → Oslo** again. Code shared by the app and the backend (GRIB decoder, NOAA GRIB filter, NWS alert rules) is now one npm workspace package, `packages/shared` (`@sailing-ai/shared`), instead of a copy in each: the app uses its TypeScript source (`metro.config.js`, `jest.config.js`, `tsconfig.json` paths), the backend its build (`file:../packages/shared`, built by `npm run build:shared` before the backend's build, tests and dev). `npm ci` at the root now also links the workspace. Deployment: the backend Docker image copies `packages/shared` and bundles it; the Azure workflow runs `node scripts/bundle-shared.js --deploy` before deploying; the web image copies the workspace's `package.json`; the backend installers copy `packages/shared`. Manual `az webapp up` has new steps (`backend/azure-deploy.md`, Step 7) and `npm run deploy` in `backend/` now only points to them. No API, data or setting changes. |
 | 3.1.0 | 2026-12-08 | **v3.1 enhancements** (`Enhancements.md`). App: "Route Planning" is **Passage Planning**; **Default Sea Room** is a stepper box (default 10 nm); centred copyright in About; the daylight-arrival warning only applies to the **End Point**; **Weather Source: Online / GRIB** (GRIB shows the GRIB commands and the manual NOAA filter steps for `gribfilter.php?ds=gfs_0p25`); **hover tips** on buttons (web); **Auto Create Passage Route** (greyed with "Fetch Weather First" until the forecast is loaded) opens Passage → Passage Plan and shows the **average speed**; Reverse Route styled like Fetch Weather; **Compare Routes** (replaces Example route in the top bar) compares two planned routes named after their forecast (NOAA GRIB, Windy, Open-Meteo and its date); "Load Saved Route In Profile"; **NWS storm and hurricane warnings** for the route (`api.weather.gov`, every 12 h by default, hourly with a hurricane warning); **Settings → NOAA GRIB** builds the NOAA GRIB filter automatically (passage days + 1, variables and levels, resolution within a size budget), **Settings → Weather Agent** and **Settings → Operation Log** (`Sailing_AI_Run.log`). Backend: `GET /api/weather/gfs-grib` takes `res` (0p25/0p50/1p00) and `vars` and up to 384 h with them; new **passage agent** (`/api/agent`, collection `agentpassages`) checks NWS warnings for the watched passage and fetches a new NOAA GRIB every 24 h, re-evaluates the passage and pushes "update your passage plan"; it runs inside the API process every 5 minutes. Needs outbound HTTPS to `api.weather.gov` (new) and `nomads.ncep.noaa.gov`; no new settings. Web: no deployment change. |
 | 3.0.0 | 2026-12-06 | **v3.0 app enhancements** (`Enhancements.md`). App: inner tabs on every window tab and a new **Passage** tab with the pre-departure checklist; a **status bar** at the bottom reports every message and error; **Arrive by** recommended for a 07:00 UTC arrival, with the recommended departure; **Settings → Passage settings** holds the buffer time, planning speed, morning arrival hour and the **wind threshold to run the engine** (moved from the Polar tab); detailed **GRIB download error** explanations; forecast circles show the date; **3D sail plans** of the Lagoon 440 on the Polar tab; **Weather Monitor** renamed **Monitor Agent**, with **Auto Logging** of the passage to `<passage>-<date>.log` on the device; password eye button on sign-in; About shows the copyright. Backend: no changes (version bumped to stay in sync). Web: no deployment change. |
 | 2.9.0 | 2026-12-06 | **Passage planning** (comparison with PassagePlannerFinal, `docs/FEATURE_GAP_REVIEW.md` section 7, G-20…G-27). App: each leg is planned with the forecast for the time it is sailed (G-20); **GRIB files** (GRIB1 and GRIB2, incl. complex packing) can be imported and are used offline (G-21); departure for daylight arrival uses the polar speed instead of a fixed 6 kt (G-22); **polar CSV import** (matrix, transposed or long tables) and a sample table (G-23); **arrive-by time** with a time buffer, 20 % by default (G-24); up to 10 **Plan B ports**, with the nearest shown per leg and in severe-weather alerts (G-25); a **pre-departure checklist** (16 items, safety items critical), warned about when exporting the route (G-26); forecasts from **Open-Meteo** without a key when there is no GRIB or Windy key (G-27); a **Copenhagen → Oslo example route** for first use. Backend: `GET /api/weather/gfs-grib` downloads NOAA GFS 1° wind/gusts and GFS-Wave 0.25° wave height for the route area (signed-in users, 10 per user per hour, 1-hour cache; needs outbound HTTPS to `nomads.ncep.noaa.gov`, no new settings); routes store `passagePlan` (times, buffer, Plan B ports) and `checklist`. Web: no deployment change. |

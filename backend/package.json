@@ -1,20 +1,25 @@
 {
   "name": "lagoon440-backend",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "Backend API for Lagoon 440 Sailing App",
   "main": "dist/server.js",
   "scripts": {
+    "build:shared": "tsc -p ../packages/shared/tsconfig.json",
+    "prebuild": "npm run build:shared",
     "build": "tsc",
+    "pretypecheck": "npm run build:shared",
     "typecheck": "tsc --noEmit",
     "start": "node dist/index.js",
-    "predev": "node -e \"require('fs').existsSync('../scripts/setup.js') && require('child_process').execFileSync(process.execPath, ['../scripts/setup.js', 'check', '--only', 'backend'], { stdio: 'inherit' })\"",
+    "predev": "node -e \"require('fs').existsSync('../scripts/setup.js') && require('child_process').execFileSync(process.execPath, ['../scripts/setup.js', 'check', '--only', 'backend'], { stdio: 'inherit' })\" && npm run build:shared",
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
+    "pretest": "npm run build:shared",
     "test": "jest --runInBand --detectOpenHandles --coverage",
-    "deploy": "az webapp up --name lagoon440-api --resource-group lagoon440-rg --runtime \"NODE:22-lts\"",
+    "deploy": "node -e \"console.error('The backend now ships with packages/shared: deploy with the GitHub workflow, Docker, or the manual steps in azure-deploy.md (Option A).'); process.exit(1)\"",
     "build:seed": "tsc -p tsconfig.seed.json",
     "seed": "node dist-seed/backend/scripts/seed-default-polar.js"
   },
   "dependencies": {
+    "@sailing-ai/shared": "file:../packages/shared",
     "@simplewebauthn/server": "^13.2.2",
     "@types/morgan": "^1.9.10",
     "axios": "^1.6.2",

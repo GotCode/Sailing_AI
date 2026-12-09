@@ -5,7 +5,7 @@
  * before losing coverage. Each failure is classified (what step failed), explained (why it
  * usually happens) and given a remedy, plus the technical facts (server, area, HTTP status).
  */
-import { NOAA_GRIBFILTER_PAGE } from './noaaGribFilter';
+import { NOAA_GRIBFILTER_PAGE } from '@sailing-ai/shared';
 
 export type GribFailureKind =
   | 'not-signed-in'

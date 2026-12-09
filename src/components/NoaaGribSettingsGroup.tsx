@@ -12,7 +12,7 @@ import {
   NoaaGribSettings,
   saveNoaaGribSettings,
 } from '../services/noaaGribSettings';
-import { estimateGribBytes, formatBytes, GfsResolution, GRIB_VARIABLES, GribVariableId, NOAA_GRIBFILTER_PAGE, RESOLUTION_LABELS } from '../utils/noaaGribFilter';
+import { estimateGribBytes, formatBytes, GfsResolution, GRIB_VARIABLES, GribVariableId, NOAA_GRIBFILTER_PAGE, RESOLUTION_LABELS } from '@sailing-ai/shared';
 import { reportError, reportStatus } from '../services/statusBus';
 import { opLog } from '../services/operationLog';
 

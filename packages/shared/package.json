@@ -1,0 +1,17 @@
+{
+  "name": "@sailing-ai/shared",
+  "version": "3.1.1",
+  "private": true,
+  "description": "Code used by both the Sailing AI app and its backend: GRIB decoder, NOAA GRIB filter and NWS storm alert rules",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "source": "src/index.ts",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "license": "UNLICENSED"
+}

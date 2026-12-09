@@ -18,7 +18,7 @@ import {
   nwsPointUrl,
   sampleRoutePoints,
   stormAlertsFromResponses,
-} from '../../src/utils/nwsAlerts';
+} from '@sailing-ai/shared';
 import {
   chooseResolution,
   DEFAULT_GRIB_MAX_BYTES,
@@ -26,7 +26,7 @@ import {
   manualGribFilterSteps,
   NOAA_GRIBFILTER_PAGE,
   planNoaaGrib,
-} from '../../src/utils/noaaGribFilter';
+} from '@sailing-ai/shared';
 import { compareRoutes, forecastLabel } from '../../src/utils/routeComparison';
 import { addPlannedPassage, listPlannedPassages, MAX_PLANNED_PASSAGES, resetPlannedPassagesForTests } from '../../src/services/plannedPassages';
 import { formatOperationLine, OperationLog, OPERATION_LOG_FILE, trimLog } from '../../src/services/operationLog';
@@ -182,7 +182,15 @@ describe('v3.1 #10 Compare Routes', () => {
   it('AT-V31-19 the comparison table marks the differences', () => {
     const rows = compareRoutes(route('NOAA GRIB 2026-12-08 06Z', 6), route('Windy 2026-12-08 10:15 UTC', 5));
     expect(rows.some((r) => r.differs)).toBe(true);
-    expect(read('src/screens/SailingScreenEnhanced.tsx')).toContain('Compare Routes');
+    // On the Route tab, in place of the "Example route" button
+    const routeTab = read('src/screens/RouteScreenEnhanced.tsx');
+    expect(routeTab).toContain('testID="compare-routes"');
+    expect(routeTab).not.toContain('>Example route<');
+  });
+  it('AT-V31-24 the Sailing tab keeps the Copenhagen → Oslo sample route button', () => {
+    const s = read('src/screens/SailingScreenEnhanced.tsx');
+    expect(s).toContain('📘 Load Example: Copenhagen → Oslo');
+    expect(s).not.toContain('CompareRoutesModal');
   });
   it('AT-V31-20 the last 10 planned passages are kept for comparison', async () => {
     await AsyncStorage.clear();
@@ -216,7 +224,7 @@ describe('v3.1 #12 operation log', () => {
 });
 
 describe('v3.1 version', () => {
-  it('AT-V31-23 the version is 3.1.0', () => {
-    expect(JSON.parse(read('app.json')).expo.version).toBe('3.1.0');
+  it('AT-V31-23 the version is 3.1.x', () => {
+    expect(JSON.parse(read('app.json')).expo.version).toMatch(/^3\.1\.\d+$/);
   });
 });

@@ -13,9 +13,9 @@ import { Route } from '../types/sailing';
 import { getSession, isCloudEnabled } from './session';
 import { AgentSettings } from './stormAlertService';
 import { NoaaGribSettings } from './noaaGribSettings';
-import { StormAlert } from '../utils/nwsAlerts';
+import { StormAlert } from '@sailing-ai/shared';
 import { routeGribArea } from './gfsGribDownload';
-import { gribHoursForPassage, planNoaaGrib } from '../utils/noaaGribFilter';
+import { gribHoursForPassage, planNoaaGrib } from '@sailing-ai/shared';
 
 export interface AgentPassageBody {
   routeId: string;

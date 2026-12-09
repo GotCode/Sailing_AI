@@ -6,7 +6,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GPSCoordinates, WindForecast } from '../types/sailing';
-import { decodeGrib, GribField, gridBounds, sampleField } from '../utils/grib';
+import { decodeGrib, GribField, gridBounds, sampleField } from '@sailing-ai/shared';
 import { windFromUV } from '../utils/forecastSeries';
 import { base64ToBytes, bytesToBase64 } from '../utils/base64';
 

@@ -1,6 +1,6 @@
 /**
  * Minimal GRIB1 / GRIB2 *encoder* for tests: builds files with known values so the decoder in
- * src/utils/grib.ts can be checked field by field, including packings that the small NOAA
+ * packages/shared/src/grib.ts can be checked field by field, including packings that the small NOAA
  * fixtures don't use (GRIB2 complex packing 5.2 / 5.3, GRIB1).
  */
 

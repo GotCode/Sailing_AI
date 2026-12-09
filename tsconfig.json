@@ -10,11 +10,15 @@
     ],
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "paths": {
+      "@sailing-ai/shared": ["./packages/shared/src/index.ts"]
+    }
   },
   "exclude": [
     "node_modules",
     "backend",
-    "__tests__"
+    "__tests__",
+    "packages/*/dist"
   ]
 }

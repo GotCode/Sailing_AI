@@ -5,7 +5,7 @@ import { StyleSheet, Switch, Text, View } from 'react-native';
 import { GroupBox } from './InnerTabs';
 import NumberStepper from './NumberStepper';
 import { AgentSettings, DEFAULT_AGENT_SETTINGS, loadAgentSettings, saveAgentSettings } from '../services/stormAlertService';
-import { HURRICANE_CHECK_HOURS, STORM_EVENTS } from '../utils/nwsAlerts';
+import { HURRICANE_CHECK_HOURS, STORM_EVENTS } from '@sailing-ai/shared';
 import { reportError } from '../services/statusBus';
 import { opLog } from '../services/operationLog';
 

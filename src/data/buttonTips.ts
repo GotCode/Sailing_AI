@@ -52,6 +52,7 @@ export const BUTTON_TIPS: Record<string, ButtonTip> = {
   'stop tracking': { tip: 'Stop GPS tracking' },
   'yes, reroute': { tip: 'Use the new route that avoids the storm' },
   'no, continue': { tip: 'Keep the current route' },
+  'load the copenhagen to oslo example': { tip: 'Fill the planner with the Copenhagen → Oslo sample passage' },
   'load the example passage': { tip: 'Fill the planner with the Copenhagen → Oslo example passage' },
   'dismiss the example offer': { tip: 'Hide the example offer' },
   // Passage

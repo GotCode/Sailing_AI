@@ -95,6 +95,10 @@ Sailing Tab:
 ✅ 7. "Reverse Route" has the size and colour of "Fetch Weather"
 ✅ 8. NWS active alerts for storm and hurricane warnings on the route (filtered by event and severity); checked every 12 h (Settings → Weather Agent), every hour while a hurricane warning is active; by the app and by the server agent
 ✅ 9. Download GRIB for Route uses the NOAA GRIB filter, built automatically (passage days + 1, variables and levels, resolution within the size budget) in Settings → NOAA GRIB; the server agent fetches a new GRIB every 24 h, re-evaluates the passage and tells the user to update the passage plan
-✅ 10. "Compare Routes" (replaces the Example Route button) compares two auto-created routes, each named with its forecast source and date, in a table of differences
+✅ 10. "Compare Routes" (Route tab, replaces the Example route button; the Sailing tab keeps "Load Example: Copenhagen → Oslo") compares two auto-created routes, each named with its forecast source and date, in a table of differences
 ✅ 11. "Load saved route" renamed "Load Saved Route In Profile"
 ✅ 12. Settings → Operation Log: when on, every subsystem action is written with its timestamp to Sailing_AI_Run.log
+
+## v3.1.1
+✅ Compare Routes is on the Route tab (in place of "Example route"); "Load Example: Copenhagen → Oslo" is back on the Sailing tab
+✅ Code shared by the app and the backend (GRIB decoder, NOAA GRIB filter, NWS alert rules) is one npm workspace package, packages/shared (@sailing-ai/shared)

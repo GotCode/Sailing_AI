@@ -44,11 +44,12 @@ log "Creating service user '$SERVICE_USER'"
 id "$SERVICE_USER" >/dev/null 2>&1 || useradd --system --home-dir "$PREFIX" --shell /usr/sbin/nologin "$SERVICE_USER"
 
 log "Copying application to $PREFIX"
-install -d -m 755 "$PREFIX" "$PREFIX/app" "$PREFIX/app/backend" "$PREFIX/app/src"
-# Copy sources (excluding local artefacts); shared polar data is needed by the seed script
+install -d -m 755 "$PREFIX" "$PREFIX/app" "$PREFIX/app/backend" "$PREFIX/app/packages" "$PREFIX/app/src"
+# Copy sources (excluding local artefacts); shared polar data is needed by the seed script and
+# the API uses the shared package packages/shared (built by npm run build)
 tar -C "$REPO_ROOT" \
-  --exclude='node_modules' --exclude='dist' --exclude='dist-seed' --exclude='coverage' --exclude='.env' \
-  -cf - backend src/data src/types | tar -C "$PREFIX/app" -xf -
+  --exclude='node_modules' --exclude='dist' --exclude='dist-seed' --exclude='coverage' --exclude='vendor' --exclude='.env' \
+  -cf - backend packages/shared src/data src/types | tar -C "$PREFIX/app" -xf -
 
 log "Installing dependencies and building"
 cd "$PREFIX/app/backend"

@@ -167,11 +167,4 @@ describe('Feature: passage agent (v3.1)', () => {
     expect(validateGfsRequest({ south: '20', north: '28', west: '-86', east: '-78', vars: 'snow' })).toMatch(/Unknown GRIB variable/);
   });
 
-  it('AT-V31-SHARED-01 the server uses the same NWS, NOAA filter and GRIB code as the app', () => {
-    for (const f of ['nwsAlerts.ts', 'noaaGribFilter.ts', 'grib.ts']) {
-      const app = fs.readFileSync(path.join(__dirname, '../../../../src/utils', f), 'utf8');
-      const server = fs.readFileSync(path.join(__dirname, '../../shared', f), 'utf8');
-      expect(server.replace(/\r\n/g, '\n')).toBe(app.replace(/\r\n/g, '\n'));
-    }
-  });
 });
