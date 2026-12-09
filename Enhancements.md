@@ -110,7 +110,7 @@ Sailing Tab:
 ✅ Renamed "Server: new GRIB every 24 hours" to "Server: Fetch new GRIB every 24 hours"
 ✅ Settings → About: the copyright is below the disclaimer
 ✅ New wind rose (sail-steering style): heading-up ring with heading box and T/M reference; A (apparent) and T (true, green on target TWA, blue off by 10°+ or on a free leg) pointers; wind shift arcs (lift/header); layline sectors bounded by the wind shifts with dashed target laylines, corrected for current; COG hourglass and yellow waypoint dot on the ring; tide arrow with drift; data tiles incl. time to laylines, TTW, DTW, WPT BRG
-✅ Settings → Passage → Magnetic variation setting: 0.0–5.0° East/West scroll edit box; corrects the device compass to true and gives °M in the wind rose
+✅ Settings → Passage → Magnetic variation setting: 0.0–5.0° East/West (0.0–180.0° since v3.1.4) scroll edit box; corrects the device compass to true and gives °M in the wind rose
 ✅ Wind rose: T and A letters centred in their pointers and turned with them; the boat is a catamaran with the bowsprit on the centre line
 ✅ "Auto Logging" renamed "Passage Auto Logging"
 ✅ Settings → Passage → Wind Rose Boat Shape: Monohull (default) or Catamaran; the catamaran has bigger hulls and a shorter bowsprit
@@ -120,3 +120,6 @@ Sailing Tab:
 ✅ Passage → Passage Plan shows the auto-created plan once (removed the bottom "Active passage" copy)
 ✅ Each passage plan has a "Server agent: new NOAA forecast" checkbox: ticked, the server tracks the passage with the Settings → NOAA GRIB configuration from its departure time (new NOAA GRIB every 24 h, notification when the plan should be updated); it can be ticked offline or before signing in and is sent to the server once signed in; a red safety warning, with the reason, shows whenever the server is not tracking the passage
 ✅ Passage Auto Logging: asks for location at start; when the GPS cannot be read, uses the last GPS fix or the Sailing tab GPS tracking (≤ 15 min old) and explains how to allow location
+
+## v3.1.4
+✅ Magnetic variation range 0.0–180.0° East/West (was 0.0–5.0°), with a check-the-chart warning above 30°

@@ -156,9 +156,9 @@ describe('v3.1.2 magnetic variation, pointer letters and catamaran', () => {
 
   beforeEach(async () => AsyncStorage.clear());
 
-  it('AT-V312-11 Settings has a magnetic variation of 0.0-5.0° East or West in a scroll edit box', async () => {
+  it('AT-V312-11 Settings has a magnetic variation (0.0-180.0° since v3.1.4) East or West in a scroll edit box', async () => {
     expect(await mv.loadMagneticVariation()).toBeNull(); // not set: true bearings only
-    expect(mv.normalizeVariation({ degrees: 7.36, direction: 'E' })).toEqual({ degrees: 5, direction: 'E' });
+    expect(mv.normalizeVariation({ degrees: 7.36, direction: 'E' })).toEqual({ degrees: 7.4, direction: 'E' });
     expect(mv.normalizeVariation({ degrees: -2 } as any)).toEqual({ degrees: 0, direction: 'W' });
     expect(mv.normalizeVariation({ degrees: 2.34, direction: 'W' })).toEqual({ degrees: 2.3, direction: 'W' });
     const changes: unknown[] = [];
@@ -173,8 +173,26 @@ describe('v3.1.2 magnetic variation, pointer letters and catamaran', () => {
     const group = read('src/components/MagneticVariationGroup.tsx');
     expect(group).toContain('title="Magnetic variation setting"');
     expect(group).toMatch(/<NumberStepper[\s\S]*min=\{VARIATION_MIN\}[\s\S]*max=\{VARIATION_MAX\}[\s\S]*step=\{VARIATION_STEP\}[\s\S]*decimals=\{1\}/);
-    expect([mv.VARIATION_MIN, mv.VARIATION_MAX, mv.VARIATION_STEP]).toEqual([0, 5, 0.1]);
+    expect([mv.VARIATION_MIN, mv.VARIATION_MAX, mv.VARIATION_STEP]).toEqual([0, 180, 0.1]); // 0-180° since v3.1.4
     expect(read('src/screens/SettingsScreen.tsx')).toContain('<MagneticVariationGroup />');
+  });
+
+  it('AT-V314-01 the magnetic variation range is 0.0-180.0°, with a warning for very large values', async () => {
+    expect(mv.normalizeVariation({ degrees: 180, direction: 'E' })).toEqual({ degrees: 180, direction: 'E' });
+    expect(mv.normalizeVariation({ degrees: 250, direction: 'W' })).toEqual({ degrees: 180, direction: 'W' });
+    expect(mv.normalizeVariation({ degrees: 123.45, direction: 'W' })).toEqual({ degrees: 123.5, direction: 'W' });
+    await mv.saveMagneticVariation({ degrees: 95.5, direction: 'W' });
+    expect(await mv.loadMagneticVariation()).toEqual({ degrees: 95.5, direction: 'W' });
+    expect(mv.signedVariation({ degrees: 95.5, direction: 'W' })).toBe(-95.5);
+    // Bearings stay in 0-359
+    expect(inReference(10, 'M', 95.5)).toBe(275);
+    expect(inReference(350, 'M', -180)).toBe(170);
+    const { headingFromMagnetometer } = require('../../src/utils/compass');
+    expect(headingFromMagnetometer({ x: 0, y: 1 }, 180)).toBe(180);
+    expect(headingFromMagnetometer({ x: 0, y: 1 }, -95.5)).toBe(264.5);
+    const group = read('src/components/MagneticVariationGroup.tsx');
+    expect(group).toContain('testID="magnetic-variation-large"');
+    expect(group).toContain('v.degrees > 30');
   });
 
   it('AT-V312-12 the variation corrects the device compass and gives °M in the wind rose', () => {

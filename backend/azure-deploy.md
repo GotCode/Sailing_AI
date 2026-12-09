@@ -1,6 +1,6 @@
 # Azure Deployment Guide for Lagoon 440 Backend API
 
-**Version:** 3.1.3 (matches `package.json`, `app.json`, `backend/package.json` and `packages/shared/package.json`) · **Last updated:** 2026-12-09 · [Change history](#change-history)
+**Version:** 3.1.4 (matches `package.json`, `app.json`, `backend/package.json` and `packages/shared/package.json`) · **Last updated:** 2026-12-09 · [Change history](#change-history)
 
 This guide covers the backend on Azure in detail. For the whole deployment in order (backend,
 Web app, CI secret, seeding), or for Docker and local host instead, see **Deployment options**
@@ -477,6 +477,7 @@ Dates are when the change reached `main`. Full history (backend and frontend): `
 
 | Version | Date | Backend changes |
 |---------|------|-----------------|
+| 3.1.4 | 2026-12-09 | Version only (the app's magnetic variation range is now 0.0–180.0°); no backend, setting or data changes. |
 | 3.1.3 | 2026-12-09 | Passage agent: tracking starts at the passage's departure. `PUT /api/agent/passage` with a future `departure` sets `nextGribAt` to it (no NOAA download before then); re-registering a passage that has not started yet moves the start to the new departure; a passage already departed is checked on the next pass as before. `GET /api/agent/status` adds `departure` and `waitingForDeparture`. No setting or data changes. |
 | 3.1.2 | 2026-12-08 | The passage agent's NWS storm and hurricane warnings are removed: no more calls to api.weather.gov. The agent keeps the 24-hour NOAA GRIB check and its forecast-update notification. `PUT /api/agent/passage` ignores `stormAlerts` and `stormCheckHours`; `GET /api/agent/status` no longer returns `alerts`, `lastStormCheckAt`, `nextStormCheckAt`, `hurricaneMode` or `stormCheckHours`. Storm fields already stored in `agentpassages` are ignored (no migration). `packages/shared` no longer has the NWS rules. |
 | 3.1.1 | 2026-12-08 | The GRIB decoder, NOAA GRIB filter and NWS alert rules moved from `backend/src/shared/` to the shared package `packages/shared` (`@sailing-ai/shared`, also used by the app), a `file:../packages/shared` dependency. `npm run build`, `typecheck`, `test` and `dev` build it first (`npm run build:shared`). Deployments that ship `backend/` alone run `node scripts/bundle-shared.js --deploy` after pruning, which copies the package into `backend/` (the Docker image and the Azure workflow do this). Manual `az webapp up`: see Step 7, Option A; `npm run deploy` now only points there. Installers copy `packages/shared` too. No API or setting changes. |
