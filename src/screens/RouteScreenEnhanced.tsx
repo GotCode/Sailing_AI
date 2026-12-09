@@ -32,6 +32,7 @@ import { formatToDDM } from '../utils/coordinateParser';
 import { calculateDistance, calculateBearing } from '../utils/sailingCalculations';
 import { getReefingRecommendation } from '../data/lagoon440Polar';
 import { ROUTE_FORMAT_STORAGE, RouteFormat } from './SettingsScreen';
+import { departureArrivalLine } from '../utils/routeHeader';
 
 // Calculate route statistics from waypoints
 const calculateRouteStatistics = (route: Route | null) => {
@@ -764,16 +765,15 @@ const RouteScreenEnhanced: React.FC = () => {
         <Text style={styles.headerSubtitle}>
           {currentRoute ? `Route: ${currentRoute.name}` : 'No active route'}
         </Text>
-        {currentRoute?.startDate && (
-          <Text style={styles.headerSubtitle}>
-            Departure: {new Date(currentRoute.startDate).toLocaleString()}
-          </Text>
-        )}
-        {currentRoute && currentRoute.waypoints && currentRoute.waypoints.length > 0 && currentRoute.waypoints[currentRoute.waypoints.length - 1].estimatedArrival && (
-          <Text style={styles.headerSubtitle}>
-            Arrival: {new Date(currentRoute.waypoints[currentRoute.waypoints.length - 1].estimatedArrival!).toLocaleString()}
-          </Text>
-        )}
+        {(() => {
+          // Departure and arrival on one line (v3.1.4)
+          const line = departureArrivalLine(currentRoute?.startDate, currentRoute?.waypoints?.[currentRoute.waypoints.length - 1]?.estimatedArrival);
+          return line ? (
+            <Text style={styles.headerSubtitle} testID="route-departure-arrival">
+              {line}
+            </Text>
+          ) : null;
+        })()}
       </View>
 
       {/* Route Statistics */}
