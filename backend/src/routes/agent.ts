@@ -1,9 +1,9 @@
 /**
- * /api/agent: the app registers its active passage with the server's passage agent (v3.1 #8,
- * #9) and reads what the agent found (storm and hurricane warnings, new NOAA forecast).
+ * /api/agent: the app registers its active passage with the server's passage agent (v3.1 #9)
+ * and reads what the agent found (a new NOAA forecast that changes the passage).
  *
  *   PUT    /api/agent/passage           register / update the watched passage and its settings
- *   GET    /api/agent/status            warnings, check times, forecast update
+ *   GET    /api/agent/status            last and next GRIB, forecast update
  *   POST   /api/agent/grib-update/ack   the user has seen the forecast update
  *   DELETE /api/agent/passage           stop watching (the record is kept, marked inactive)
  */
@@ -50,8 +50,6 @@ const passageValidators = [
   body('variables').optional().isArray({ max: VARIABLES.length }),
   body('variables.*').optional().isIn(VARIABLES),
   body('resolution').optional().isIn(['0p25', '0p50', '1p00']),
-  body('stormAlerts').optional().isBoolean(),
-  body('stormCheckHours').optional().isInt({ min: 1, max: 168 }),
   body('gribRefresh').optional().isBoolean(),
 ];
 
@@ -89,23 +87,13 @@ router.put('/passage', passageValidators, async (req: AuthRequest, res: express.
       gribHours: b.gribHours ?? 144,
       variables,
       resolution: b.resolution ?? '0p25',
-      stormAlerts: b.stormAlerts ?? true,
-      stormCheckHours: b.stormCheckHours ?? 12,
       gribRefresh: b.gribRefresh ?? true,
       // A new passage starts fresh and is checked on the next pass
       ...(samePassage
         ? {}
-        : { alerts: [], notifiedAlertIds: [], hurricaneMode: false, nextStormCheckAt: null, nextGribAt: null, lastGribCycle: undefined, gribUpdate: null }),
+        : { nextGribAt: null, lastGribCycle: undefined, gribUpdate: null }),
     };
     const agent = await AgentPassage.findOneAndUpdate({ userId: req.userId }, update, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
-    // A shorter interval takes effect now
-    if (agent && samePassage && agent.lastStormCheckAt) {
-      const next = new Date(agent.lastStormCheckAt.getTime() + (agent.hurricaneMode ? 1 : agent.stormCheckHours) * 3600000);
-      if (!agent.nextStormCheckAt || next < agent.nextStormCheckAt) {
-        agent.nextStormCheckAt = next;
-        await agent.save();
-      }
-    }
     res.json(agentStatus(agent));
   } catch (error) {
     handleRouteError(res, error, 'Failed to register the passage');

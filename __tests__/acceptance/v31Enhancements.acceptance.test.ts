@@ -10,15 +10,7 @@ import { COPYRIGHT_TEXT } from '../../src/data/disclaimer';
 import { finalDaylightWarning } from '../../src/services/routePlanningService';
 import { getWeatherMode, loadWeatherMode, resetWeatherModeForTests, setWeatherMode } from '../../src/services/weatherMode';
 import { buttonTip } from '../../src/data/buttonTips';
-import {
-  DEFAULT_STORM_CHECK_HOURS,
-  HURRICANE_CHECK_HOURS,
-  inNwsCoverage,
-  nextStormCheckHours,
-  nwsPointUrl,
-  sampleRoutePoints,
-  stormAlertsFromResponses,
-} from '@sailing-ai/shared';
+import * as shared from '@sailing-ai/shared';
 import {
   chooseResolution,
   DEFAULT_GRIB_MAX_BYTES,
@@ -118,27 +110,16 @@ describe('v3.1 #5-#7 Auto Create Passage Route', () => {
   });
 });
 
-describe('v3.1 #8 NWS storm and hurricane warnings', () => {
-  const f = (event: string, severity: string) => ({ properties: { id: event, event, severity, headline: event, areaDesc: 'Keys' } });
-  it('AT-V31-12 alerts are filtered by event or severity, without duplicates', () => {
-    const alerts = stormAlertsFromResponses([
-      { features: [f('Gale Warning', 'Moderate'), f('Beach Hazards Statement', 'Minor')] },
-      { features: [f('Gale Warning', 'Moderate'), f('Special Marine Warning', 'Severe')] },
-    ] as any);
-    expect(alerts.map((a) => a.event).sort()).toEqual(['Gale Warning', 'Special Marine Warning']);
-  });
-  it('AT-V31-13 checked every 12 h by default, every hour with a hurricane warning', () => {
-    expect(DEFAULT_STORM_CHECK_HOURS).toBe(12);
-    const hurricane = stormAlertsFromResponses([{ features: [f('Hurricane Warning', 'Extreme')] }] as any);
-    expect(nextStormCheckHours([], 12)).toBe(12);
-    expect(nextStormCheckHours(hurricane, 12)).toBe(HURRICANE_CHECK_HOURS);
-  });
-  it('AT-V31-14 points along the route are queried, inside the NWS area only', () => {
-    const pts = Array.from({ length: 30 }, (_, i) => ({ latitude: 24 + i * 0.1, longitude: -81 }));
-    expect(sampleRoutePoints(pts).length).toBeLessThanOrEqual(8);
-    expect(nwsPointUrl({ latitude: 24.5, longitude: -81.8 })).toContain('point=24.5');
-    expect(inNwsCoverage({ latitude: 24.5, longitude: -81.8 })).toBe(true);
-    expect(inNwsCoverage({ latitude: 57.7, longitude: 11.9 })).toBe(false);
+describe('v3.1 #8 NWS storm and hurricane warnings (removed in v3.1.2)', () => {
+  it('AT-V31-12 the NWS warnings are gone: no rules, no app service, no Settings tab, no Passage Plan box', () => {
+    expect((shared as Record<string, unknown>).stormAlertsFromResponses).toBeUndefined();
+    for (const f of ['packages/shared/src/nwsAlerts.ts', 'src/services/stormAlertService.ts', 'src/components/WeatherAgentSettingsGroup.tsx']) {
+      expect(fs.existsSync(path.join(__dirname, '../..', f))).toBe(false);
+    }
+    expect(read('src/screens/SettingsScreen.tsx')).not.toContain("label: 'Weather Agent'");
+    const panel = read('src/components/PassageAgentPanel.tsx');
+    expect(panel).not.toMatch(/NWS|hurricane|Check now/);
+    expect(panel).toContain('Update passage plan'); // the 24 h NOAA GRIB check (#9) stays
   });
 });
 
@@ -157,10 +138,9 @@ describe('v3.1 #9 NOAA GRIB filter', () => {
     expect(plan.urls.some((u) => u.includes('gfswave'))).toBe(true);
     expect(chooseResolution({ south: -60, north: 60, west: -170, east: 170 }, 384, ['wind', 'waves'], 1024)).toBe('1p00');
   });
-  it('AT-V31-17 Settings has the NOAA GRIB and Weather Agent tabs', () => {
+  it('AT-V31-17 Settings has the NOAA GRIB and Operation Log tabs', () => {
     const s = read('src/screens/SettingsScreen.tsx');
     expect(s).toContain("label: 'NOAA GRIB'");
-    expect(s).toContain("label: 'Weather Agent'");
     expect(s).toContain("label: 'Operation Log'");
   });
 });

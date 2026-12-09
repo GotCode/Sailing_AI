@@ -1,19 +1,13 @@
 /**
- * The server's passage agent (v3.1 #8, #9). When a passage is made active, the app registers it
- * with the Sailing AI server, which then
- *  - checks NWS storm and hurricane warnings for the route every N hours (Settings, default
- *    12 h; hourly while a hurricane warning is active for the region), and
- *  - fetches a new NOAA GRIB every 24 hours, re-evaluates the passage with it and says when
- *    the passage plan should be updated,
- * sending a push notification for each. Needs a signed-in account; without one the app still
- * checks storms itself (stormAlertService) and plans offline.
+ * The server's passage agent (v3.1 #9). When a passage is made active, the app registers it
+ * with the Sailing AI server, which then fetches a new NOAA GRIB every 24 hours, re-evaluates
+ * the passage with it and says (push notification and in the app) when the passage plan should
+ * be updated. Needs a signed-in account; without one the app plans offline as before.
  */
 import { API_URL } from '../config/api';
 import { Route } from '../types/sailing';
 import { getSession, isCloudEnabled } from './session';
-import { AgentSettings } from './stormAlertService';
 import { NoaaGribSettings } from './noaaGribSettings';
-import { StormAlert } from '@sailing-ai/shared';
 import { routeGribArea } from './gfsGribDownload';
 import { gribHoursForPassage, planNoaaGrib } from '@sailing-ai/shared';
 
@@ -27,8 +21,6 @@ export interface AgentPassageBody {
   gribHours: number;
   variables: string[];
   resolution: string;
-  stormAlerts: boolean;
-  stormCheckHours: number;
   gribRefresh: boolean;
 }
 
@@ -44,10 +36,6 @@ export interface AgentStatus {
   registered: boolean;
   routeId?: string;
   name?: string;
-  alerts: StormAlert[];
-  lastStormCheckAt?: string;
-  nextStormCheckAt?: string;
-  hurricaneMode?: boolean;
   lastGribCycle?: string;
   lastGribAt?: string;
   nextGribAt?: string;
@@ -55,7 +43,7 @@ export interface AgentStatus {
 }
 
 /** What the server needs to watch the passage */
-export function agentPassageBody(route: Route, agent: AgentSettings, grib: NoaaGribSettings, now = new Date()): AgentPassageBody {
+export function agentPassageBody(route: Route, grib: NoaaGribSettings, now = new Date()): AgentPassageBody {
   const pts = route.waypoints.map((w) => ({
     latitude: w.coordinates?.latitude ?? w.latitude,
     longitude: w.coordinates?.longitude ?? w.longitude,
@@ -82,8 +70,6 @@ export function agentPassageBody(route: Route, agent: AgentSettings, grib: NoaaG
     gribHours,
     variables: plan.variables,
     resolution: plan.resolution,
-    stormAlerts: agent.stormAlerts,
-    stormCheckHours: agent.stormCheckHours,
     gribRefresh: grib.serverRefresh,
   };
 }

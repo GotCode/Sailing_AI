@@ -1,7 +1,7 @@
 // Interactive Route Map Visualization Component
 // Shows waypoints with relative coordinates, dashed connections, and zoom support
 
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -21,6 +21,7 @@ import Svg, {
 } from 'react-native-svg';
 import { Waypoint } from '../types/sailing';
 import GoogleRouteMap from './maps/GoogleRouteMap';
+import WaypointConditionsPanel from './WaypointConditionsPanel';
 import { isGoogleMapsAvailable } from '../config/maps';
 
 type MapProvider = 'google' | 'chart';
@@ -96,6 +97,12 @@ export default function RouteMapView({
   const googleAvailable = useMemo(() => isGoogleMapsAvailable(), []);
   const [mapProvider, setMapProvider] = useState<MapProvider>(googleAvailable ? 'google' : 'chart');
   const [googleError, setGoogleError] = useState<string | null>(null);
+  // Waypoint whose planned conditions and wind rose are shown on the left (v3.1.2)
+  const [selectedWaypoint, setSelectedWaypoint] = useState(currentWaypointIndex);
+  useEffect(() => {
+    // A new route starts at its first waypoint; keep the selection inside the route
+    setSelectedWaypoint((i) => (i < waypoints.length ? i : 0));
+  }, [waypoints]);
 
   // Calculate bounds and scale
   const { bounds, scale, mapPoints, gridLines } = useMemo(() => {
@@ -334,6 +341,14 @@ export default function RouteMapView({
         <Text style={styles.providerError}>Google Maps unavailable ({googleError}) - showing offline chart.</Text>
       )}
 
+      {/* Conditions at the selected waypoint (left) and the map (right); stacked on narrow screens */}
+      <View style={styles.mapRow}>
+      {waypoints.length > 0 && (
+        <View style={styles.conditionsSide}>
+          <WaypointConditionsPanel waypoints={waypoints} selectedIndex={selectedWaypoint} onSelect={setSelectedWaypoint} />
+        </View>
+      )}
+      <View style={styles.mapSide}>
       {/* Map */}
       {mapProvider === 'google' ? (
         <GoogleRouteMap
@@ -341,6 +356,7 @@ export default function RouteMapView({
           currentWaypointIndex={currentWaypointIndex}
           boatPosition={simulatedPosition}
           stormLocations={stormLocations}
+          onWaypointPress={setSelectedWaypoint}
           onError={(message) => {
             setGoogleError(message);
             setMapProvider('chart');
@@ -489,9 +505,18 @@ export default function RouteMapView({
             else if (isEnd) fillColor = '#F44336'; // Red for end
 
             const radius = isCurrent ? 10 : 8;
+            const isSelected = idx === selectedWaypoint;
 
             return (
-              <G key={`wp-${idx}`}>
+              <G
+                key={`wp-${idx}`}
+                onPress={() => setSelectedWaypoint(idx)}
+                {...({ onClick: () => setSelectedWaypoint(idx), style: { cursor: 'pointer' } } as any)}
+              >
+                {/* Selected waypoint: its conditions are shown on the left */}
+                {isSelected && (
+                  <Circle cx={point.x} cy={point.y} r={radius + 7} fill="#FFD54F" fillOpacity={0.45} stroke="#F57F17" strokeWidth={2} />
+                )}
                 {/* Outer ring for current waypoint */}
                 {isCurrent && (
                   <Circle
@@ -680,6 +705,8 @@ export default function RouteMapView({
         </View>
       </View>
       )}
+      </View>
+      </View>
 
       {/* Legend */}
       <View style={styles.legend}>
@@ -906,6 +933,21 @@ const styles = StyleSheet.create({
     color: '#B71C1C',
     textAlign: 'center',
     marginBottom: 6,
+  },
+  mapRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  conditionsSide: {
+    flexGrow: 1,
+    flexBasis: 260,
+    maxWidth: 340,
+  },
+  mapSide: {
+    flexGrow: 2,
+    flexBasis: 320,
   },
   mapWrapper: {
     position: 'relative',

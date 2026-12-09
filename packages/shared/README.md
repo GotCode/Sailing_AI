@@ -7,12 +7,11 @@ place so both apply the same rules:
 |--------|--------------|
 | `grib` | GRIB1 / GRIB2 decoder (10 m wind, gusts, wave height) for offline weather |
 | `noaaGribFilter` | NOAA NOMADS GRIB filter requests for a passage: area, hours, variables, resolution, size |
-| `nwsAlerts` | NWS active alerts: which are storm or hurricane warnings, and how often to check |
 
 Import from the package, not from its files:
 
 ```ts
-import { decodeGrib, planNoaaGrib, stormAlertsFromResponses } from '@sailing-ai/shared';
+import { decodeGrib, planNoaaGrib } from '@sailing-ai/shared';
 ```
 
 ## How each side uses it

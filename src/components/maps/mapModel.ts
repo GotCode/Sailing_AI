@@ -24,12 +24,16 @@ export interface GoogleRouteMapProps {
   height?: number;
   /** Called if the map SDK fails to load (bad key, offline) so the caller can fall back */
   onError?: (message: string) => void;
+  /** Called with the waypoint's index in `waypoints` when its marker is clicked or tapped */
+  onWaypointPress?: (index: number) => void;
 }
 
 export type MarkerRole = 'start' | 'end' | 'current' | 'passed' | 'upcoming';
 
 export interface MarkerModel {
   id: string;
+  /** Index of the waypoint in the `waypoints` given to the map */
+  waypointIndex: number;
   position: LatLng;
   title: string;
   description: string;
@@ -82,8 +86,8 @@ function isValid(p: LatLng): boolean {
 }
 
 export function buildMarkers(waypoints: Waypoint[], currentWaypointIndex = 0): MarkerModel[] {
-  const valid = waypoints.filter((wp) => isValid(wp));
-  return valid.map((wp, index) => {
+  const valid = waypoints.map((wp, waypointIndex) => ({ wp, waypointIndex })).filter(({ wp }) => isValid(wp));
+  return valid.map(({ wp, waypointIndex }, index) => {
     const role = roleFor(index, valid.length, currentWaypointIndex);
     const details: string[] = [];
     if (wp.estimatedArrival) details.push(`ETA ${new Date(wp.estimatedArrival).toLocaleString()}`);
@@ -92,6 +96,7 @@ export function buildMarkers(waypoints: Waypoint[], currentWaypointIndex = 0): M
     if (wp.weatherForecast) details.push(`${Math.round(wp.weatherForecast.windSpeed)} kts`);
     return {
       id: wp.id || `wp-${index}`,
+      waypointIndex,
       position: { latitude: wp.latitude, longitude: wp.longitude },
       title: `${index + 1}. ${wp.name}`,
       description: details.join(' • '),

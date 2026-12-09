@@ -19,7 +19,6 @@ import { APP_VERSION } from '../utils/appVersion';
 import { COPYRIGHT_TEXT } from '../data/disclaimer';
 import NumberStepper from '../components/NumberStepper';
 import NoaaGribSettingsGroup from '../components/NoaaGribSettingsGroup';
-import WeatherAgentSettingsGroup from '../components/WeatherAgentSettingsGroup';
 import OperationLogSettings from '../components/OperationLogSettings';
 import { DEFAULT_SEA_ROOM_NM, SEA_ROOM_MAX_NM, SEA_ROOM_MIN_NM } from '../utils/sailingCalculations';
 import { DisclaimerSummary } from '../components/Disclaimer';
@@ -346,11 +345,6 @@ const SettingsScreen: React.FC = () => {
           key: 'noaa',
           label: 'NOAA GRIB',
           render: () => <NoaaGribSettingsGroup />,
-        },
-        {
-          key: 'weather-agent',
-          label: 'Weather Agent',
-          render: () => <WeatherAgentSettingsGroup />,
         },
         {
           key: 'export',

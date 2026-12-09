@@ -1,10 +1,6 @@
 /**
- * Passage agent (v3.1 #8, #9). For every active passage registered by the app:
+ * Passage agent (v3.1 #9). For every active passage registered by the app:
  *
- *  - Storm and hurricane warnings: the NWS active alerts at points along the route, filtered by
- *    properties.event / properties.severity (shared/nwsAlerts.ts). Checked every
- *    `stormCheckHours` (Settings, default 12 h); once a hurricane-type warning is active for the
- *    boat's region, every hour until it clears. Each new warning is sent as a push notification.
  *  - NOAA GRIB: every 24 hours a new GFS GRIB for the passage area (the app's NOAA GRIB filter
  *    settings) is fetched and the passage re-evaluated with it: the wind, gusts and waves at each
  *    waypoint at its planned time are compared with the plan. When they change significantly the
@@ -13,17 +9,9 @@
  * The scheduler checks for due work every few minutes. It stops watching a passage a day after
  * its ETA.
  */
-import AgentPassage, { IAgentAlert, IAgentPassage, IAgentPoint, IGribUpdate } from '../models/AgentPassage';
+import AgentPassage, { IAgentPassage, IAgentPoint, IGribUpdate } from '../models/AgentPassage';
 import User from '../models/User';
 import { decodeGrib, GribField, sampleField } from '@sailing-ai/shared';
-import {
-  inNwsCoverage,
-  nextStormCheckHours,
-  nwsPointUrl,
-  sampleRoutePoints,
-  StormAlert,
-  stormAlertsFromResponses,
-} from '@sailing-ai/shared';
 import { GfsResolution, GribVariableId } from '@sailing-ai/shared';
 import { downloadGfsGrib, GfsResult } from './gfsGrib';
 import { sendPushToUser, WEATHER_ALERT_CHANNEL } from '../routes/notifications';
@@ -36,9 +24,6 @@ export const WIND_CHANGE_KTS = 5;
 export const STRONG_WIND_KTS = 25;
 export const STRONG_GUST_KTS = 34;
 export const HIGH_WAVES_M = 3;
-
-/** NWS asks API users to identify their application */
-const NWS_USER_AGENT = 'Sailing_AI passage agent';
 
 export interface PointForecast {
   name: string;
@@ -124,7 +109,6 @@ export function evaluateForecastChange(forecasts: PointForecast[]): { significan
 
 export interface AgentDeps {
   now: () => Date;
-  fetchJson: (url: string) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>;
   downloadGrib: typeof downloadGfsGrib;
   notify: (userId: string, title: string, body: string, data: Record<string, unknown>) => Promise<void>;
 }
@@ -137,43 +121,9 @@ async function pushToUser(userId: string, title: string, body: string, data: Rec
 
 export const defaultAgentDeps: AgentDeps = {
   now: () => new Date(),
-  fetchJson: (url) =>
-    fetch(url, { headers: { Accept: 'application/geo+json', 'User-Agent': NWS_USER_AGENT }, signal: AbortSignal.timeout(30000) }) as any,
   downloadGrib: downloadGfsGrib,
   notify: pushToUser,
 };
-
-/** Check NWS storm and hurricane warnings for one passage; notify new ones */
-export async function runStormCheck(agent: IAgentPassage, deps: AgentDeps): Promise<StormAlert[]> {
-  const now = deps.now();
-  const points = sampleRoutePoints(agent.points).filter(inNwsCoverage);
-  const responses: any[] = [];
-  const errors: string[] = [];
-  for (const p of points) {
-    try {
-      const r = await deps.fetchJson(nwsPointUrl(p));
-      if (r.ok) responses.push(await r.json());
-      else errors.push(`NWS HTTP ${r.status}`);
-    } catch (e) {
-      errors.push(`NWS: ${(e as Error).message}`);
-    }
-  }
-  const alerts = stormAlertsFromResponses(responses);
-  const fresh = alerts.filter((a) => !agent.notifiedAlertIds.includes(a.id));
-  for (const a of fresh) {
-    await deps
-      .notify(String(agent.userId), `${a.hurricane ? '🌀' : '⛈'} ${a.event} on your route`, a.headline.slice(0, 180), { type: 'storm-alert', alertId: a.id, routeId: agent.routeId })
-      .catch((e) => console.error('Passage agent push failed:', e));
-  }
-  const hours = nextStormCheckHours(alerts, agent.stormCheckHours);
-  agent.alerts = alerts as IAgentAlert[];
-  agent.notifiedAlertIds = [...new Set([...agent.notifiedAlertIds, ...fresh.map((a) => a.id)])].slice(-200);
-  agent.hurricaneMode = alerts.some((a) => a.hurricane);
-  agent.lastStormCheckAt = now;
-  agent.nextStormCheckAt = new Date(now.getTime() + hours * HOUR);
-  agent.lastStormError = errors.length ? errors.slice(0, 3).join('; ') : undefined;
-  return alerts;
-}
 
 /** Fetch a new NOAA GRIB for the passage and re-evaluate it */
 export async function runGribRefresh(agent: IAgentPassage, deps: AgentDeps): Promise<IGribUpdate | null> {
@@ -228,10 +178,8 @@ export async function runAgentTick(deps: AgentDeps = defaultAgentDeps): Promise<
   const now = deps.now();
   const due = await AgentPassage.find({
     active: true,
-    $or: [
-      { stormAlerts: true, $or: [{ nextStormCheckAt: { $lte: now } }, { nextStormCheckAt: null }] },
-      { gribRefresh: true, $or: [{ nextGribAt: { $lte: now } }, { nextGribAt: null }] },
-    ],
+    gribRefresh: true,
+    $or: [{ nextGribAt: { $lte: now } }, { nextGribAt: null }],
   }).limit(50);
   for (const agent of due) {
     try {
@@ -241,8 +189,7 @@ export async function runAgentTick(deps: AgentDeps = defaultAgentDeps): Promise<
         await agent.save();
         continue;
       }
-      if (agent.stormAlerts && (!agent.nextStormCheckAt || agent.nextStormCheckAt <= now)) await runStormCheck(agent, deps);
-      if (agent.gribRefresh && (!agent.nextGribAt || agent.nextGribAt <= now)) await runGribRefresh(agent, deps);
+      await runGribRefresh(agent, deps);
       await agent.save();
     } catch (e) {
       console.error('Passage agent:', e);
@@ -279,20 +226,14 @@ export function stopPassageAgent(): void {
 
 /** What the app shows */
 export function agentStatus(agent: IAgentPassage | null) {
-  if (!agent || !agent.active) return { registered: false, alerts: [] };
+  if (!agent || !agent.active) return { registered: false };
   return {
     registered: true,
     routeId: agent.routeId,
     name: agent.name,
-    alerts: agent.alerts,
-    lastStormCheckAt: agent.lastStormCheckAt,
-    nextStormCheckAt: agent.nextStormCheckAt,
-    hurricaneMode: agent.hurricaneMode,
-    stormCheckHours: agent.stormCheckHours,
     lastGribCycle: agent.lastGribCycle,
     lastGribAt: agent.lastGribAt,
     nextGribAt: agent.nextGribAt,
-    lastStormError: agent.lastStormError,
     lastGribError: agent.lastGribError,
     gribUpdate: agent.gribUpdate ?? null,
   };
