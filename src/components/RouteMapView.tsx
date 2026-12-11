@@ -23,6 +23,8 @@ import { Waypoint } from '../types/sailing';
 import GoogleRouteMap from './maps/GoogleRouteMap';
 import WaypointConditionsPanel from './WaypointConditionsPanel';
 import { isGoogleMapsAvailable } from '../config/maps';
+import { chartTransform, nextZoom, screenBearing } from '../utils/chartView';
+import { waypointConditions } from '../utils/waypointConditions';
 
 type MapProvider = 'google' | 'chart';
 
@@ -46,8 +48,6 @@ interface RouteMapViewProps {
 }
 
 const INITIAL_ZOOM = 1;
-const MIN_ZOOM = 0.5;
-const MAX_ZOOM = 4;
 const MAP_SIZE = 300;
 const PADDING = 40;
 
@@ -89,6 +89,8 @@ export default function RouteMapView({
   onStopSimulation,
 }: RouteMapViewProps) {
   const [zoom, setZoom] = useState(INITIAL_ZOOM);
+  // North Up (default) or Course Up: the direction of travel at the selected waypoint up (v3.1.4)
+  const [northUp, setNorthUp] = useState(true);
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
   const [isSimulationMode, setIsSimulationMode] = useState(true); // Toggle between Real and Simulation
   // Google Maps is the default map when a key is configured; the built-in chart needs no
@@ -234,13 +236,10 @@ export default function RouteMapView({
     return `M ${tipX} ${tipY} L ${leftX} ${leftY} L ${rightX} ${rightY} Z`;
   };
 
-  const handleZoomIn = () => {
-    setZoom(prev => Math.min(prev * 1.5, MAX_ZOOM));
-  };
-
-  const handleZoomOut = () => {
-    setZoom(prev => Math.max(prev / 1.5, MIN_ZOOM));
-  };
+  // Zoom in on the selected waypoint (v3.1.4: the buttons changed `zoom`, but the chart never
+  // used it)
+  const handleZoomIn = () => setZoom((prev) => nextZoom(prev, 'in'));
+  const handleZoomOut = () => setZoom((prev) => nextZoom(prev, 'out'));
 
   const handleReset = () => {
     setZoom(INITIAL_ZOOM);
@@ -256,6 +255,17 @@ export default function RouteMapView({
 
   // Get simulated date/time
   const simDateTime = getSimulatedDateTime(simulationHour);
+
+  // Chart view: zoom around the selected waypoint, North Up or Course Up
+  const course = waypoints.length ? waypointConditions(waypoints, selectedWaypoint)?.heading ?? 0 : 0;
+  const courseUp = northUp ? null : course;
+  const focusPoint = zoom > 1 && mapPoints[selectedWaypoint] ? mapPoints[selectedWaypoint] : { x: MAP_SIZE / 2, y: MAP_SIZE / 2 };
+  const view = chartTransform({ size: MAP_SIZE, zoom, focus: focusPoint, courseUp });
+  const points = mapPoints.map((p) => ({ ...p, ...view(p) }));
+  const storms = stormPoints.map((p) => ({ ...p, ...view(p) }));
+  const boat = simPoint ? view(simPoint) : null;
+  const northOnScreen = screenBearing(0, courseUp);
+  const plainChart = northUp && zoom === 1; // grid labels and S/E/W only on the plain chart
 
   if (waypoints.length < 2) {
     return (
@@ -357,7 +367,14 @@ export default function RouteMapView({
       )}
       {/* Map */}
       {mapProvider === 'google' ? (
+        <>
+        <View style={styles.googleNorthUp}>
+          <Text style={styles.northUpText}>North Up</Text>
+          <Switch value={northUp} onValueChange={setNorthUp} accessibilityLabel="North Up: off shows the direction of travel up" testID="map-north-up" />
+          {!northUp ? <Text style={styles.northUpText}>Course up {String(Math.round(course)).padStart(3, '0')}°</Text> : null}
+        </View>
         <GoogleRouteMap
+          heading={northUp ? 0 : course}
           waypoints={waypoints}
           currentWaypointIndex={currentWaypointIndex}
           boatPosition={simulatedPosition}
@@ -368,6 +385,7 @@ export default function RouteMapView({
             setMapProvider('chart');
           }}
         />
+        </>
       ) : (
       <View style={styles.mapWrapper}>
         <Svg
@@ -384,17 +402,19 @@ export default function RouteMapView({
             {gridLines.horizontal.map((lat, idx) => {
               const y = PADDING + (bounds.maxLat - lat) * scale;
               if (y < PADDING || y > MAP_SIZE - PADDING) return null;
+              const a = view({ x: PADDING, y });
+              const b = view({ x: MAP_SIZE - PADDING, y });
               return (
                 <G key={`h-${idx}`}>
                   <Line
-                    x1={PADDING}
-                    y1={y}
-                    x2={MAP_SIZE - PADDING}
-                    y2={y}
+                    x1={a.x}
+                    y1={a.y}
+                    x2={b.x}
+                    y2={b.y}
                     stroke="#90CAF9"
                     strokeWidth={0.5}
                   />
-                  <SvgText
+                  {plainChart ? <SvgText
                     x={PADDING - 5}
                     y={y}
                     fontSize={8}
@@ -403,24 +423,26 @@ export default function RouteMapView({
                     alignmentBaseline="middle"
                   >
                     {formatCoord(lat, true)}
-                  </SvgText>
+                  </SvgText> : null}
                 </G>
               );
             })}
             {gridLines.vertical.map((lon, idx) => {
               const x = PADDING + (lon - bounds.minLon) * scale;
               if (x < PADDING || x > MAP_SIZE - PADDING) return null;
+              const a = view({ x, y: PADDING });
+              const b = view({ x, y: MAP_SIZE - PADDING });
               return (
                 <G key={`v-${idx}`}>
                   <Line
-                    x1={x}
-                    y1={PADDING}
-                    x2={x}
-                    y2={MAP_SIZE - PADDING}
+                    x1={a.x}
+                    y1={a.y}
+                    x2={b.x}
+                    y2={b.y}
                     stroke="#90CAF9"
                     strokeWidth={0.5}
                   />
-                  <SvgText
+                  {plainChart ? <SvgText
                     x={x}
                     y={MAP_SIZE - PADDING + 12}
                     fontSize={8}
@@ -428,15 +450,15 @@ export default function RouteMapView({
                     textAnchor="middle"
                   >
                     {formatCoord(lon, false)}
-                  </SvgText>
+                  </SvgText> : null}
                 </G>
               );
             })}
           </G>
 
           {/* Route lines - dashed, blue for sailing, green for motor */}
-          {mapPoints.slice(0, -1).map((point, idx) => {
-            const nextPoint = mapPoints[idx + 1];
+          {points.slice(0, -1).map((point, idx) => {
+            const nextPoint = points[idx + 1];
             const isSailing = nextPoint.isSailing;
             return (
               <Line
@@ -454,7 +476,7 @@ export default function RouteMapView({
           })}
 
           {/* Storm/Squall markers */}
-          {stormPoints.map((storm, idx) => (
+          {storms.map((storm, idx) => (
             <G key={`storm-${idx}`}>
               {storm.type === 'storm' ? (
                 <G>
@@ -501,9 +523,9 @@ export default function RouteMapView({
           ))}
 
           {/* Waypoint markers with wind arrows */}
-          {mapPoints.map((point, idx) => {
+          {points.map((point, idx) => {
             const isStart = idx === 0;
-            const isEnd = idx === mapPoints.length - 1;
+            const isEnd = idx === points.length - 1;
             const isCurrent = idx === currentWaypointIndex;
 
             let fillColor = '#2196F3'; // Default blue
@@ -581,11 +603,11 @@ export default function RouteMapView({
           })}
 
           {/* Simulated boat position */}
-          {simPoint && (
+          {boat && (
             <G>
               <Circle
-                cx={simPoint.x}
-                cy={simPoint.y}
+                cx={boat.x}
+                cy={boat.y}
                 r={6}
                 fill="#FF5722"
                 stroke="#FFFFFF"
@@ -593,7 +615,7 @@ export default function RouteMapView({
               />
               {/* Boat icon - simple triangle pointing direction */}
               <Polygon
-                points={`${simPoint.x},${simPoint.y - 8} ${simPoint.x - 5},${simPoint.y + 4} ${simPoint.x + 5},${simPoint.y + 4}`}
+                points={`${boat.x},${boat.y - 8} ${boat.x - 5},${boat.y + 4} ${boat.x + 5},${boat.y + 4}`}
                 fill="#FF5722"
                 stroke="#FFFFFF"
                 strokeWidth={1}
@@ -601,7 +623,7 @@ export default function RouteMapView({
               {/* Wind arrow at boat position */}
               {windDirection > 0 && (
                 <Path
-                  d={createWindArrow(simPoint.x + 15, simPoint.y - 10, windDirection, 8)}
+                  d={createWindArrow(boat.x + 15, boat.y - 10, windDirection, 8)}
                   fill="#9C27B0"
                   stroke="#FFFFFF"
                   strokeWidth={0.5}
@@ -612,21 +634,35 @@ export default function RouteMapView({
 
           {/* Compass direction indicators */}
           <G>
-            {/* North */}
-            <Polygon
-              points={`${MAP_SIZE - 25},15 ${MAP_SIZE - 30},30 ${MAP_SIZE - 25},25 ${MAP_SIZE - 20},30`}
-              fill="#333"
-            />
+            {/* North: the arrow points to true north (turned in Course Up) */}
+            <G rotation={northOnScreen} origin={`${MAP_SIZE - 25}, 27`} testID="chart-north-arrow">
+              <Polygon
+                points={`${MAP_SIZE - 25},15 ${MAP_SIZE - 30},30 ${MAP_SIZE - 25},25 ${MAP_SIZE - 20},30`}
+                fill={northUp ? '#333' : '#D32F2F'}
+              />
+            </G>
             <SvgText
               x={MAP_SIZE - 25}
-              y={40}
+              y={46}
               fontSize={10}
-              fill="#333"
+              fill={northUp ? '#333' : '#D32F2F'}
               textAnchor="middle"
               fontWeight="bold"
             >
               N
             </SvgText>
+            {!northUp ? (
+              <SvgText x={8} y={16} fontSize={10} fill="#1F3A5F" fontWeight="bold" testID="chart-course-up">
+                Course up {String(Math.round(course)).padStart(3, '0')}°
+              </SvgText>
+            ) : null}
+            {zoom > 1 ? (
+              <SvgText x={8} y={northUp ? 16 : 29} fontSize={9} fill="#555">
+                Zoom ×{zoom.toFixed(1)}
+              </SvgText>
+            ) : null}
+            {plainChart ? (
+            <>
             {/* South */}
             <SvgText
               x={MAP_SIZE / 2}
@@ -657,6 +693,8 @@ export default function RouteMapView({
             >
               W
             </SvgText>
+            </>
+            ) : null}
           </G>
 
           {/* Scale indicator */}
@@ -692,22 +730,27 @@ export default function RouteMapView({
               fill="#333"
               textAnchor="middle"
             >
-              {scale > 0 ? `${(50 / scale).toFixed(1)}°` : ''}
+              {scale > 0 ? `${(50 / (scale * zoom)).toFixed(2)}°` : ''}
             </SvgText>
           </G>
         </Svg>
 
         {/* Zoom controls */}
         <View style={styles.zoomControls}>
-          <TouchableOpacity style={styles.zoomButton} onPress={handleZoomIn}>
+          <TouchableOpacity style={styles.zoomButton} onPress={handleZoomIn} accessibilityLabel="Zoom in on the selected waypoint" testID="chart-zoom-in">
             <Text style={styles.zoomButtonText}>+</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.zoomButton} onPress={handleZoomOut}>
+          <TouchableOpacity style={styles.zoomButton} onPress={handleZoomOut} accessibilityLabel="Zoom out" testID="chart-zoom-out">
             <Text style={styles.zoomButtonText}>−</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.zoomButton} onPress={handleReset}>
+          <TouchableOpacity style={styles.zoomButton} onPress={handleReset} accessibilityLabel="Show the whole route" testID="chart-zoom-reset">
             <Text style={styles.zoomButtonText}>⟲</Text>
           </TouchableOpacity>
+          {/* North Up (on) or Course Up (off) */}
+          <View style={styles.northUp}>
+            <Text style={styles.northUpText}>North Up</Text>
+            <Switch value={northUp} onValueChange={setNorthUp} accessibilityLabel="North Up: off shows the direction of travel up" testID="chart-north-up" />
+          </View>
         </View>
       </View>
       )}
@@ -988,6 +1031,22 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 18,
     fontWeight: 'bold',
+  },
+  googleNorthUp: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 6,
+  },
+  northUp: {
+    alignItems: 'center',
+    marginTop: 6,
+  },
+  northUpText: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#1F3A5F',
+    marginBottom: 2,
   },
   legend: {
     flexDirection: 'row',

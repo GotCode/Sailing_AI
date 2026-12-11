@@ -26,6 +26,11 @@ export interface GoogleRouteMapProps {
   onError?: (message: string) => void;
   /** Called with the waypoint's index in `waypoints` when its marker is clicked or tapped */
   onWaypointPress?: (index: number) => void;
+  /**
+   * Map rotation (v3.1.4): 0 = North Up; a course (degrees true) = Course Up. Phones rotate
+   * always; the web map only with a vector Map ID (EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID).
+   */
+  heading?: number;
 }
 
 export type MarkerRole = 'start' | 'end' | 'current' | 'passed' | 'upcoming';

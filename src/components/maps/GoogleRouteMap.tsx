@@ -25,6 +25,7 @@ export default function GoogleRouteMap({
   mapType = DEFAULT_MAP_TYPE,
   height = 360,
   onWaypointPress,
+  heading = 0,
 }: GoogleRouteMapProps) {
   const mapRef = useRef<MapView | null>(null);
 
@@ -36,6 +37,11 @@ export default function GoogleRouteMap({
     // Re-frame when the route or hazards change, not on every boat position tick
     [waypoints, stormLocations]
   );
+
+  // North Up / Course Up
+  useEffect(() => {
+    mapRef.current?.animateCamera?.({ heading }, { duration: 300 });
+  }, [heading]);
 
   const fitRoute = () => {
     if (mapRef.current && frame.length > 0) {

@@ -137,3 +137,4 @@ Sailing Tab:
 ✅ Departure and Arrive by: 📅 pops up a month calendar to pick the day (no past departure, no arrival before departure)
 ✅ Wind rose: every field the same size in two columns; TIDE field with the tide speed at the waypoint; light orange tide arrow at the centre (direction and speed, B&G style); tide from the Open-Meteo marine API
 ✅ Wind rose laylines (B&G SailSteer): dashed laylines on top of the boat, sectors from the biggest header to the biggest lift; Settings → Wind Rose Laylines: polar or manual target TWA, wind history window, tide correction
+✅ Route Map: zoom buttons work (zoom in on the selected waypoint; ⟲ shows the whole route); North Up switch (off = Course Up: the direction of travel at the selected waypoint up, N arrow turned to true north). Passage Plan waypoints table: Heading after Leg; SOG renamed Est. SOG.

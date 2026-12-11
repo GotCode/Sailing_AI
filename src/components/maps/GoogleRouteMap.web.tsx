@@ -39,6 +39,7 @@ export default function GoogleRouteMap({
   height = 360,
   onError,
   onWaypointPress,
+  heading = 0,
 }: GoogleRouteMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<any>(null);
@@ -88,6 +89,11 @@ export default function GoogleRouteMap({
     infoWindowRef.current = new gmaps.InfoWindow();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gmaps]);
+
+  // North Up / Course Up (vector maps only: raster maps stay north up)
+  useEffect(() => {
+    mapRef.current?.setHeading?.(heading);
+  }, [gmaps, heading]);
 
   // Keep the basemap in sync with the selected map type
   useEffect(() => {
