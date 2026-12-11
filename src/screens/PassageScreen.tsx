@@ -28,7 +28,9 @@ function WaypointTable({ waypoints }: { waypoints: Waypoint[] }) {
     { title: 'Waypoint', width: 110, value: (w) => w.name },
     { title: 'ETA (UTC)', width: 120, value: (w) => (w.estimatedArrival ? formatUtc(new Date(w.estimatedArrival)).replace(' UTC', '') : '—') },
     { title: 'Leg', width: 70, value: (w) => (w.legDistance ? `${w.legDistance.toFixed(1)} nm` : '—') },
-    { title: 'SOG', width: 64, value: (w) => (w.sog ? `${w.sog.toFixed(1)} kt` : '—') },
+    // v3.1.4: the leg's planned course, and SOG named as the estimate it is
+    { title: 'Heading', width: 70, value: (w) => (typeof w.cog === 'number' && Number.isFinite(w.cog) ? `${String(Math.round(((w.cog % 360) + 360) % 360)).padStart(3, '0')}°` : '—') },
+    { title: 'Est. SOG', width: 70, value: (w) => (w.sog ? `${w.sog.toFixed(1)} kt` : '—') },
     { title: 'Wind', width: 90, value: (w) => (w.weatherForecast ? `${w.weatherForecast.windSpeed.toFixed(0)} kt ${Math.round(w.weatherForecast.windDirection ?? 0)}°` : '—') },
     { title: 'Waves', width: 60, value: (w) => (w.weatherForecast?.waveHeight ? `${w.weatherForecast.waveHeight.toFixed(1)} m` : '—') },
     {

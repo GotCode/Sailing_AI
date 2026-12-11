@@ -21,7 +21,7 @@ import Svg, { Circle, G, Image as SvgImage, Line, Path, Polygon, Rect, Text as S
 import { SailRecommendation } from '../types/sailing';
 import { getOptimalAngles } from '../utils/sailingCalculations';
 import { useMagneticVariation } from '../services/magneticVariation';
-import { BoatShape, useBoatShape } from '../services/windRoseSettings';
+import { BoatShape, useBoatShape, useLaylineSettings } from '../services/windRoseSettings';
 import {
   hms,
   inReference,
@@ -31,6 +31,8 @@ import {
   rosePoint,
   variationText,
   windRoseModel,
+  windWindow,
+  WindSample,
   ON_TARGET_COLOR,
   OFF_TARGET_COLOR,
   pointerLetterRadius,
@@ -75,7 +77,7 @@ const C = SIZE / 2;
 const R_TRACK = 146; // outer grey track: A and T pointers, wind shift sectors
 const R_BEZEL = 126; // white numbered compass ring
 const R_INNER = 104; // light centre
-const HISTORY = 30;
+const HISTORY = 600; // samples at most; the wind history window (minutes) decides
 /**
  * Catamaran (v3.1.4): the owner's Lagoon 440 deck plan picture, used as it is (cropped to the
  * boat, transparent outside the hulls; assets/rose-catamaran.png, 396 x 678 px), bow up,
@@ -187,15 +189,27 @@ const SailingRose: React.FC<SailingRoseProps> = ({
   const ref = variation === undefined ? 'T' : reference;
   const deg = (d: number) => String(inReference(d, ref, variation));
 
-  // Own wind history when the caller gives none (live or simulated wind)
-  const seen = useRef<number[]>([]);
+  // Layline settings (Settings → Passage → Wind Rose Laylines)
+  const layS = useLaylineSettings();
+  // Own wind history when the caller gives none (live or simulated wind): the true wind
+  // directions seen within the history window (minutes)
+  const seen = useRef<WindSample[]>([]);
+  const [, setSeenTick] = useState(0);
   useEffect(() => {
     if (windHistory) return;
-    if (seen.current[seen.current.length - 1] !== twd) seen.current = [...seen.current, twd].slice(-HISTORY);
-  }, [twd, windHistory]);
+    const next = windWindow(seen.current, twd, Date.now(), layS.historyMinutes).slice(-HISTORY);
+    if (next.length !== seen.current.length || next[next.length - 1] !== seen.current[seen.current.length - 1]) {
+      seen.current = next;
+      setSeenTick((n) => n + 1);
+    }
+  }, [twd, windHistory, layS.historyMinutes]);
 
+  // Target TWA: best VMG from the polar for this wind, or the manual angles
   const optimal = useMemo(() => getOptimalAngles(Math.max(windSpeed, 1)), [windSpeed]);
-  const targets = { upwind: optimal.upwind.twa, downwind: optimal.downwind.twa };
+  const targets =
+    layS.targetSource === 'manual'
+      ? { upwind: layS.manualUpwind, downwind: layS.manualDownwind }
+      : { upwind: optimal.upwind.twa, downwind: optimal.downwind.twa };
   const mode = legMode(bearingToWaypoint ?? heading, twd);
   const m = windRoseModel({
     heading,
@@ -207,8 +221,9 @@ const SailingRose: React.FC<SailingRoseProps> = ({
     bearingToWaypoint,
     distanceToWaypoint,
     current,
-    windHistory: windHistory ?? seen.current,
+    windHistory: windHistory ?? seen.current.map((x) => x.twd),
     targets,
+    tideCorrection: layS.tideCorrection,
     targetSpeed: mode === 'upwind' ? optimal.upwind.speed : optimal.downwind.speed,
   });
   const lay = m.laylines;
@@ -237,18 +252,27 @@ const SailingRose: React.FC<SailingRoseProps> = ({
     );
   };
 
-  // A layline sector from the boat: its edges are the laylines at the limits of the recent wind
-  // shifts (at least 2° either side so it stays visible); the dashed line is the layline now
+  // A wind shift sector from the boat (B&G SailSteer): one edge is the layline at the biggest
+  // recent header, the other at the biggest recent lift (within the wind history window), so it
+  // surrounds the layline now; at least 2° either side so it stays visible
   const wedge = (side: 'port' | 'starboard', color: string, key: string) => {
     const course = lay[side];
     const [lo, hi] = m.layLimits[side];
-    const a = pt(R_INNER - 2, course + Math.min(-2, ((lo - course + 540) % 360) - 180));
-    const b = pt(R_INNER - 2, course + Math.max(2, ((hi - course + 540) % 360) - 180));
-    const e = pt(R_INNER - 2, course);
+    // At least 3° either side, so the dashed line never lies on an edge
+    const a = pt(R_INNER - 2, course + Math.min(-3, ((lo - course + 540) % 360) - 180));
+    const b = pt(R_INNER - 2, course + Math.max(3, ((hi - course + 540) % 360) - 180));
     return (
-      <G key={key}>
-        <Polygon points={`${C},${C} ${a.x},${a.y} ${b.x},${b.y}`} fill={color} fillOpacity={0.55} />
-        <Line x1={C} y1={C} x2={e.x} y2={e.y} stroke={color} strokeWidth={1.5} strokeDasharray="5,4" />
+      <Polygon key={key} testID={`rose-sector-${side}`} points={`${C},${C} ${a.x},${a.y} ${b.x},${b.y}`} fill={color} fillOpacity={0.45} />
+    );
+  };
+  // The layline now: the course to steer on that tack at the target TWA (dashed, drawn on top of
+  // the boat with a white edge so it shows on the boat picture)
+  const dashed = (side: 'port' | 'starboard', color: string, key: string) => {
+    const e = pt(R_INNER - 2, lay[side]);
+    return (
+      <G key={key} testID={`rose-layline-${side}`}>
+        <Line x1={C} y1={C} x2={e.x} y2={e.y} stroke="#FFFFFF" strokeWidth={4.5} strokeDasharray="7,4" strokeOpacity={0.9} />
+        <Line x1={C} y1={C} x2={e.x} y2={e.y} stroke={color} strokeWidth={2.5} strokeDasharray="7,4" />
       </G>
     );
   };
@@ -297,7 +321,7 @@ const SailingRose: React.FC<SailingRoseProps> = ({
         })}
         <Circle cx={C} cy={C} r={R_INNER} fill="#F5F6F8" stroke="#BDBDBD" strokeWidth={1} />
 
-        {/* Laylines: port tack red, starboard tack green */}
+        {/* Wind shift sectors: port tack red (wind over the port side), starboard tack green */}
         {wedge('port', COLORS.port, 'port')}
         {wedge('starboard', COLORS.starboard, 'stbd')}
 
@@ -330,6 +354,10 @@ const SailingRose: React.FC<SailingRoseProps> = ({
           </G>
         )}
 
+
+        {/* Laylines now (dashed), on top of the boat */}
+        {dashed('port', COLORS.port, 'port-dash')}
+        {dashed('starboard', COLORS.starboard, 'stbd-dash')}
 
         {/* Tide: set and drift at the centre, light orange */}
         {curStart && curEnd ? (
@@ -382,6 +410,10 @@ const SailingRose: React.FC<SailingRoseProps> = ({
         <Text style={styles.refText}>°{ref}</Text>
       </TouchableOpacity>
       <Text style={styles.varText}>{variation === undefined ? 'Var: not set (true)' : `Var: ${variationText(variation)}`}</Text>
+      <Text style={styles.varText} testID="rose-layline-basis">
+        Laylines: {layS.targetSource === 'manual' ? 'manual' : 'polar'} TWA {targets.upwind}°/{targets.downwind}° · shifts{' '}
+        {windHistory ? 'along the route' : `${layS.historyMinutes} min`} · tide {layS.tideCorrection ? (m.layCurrent ? `corrected ${m.layCurrent.drift.toFixed(1)} kn` : 'correction on') : 'correction off'}
+      </Text>
       {isSimulation ? <Text style={styles.simText}>SIMULATION</Text> : null}
     </View>
   );

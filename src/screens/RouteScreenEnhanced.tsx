@@ -34,6 +34,7 @@ import { getReefingRecommendation } from '../data/lagoon440Polar';
 import { ROUTE_FORMAT_STORAGE, RouteFormat } from './SettingsScreen';
 import { departureArrivalLine } from '../utils/routeHeader';
 import SailingConditionsPanel from '../components/SailingConditionsPanel';
+import DropdownSelect from '../components/DropdownSelect';
 import WaypointForecastCard from '../components/WaypointForecastCard';
 import { waypointPosition } from '../utils/waypointForecast';
 
@@ -917,21 +918,15 @@ const RouteScreenEnhanced: React.FC = () => {
               {!useEngine && (
                 <View style={styles.formGroup}>
                   <Text style={styles.formLabel}>Sail Configuration</Text>
-                  {sailConfigurations.map((config) => (
-                    <TouchableOpacity
-                      key={config.id}
-                      style={[
-                        styles.sailOption,
-                        selectedSailConfig === config.id && styles.sailOptionSelected
-                      ]}
-                      onPress={() => setSelectedSailConfig(config.id)}
-                    >
-                      <View style={styles.sailRadio}>
-                        {selectedSailConfig === config.id && <View style={styles.sailRadioSelected} />}
-                      </View>
-                      <Text style={styles.sailLabel}>{config.label}</Text>
-                    </TouchableOpacity>
-                  ))}
+                  {/* A drop-down instead of a list of every configuration (v3.1.4: saves space) */}
+                  <DropdownSelect
+                    options={sailConfigurations}
+                    value={selectedSailConfig}
+                    onChange={setSelectedSailConfig}
+                    placeholder="Select sail configuration"
+                    label="Sail configuration"
+                    testID="waypoint-sail-config"
+                  />
                 </View>
               )}
               </View>

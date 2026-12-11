@@ -50,3 +50,81 @@ export function useBoatShape(): BoatShape {
   }, []);
   return shape;
 }
+
+/**
+ * Wind rose laylines (Settings → Passage → "Wind Rose Laylines", v3.1.4), as on B&G SailSteer:
+ *  - target TWA from the polar (best VMG for the wind speed) or a fixed manual angle;
+ *  - the wind history window: the shaded layline sectors span the laylines at the biggest
+ *    header and the biggest lift within this many minutes;
+ *  - tide correction: the laylines are courses over ground with the tide (the forecast tide,
+ *    or the live COG/SOG against heading and boat speed) rather than headings.
+ */
+export const WIND_ROSE_LAYLINES_STORAGE = 'wind_rose_layline_settings';
+export type TargetSource = 'polar' | 'manual';
+export interface LaylineSettings {
+  targetSource: TargetSource;
+  /** Manual target TWA upwind and downwind (degrees) */
+  manualUpwind: number;
+  manualDownwind: number;
+  /** Wind history window (minutes) for the wind shift sectors */
+  historyMinutes: number;
+  tideCorrection: boolean;
+}
+export const HISTORY_MINUTE_OPTIONS = [2, 5, 10, 20, 30, 60];
+export const DEFAULT_LAYLINE_SETTINGS: LaylineSettings = {
+  targetSource: 'polar',
+  manualUpwind: 45,
+  manualDownwind: 150,
+  historyMinutes: 10,
+  tideCorrection: true,
+};
+
+const clampInt = (v: unknown, lo: number, hi: number, fallback: number) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
+};
+
+export function normalizeLaylineSettings(v: unknown): LaylineSettings {
+  const o = (v && typeof v === 'object' ? v : {}) as Partial<LaylineSettings>;
+  const d = DEFAULT_LAYLINE_SETTINGS;
+  return {
+    targetSource: o.targetSource === 'manual' ? 'manual' : 'polar',
+    manualUpwind: clampInt(o.manualUpwind, 25, 80, d.manualUpwind),
+    manualDownwind: clampInt(o.manualDownwind, 100, 180, d.manualDownwind),
+    historyMinutes: HISTORY_MINUTE_OPTIONS.includes(Number(o.historyMinutes)) ? Number(o.historyMinutes) : d.historyMinutes,
+    tideCorrection: typeof o.tideCorrection === 'boolean' ? o.tideCorrection : d.tideCorrection,
+  };
+}
+
+const layListeners = new Set<(s: LaylineSettings) => void>();
+
+export async function loadLaylineSettings(): Promise<LaylineSettings> {
+  try {
+    const raw = await AsyncStorage.getItem(WIND_ROSE_LAYLINES_STORAGE);
+    return normalizeLaylineSettings(raw ? JSON.parse(raw) : null);
+  } catch {
+    return DEFAULT_LAYLINE_SETTINGS;
+  }
+}
+
+export async function saveLaylineSettings(s: Partial<LaylineSettings>): Promise<LaylineSettings> {
+  const value = normalizeLaylineSettings({ ...(await loadLaylineSettings()), ...s });
+  await AsyncStorage.setItem(WIND_ROSE_LAYLINES_STORAGE, JSON.stringify(value));
+  layListeners.forEach((l) => l(value));
+  return value;
+}
+
+/** The layline settings, kept up to date */
+export function useLaylineSettings(): LaylineSettings {
+  const [s, setS] = useState<LaylineSettings>(DEFAULT_LAYLINE_SETTINGS);
+  useEffect(() => {
+    let live = true;
+    loadLaylineSettings().then((v) => live && setS(v));
+    layListeners.add(setS);
+    return () => {
+      live = false;
+      layListeners.delete(setS);
+    };
+  }, []);
+  return s;
+}

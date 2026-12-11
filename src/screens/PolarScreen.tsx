@@ -133,7 +133,7 @@ const PolarScreen: React.FC = () => {
           },
           {
             key: 'sails',
-            label: 'Sail Plans (3D)',
+            label: 'Sail Plans',
             render: () => (
               <View style={styles.scrollContent}>
                 <CatamaranSailView recommended={recommendedSails.configuration} windSpeed={windSpeedNum} twa={twaNum} />
