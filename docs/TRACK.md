@@ -9,7 +9,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | Area | Status |
 |---|---|
-| `main` | 3.1.4 (PR #34 merged 2026-12-11 06:26 as `0b65a3c`; no GitHub release yet: the owner said not now). PR #35 merged 2026-12-11 06:58 as `93311dd`. PR #36 ready to merge: CI passed 2026-12-11 07:28 on `3076330` (front-end acceptance tests, backend build + acceptance tests, Docker images). Locally: front end 385 tests (370 passed, 5 known Windows-only failures: AT-CONFIG CRLF, PowerShell scripts), backend 190/190, type check 0 errors |
+| `main` | 3.1.4 (PR #34 merged 2026-12-11 06:26 as `0b65a3c`; no GitHub release yet: the owner said not now). PR #35 merged 2026-12-11 06:58 as `93311dd`. PR #36 ready to merge: CI passed 2026-12-11 07:39 on `62b4418` (front-end acceptance tests, backend build + acceptance tests, Docker images). Locally: front end 387 tests (372 passed, 5 known Windows-only failures: AT-CONFIG CRLF, PowerShell scripts), backend 190/190, type check 0 errors |
 | Release download | Release `3.1.3` (tag on `e6406d6`), published 2026-12-09 07:16: `sailing-ai-3.1.3-setup-pack.zip` (244 MB) and its `.sha256`, attached by the *Release setup pack* workflow. Earlier: `2.9.0`, `2.7.0` |
 | Server passage agent | v3.1.3: each passage plan has a *Server agent: new NOAA forecast* checkbox; the server tracks from the plan's departure (new NOAA GRIB every 24 h). Needs the backend running and a signed-in account: without it the plan shows a red safety warning. Not yet tried against a deployed server |
 | Azure deploy | **Switched off** (repository variable `AZURE_DEPLOY` not set). The workflow passes on `main` (runs for `331169f`, `89e79eb`, `149e727`, `8dff1ec`, `ae9be42` and `cfbaab4`: install, build, tests and packaging pass; deploy skipped). To deploy: set the `AZURE_WEBAPP_PUBLISH_PROFILE` secret, set `AZURE_DEPLOY` to `true`, re-run the workflow (see `DEPLOYMENT.md`, Option A, step 4) |
@@ -58,7 +58,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | PR | Merged (UTC) | Branch | Title |
 |---|---|---|---|
-| #36 | **Ready to merge** (CI passed 2026-12-11 07:28 on `3076330`) | `feature/rose-laylines` | feat(3.1.4): B&G wind rose laylines; Route Map zoom and North Up; Passage Plan Heading |
+| #36 | **Ready to merge** (CI passed 2026-12-11 07:39 on `62b4418`) | `feature/rose-laylines` | feat(3.1.4): B&G wind rose laylines; Route Map zoom and North Up; Passage Plan Heading |
 | #35 | 2026-12-11 06:58 (`93311dd`) | `fix/route-rose-heading` | fix(3.1.4): rose heading, calendar picker, equal rose fields and tide |
 | #34 | 2026-12-11 06:26 (`0b65a3c`) | `feature/v3.1.4` | v3.1.4: variation 0-180°, exports name Sailing AI, one-line departure/arrival, Lagoon 440 rose, conditions and waypoint forecast in Route Review & Edit |
 | #33 | 2026-12-09 07:15 (`e6406d6`) | `docs/track-3.1.3` | Docs: TRACK.md for PRs #27 – #32 and release 3.1.3 |
@@ -201,6 +201,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | 2026-12-11 06:26 – 06:38 | Session 12 | **3.1.4** merged (PR #34, `0b65a3c`) on the owner's OK; release `3.1.4`: owner said not now. PR #35: the owner reported the heading reversed going Oslo → Copenhagen. The route calculation was verified (about 166° south, 347° north); the Route Review & Edit wind rose pointed north (000°) without a live position and now sails the first leg. **Decisions (owner):** Departure (and Arrive by) open a calendar picker; wind rose fields all the same size in two columns, a TIDE field and a light orange tide arrow at the centre (B&G reference), with the tide from the Open-Meteo marine API |
 | 2026-12-11 06:58 – 07:09 | Session 12 | PR #35 merged (`93311dd`) on the owner's OK; release `3.1.4`: not yet. PR #36: **Decisions (owner):** wind rose laylines as on B&G SailSteer: dashed laylines (green starboard, red port) on top of the boat; sectors from the biggest header to the biggest lift; target TWA from the polar or manual; wind history window; tide correction |
 | 2026-12-11 07:12 – 07:28 | Session 12 | PR #36 extended. **Decisions (owner):** Passage Plan waypoints table: Heading after Leg, SOG shown as Est. SOG; Route Map: North Up switch (off = direction of travel up); the Route Map zoom buttons did not work (fixed: the chart never used the zoom value); the layline sectors must cover the dashed laylines, not sit outside them (fixed: the edges are the biggest recent shifts applied to the wind now) |
+| 2026-12-11 07:30 – 07:39 | Session 12 | PR #36 extended. **Decisions (owner):** Route Map title on one line: "Route Map - Route: from → to - N waypoints, Comfort/Speed/Mixed sailing"; Edit Waypoint Sail Configuration as a drop-down to save space. Not done, waiting for the owner's OK: removing the now unused radio-button styles in `RouteScreenEnhanced.tsx` |
 
 ### Before session tracking (2025-11 to 2026-04)
 
