@@ -125,9 +125,10 @@ describe('v3.1.2 wind rose', () => {
     expect(panel).toContain('bearingToWaypoint={c.bearingToNext}');
     expect(panel).toContain('windHistory={c.windHistory}');
     expect(panel).toContain('distanceToWaypoint={c.distanceToNext}');
-    const sailing = read('src/screens/SailingScreenEnhanced.tsx');
-    expect(sailing).toContain('cog={sim?.courseOverGround}');
-    expect(sailing).toContain('bearingToWaypoint={bearing}');
+    // v3.1.4: the Conditions rose is in Route Review & Edit, fed live by the Sailing tab
+    const conditions = read('src/components/SailingConditionsPanel.tsx');
+    expect(conditions).toContain('cog={live?.cogDeg ?? undefined}');
+    expect(conditions).toContain('bearingToWaypoint={next?.bearing}');
   });
 });
 

@@ -27,14 +27,11 @@ import {
   Waypoint,
   Route,
 } from '../types/sailing';
-import { calculateBearing, calculateDistance, recommendSailConfiguration } from '../utils/sailingCalculations';
 import { useMagneticVariation } from '../services/magneticVariation';
 import { getReefingRecommendation } from '../data/lagoon440Polar';
 import { getWindyService } from '../services/windyService';
 import { planRoute, fetchRouteCorridorWeather, replanRouteForStorm } from '../services/routePlanningService';
-import SailConfigDisplay from '../components/SailConfigDisplay';
 import ErrorPanel from '../components/ErrorPanel';
-import SailingRose from '../components/SailingRose';
 import RouteMapView from '../components/RouteMapView';
 import SavedRoutesModal from '../components/SavedRoutesModal';
 import { deleteRoute as removeStoredRoute, onRoutesChanged } from '../services/routeStore';
@@ -141,8 +138,6 @@ const SailingScreenEnhanced: React.FC = () => {
   const [locationEnabled, setLocationEnabled] = useState(false);
 
   // ===== Wind Data =====
-  const [windSpeed, setWindSpeed] = useState('10');
-  const [trueWindAngle, setTrueWindAngle] = useState('90');
 
   // ===== Weather Corridor Data =====
   const [corridorWeather, setCorridorWeather] = useState<RouteCorridorWeather | null>(null);
@@ -161,7 +156,6 @@ const SailingScreenEnhanced: React.FC = () => {
   const [showSavedRoutesModal, setShowSavedRoutesModal] = useState(false);
 
   // ===== Sail Recommendation =====
-  const [sailRecommendation, setSailRecommendation] = useState<any>(null);
 
   // ===== Error Handling =====
   const [error, setErrorState] = useState<string | null>(null);
@@ -192,7 +186,18 @@ const SailingScreenEnhanced: React.FC = () => {
   // The simulated boat (demo) for Passage Auto Logging; real GPS fixes are published by tracking
   useEffect(() => {
     const p = simulationRunning ? simulatedWeather?.boatPosition : undefined;
-    if (p) publishPosition({ position: p, sogKts: null, headingDeg: simulatedWeather?.boatHeading ?? null, source: 'simulation', at: new Date() });
+    if (p) {
+      publishPosition({
+        position: p,
+        sogKts: null,
+        headingDeg: simulatedWeather?.boatHeading ?? null,
+        source: 'simulation',
+        at: new Date(),
+        cogDeg: simulatedWeather?.courseOverGround ?? null,
+        wind: simulatedWeather ? { speedKts: simulatedWeather.windSpeed, directionDeg: simulatedWeather.windDirection } : null,
+        waveHeight: simulatedWeather?.waveHeight ?? null,
+      });
+    }
   }, [simulationRunning, simulatedWeather]);
   // The device compass reads magnetic: the variation from Settings makes it true
   const magneticVariation = useMagneticVariation();
@@ -202,6 +207,14 @@ const SailingScreenEnhanced: React.FC = () => {
     gpsSpeedKts: gpsMotion.speedKts,
     compassHeading,
   });
+  // While tracking, the heading (GPS course, or the compass when slow) goes to Route Review &
+  // Edit's live wind rose (v3.1.4); published when it changes by a degree or more
+  const headingDeg = trackingRunning && boatHeadingReading ? Math.round(boatHeadingReading.heading) : null;
+  useEffect(() => {
+    if (headingDeg === null || !trackingPosition) return;
+    publishPosition({ position: trackingPosition, sogKts: gpsMotion.speedKts, headingDeg, source: 'gps', at: new Date() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [headingDeg, trackingPosition]);
   const trackingSubscriptionRef = useRef<any>(null);
 
   // ===== Storm Reroute State =====
@@ -761,9 +774,7 @@ const SailingScreenEnhanced: React.FC = () => {
       };
     }
 
-    // Set realistic wind conditions
-    setWindSpeed('15');
-    setTrueWindAngle('120');
+    // The simulated wind is shown live in Route → Route Review & Edit (v3.1.4)
     setSailingMode(SailingMode.MIXED);
 
     setPlannedRoute(simulationRoute);
@@ -773,7 +784,6 @@ const SailingScreenEnhanced: React.FC = () => {
       onWeatherUpdate: (weather: SimulatedWeather) => {
         setSimulatedWeather(weather);
         setSimulationHour(weather.hour);
-        setWindSpeed(weather.windSpeed.toString());
 
         // Update status with simulation time
         const day = Math.floor(weather.hour / 24) + 1;
@@ -1815,83 +1825,8 @@ const SailingScreenEnhanced: React.FC = () => {
             </View>
           ),
         },
-        {
-          key: 'conditions',
-          label: 'Conditions',
-          render: () => (
-            <View>
-      {/* ===== SECTION 6: CURRENT WIND & SAIL RECOMMENDATION ===== */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>💨 Current Sailing Conditions</Text>
-
-        <View style={styles.inputRow}>
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Wind Speed (kts)</Text>
-            <TextInput
-              style={styles.input}
-              value={windSpeed}
-              onChangeText={(text) => setWindSpeed(sanitizeNumericInput(text))}
-              keyboardType="numeric"
-            />
-          </View>
-
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>True Wind Angle (°)</Text>
-            <TextInput
-              style={styles.input}
-              value={trueWindAngle}
-              onChangeText={(text) => setTrueWindAngle(sanitizeNumericInput(text))}
-              keyboardType="numeric"
-            />
-          </View>
-        </View>
-
-        {sailRecommendation && (
-          <View style={styles.recommendationBox}>
-            <Text style={styles.recommendationTitle}>Recommended Sail Configuration:</Text>
-            <SailConfigDisplay
-              configuration={sailRecommendation.configuration}
-              expectedSpeed={sailRecommendation.expectedSpeed}
-              description={sailRecommendation.description}
-              reefingAdvice={sailRecommendation.reefingAdvice}
-            />
-          </View>
-        )}
-
-        {/* Wind rose (heading-up). Simulation: its wind, heading, COG, next waypoint and current.
-            Otherwise the wind speed and TWA typed above, on the compass/GPS heading. */}
-        {(() => {
-          const sim = simulationRunning ? simulatedWeather : null;
-          const boatPos = trackingRunning ? trackingPosition : sim?.boatPosition;
-          const wps = plannedRoute?.waypoints ?? [];
-          const next = wps[(sim?.currentWaypointIndex ?? 0) + 1];
-          const nextPos = next ? next.coordinates ?? { latitude: next.latitude, longitude: next.longitude } : undefined;
-          const bearing = boatPos && nextPos ? calculateBearing(boatPos, nextPos) : undefined;
-          const distance = boatPos && nextPos ? calculateDistance(boatPos, nextPos) : undefined;
-          return (
-            <SailingRose
-              trueWindAngle={parseFloat(trueWindAngle) || 90}
-              windDirection={sim?.windDirection}
-              windSpeed={sim?.windSpeed ?? (parseFloat(windSpeed) || 10)}
-              boatHeading={trackingRunning ? boatHeadingReading?.heading ?? 0 : sim?.boatHeading ?? 0}
-              cog={sim?.courseOverGround}
-              boatSpeed={sailRecommendation?.expectedSpeed}
-              bearingToWaypoint={bearing}
-              distanceToWaypoint={distance}
-              waypointName={next?.name}
-              current={next?.currentSpeed ? { set: next.currentDirection ?? 0, drift: next.currentSpeed } : undefined}
-              sailRecommendation={sailRecommendation}
-              waveHeight={sim?.waveHeight}
-              conditions={sim?.conditions}
-              isSimulation={simulationRunning}
-            />
-          );
-        })()}
-      </View>
-
-            </View>
-          ),
-        },
+        // v3.1.4: the Conditions view (wind inputs, recommended sails, wind rose) moved to
+        // Route → Route Review & Edit (SailingConditionsPanel)
         {
           key: 'map',
           label: 'Route Map',
