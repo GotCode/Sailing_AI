@@ -1,6 +1,7 @@
-// Sailing → Route Map, left side (v3.1.2): the planned conditions at the selected waypoint and
-// the wind rose for the boat sailing the passage there. Select a waypoint on the map, or step
-// through them with ◀ ▶.
+// Sailing → Route Map (v3.1.2): the planned conditions at the selected waypoint and the wind
+// rose for the boat sailing the passage there. Select a waypoint on the map, or step through
+// them with ◀ ▶. v3.1.4: `part` draws the rose (Route Map, left) or the details (right, above
+// the map) on their own.
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Waypoint } from '../types/sailing';
@@ -12,6 +13,8 @@ interface Props {
   waypoints: Waypoint[];
   selectedIndex: number;
   onSelect: (index: number) => void;
+  /** 'rose': the wind rose only; 'details': the conditions only; 'all' (default): both */
+  part?: 'all' | 'rose' | 'details';
 }
 
 function Row({ label, value }: { label: string; value: string }) {
@@ -23,12 +26,34 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default function WaypointConditionsPanel({ waypoints, selectedIndex, onSelect }: Props) {
+export default function WaypointConditionsPanel({ waypoints, selectedIndex, onSelect, part = 'all' }: Props) {
   const c = waypointConditions(waypoints, selectedIndex);
   if (!c) return null;
   const hasWind = c.windSpeed !== undefined && c.trueWindAngle !== undefined;
   const canPrev = c.index > 0;
   const canNext = c.index < waypoints.length - 1;
+
+  const rose = hasWind ? (
+    <SailingRose
+      trueWindAngle={c.trueWindAngle!}
+      windSpeed={c.windSpeed!}
+      boatHeading={c.heading}
+      windDirection={c.windDirection}
+      boatSpeed={c.speedKts}
+      // The plan's leg: course and speed over ground
+      cog={c.heading}
+      sog={c.speedKts}
+      bearingToWaypoint={c.bearingToNext}
+      distanceToWaypoint={c.distanceToNext}
+      waypointName={c.legTo}
+      current={c.current}
+      windHistory={c.windHistory}
+      waveHeight={c.waveHeight}
+    />
+  ) : null;
+  if (part === 'rose') {
+    return rose ? <View testID="waypoint-conditions-rose">{rose}</View> : null;
+  }
 
   return (
     <View style={styles.panel} testID="waypoint-conditions">
@@ -76,24 +101,7 @@ export default function WaypointConditionsPanel({ waypoints, selectedIndex, onSe
         </Text>
       ) : null}
 
-      {hasWind ? (
-        <SailingRose
-          trueWindAngle={c.trueWindAngle!}
-          windSpeed={c.windSpeed!}
-          boatHeading={c.heading}
-          windDirection={c.windDirection}
-          boatSpeed={c.speedKts}
-          // The plan's leg: course and speed over ground
-          cog={c.heading}
-          sog={c.speedKts}
-          bearingToWaypoint={c.bearingToNext}
-          distanceToWaypoint={c.distanceToNext}
-          waypointName={c.legTo}
-          current={c.current}
-          windHistory={c.windHistory}
-          waveHeight={c.waveHeight}
-        />
-      ) : null}
+      {part === 'all' ? rose : null}
     </View>
   );
 }

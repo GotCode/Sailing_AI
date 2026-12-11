@@ -131,3 +131,5 @@ Sailing Tab:
 ✅ Sailing tab Conditions view moved into Route Review & Edit (wind inputs, recommended sails, wind rose), live with GPS tracking and the simulation
 ✅ Add / Edit Waypoint: expected wind direction and speed, heading, true wind angle and recommended sails beside the form, and a wind rose for the waypoint; defaults (10 kt, 90° TWA) outside the current route (more than 20 nm)
 ✅ Waypoint buttons: ▲ Move Up, ▼ Move Down, ✏️ Edit, 🗑️ Remove
+✅ Wind rose: fields under the rose in two columns at half size; WATER renamed SPEED; bold degree numbers; red N
+✅ Route Map: wind rose on the left, Conditions above the map on the right

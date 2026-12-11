@@ -103,4 +103,26 @@ describe('v3.1.4 Route Review & Edit conditions', () => {
     expect(route).not.toMatch(/>[↑↓✎✕]<\/Text>/); // the old symbol-only buttons
     expect(route).toContain('accessibilityLabel="Remove this waypoint from the route"');
   });
+
+  it('AT-V314-12 wind rose: fields below in two columns at half size, SPEED (was WATER), bold degrees, red N; Route Map: rose left, Conditions above the map right', () => {
+    const rose = read('src/components/SailingRose.tsx');
+    expect(rose).toContain("label: 'SPEED'");
+    expect(rose).not.toContain("label: 'WATER'");
+    expect(rose).toContain("export const NORTH_COLOR = '#D32F2F'");
+    expect(rose).toContain("fontWeight=\"bold\" fill={d === 0 ? NORTH_COLOR : '#1A1A1A'}");
+    expect(rose).toContain("tileValue: { color: '#FFFFFF', fontSize: 13,"); // was 24
+    expect(rose).toContain('testID="rose-fields"');
+    expect(rose).not.toContain('wideRow'); // no side columns any more
+    expect(rose).toContain("gridCell: { width: '50%'");
+    const view = read('src/components/RouteMapView.tsx');
+    const roseAt = view.indexOf('part="rose"');
+    const detailsAt = view.indexOf('part="details"');
+    expect(roseAt).toBeGreaterThan(0);
+    expect(roseAt).toBeLessThan(view.indexOf('<View style={styles.mapSide}>')); // left
+    expect(detailsAt).toBeGreaterThan(view.indexOf('<View style={styles.mapSide}>')); // right, above the map
+    expect(detailsAt).toBeLessThan(view.indexOf('<GoogleRouteMap'));
+    // The same rose is used in Route Review & Edit and Add Waypoint
+    expect(read('src/components/SailingConditionsPanel.tsx')).toContain('<SailingRose');
+    expect(read('src/components/WaypointForecastCard.tsx')).toContain('<SailingRose');
+  });
 });

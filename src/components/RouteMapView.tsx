@@ -341,14 +341,20 @@ export default function RouteMapView({
         <Text style={styles.providerError}>Google Maps unavailable ({googleError}) - showing offline chart.</Text>
       )}
 
-      {/* Conditions at the selected waypoint (left) and the map (right); stacked on narrow screens */}
+      {/* v3.1.4: the wind rose at the selected waypoint (left); its conditions above the map
+          (right); stacked on narrow screens */}
       <View style={styles.mapRow}>
       {waypoints.length > 0 && (
         <View style={styles.conditionsSide}>
-          <WaypointConditionsPanel waypoints={waypoints} selectedIndex={selectedWaypoint} onSelect={setSelectedWaypoint} />
+          <WaypointConditionsPanel waypoints={waypoints} selectedIndex={selectedWaypoint} onSelect={setSelectedWaypoint} part="rose" />
         </View>
       )}
       <View style={styles.mapSide}>
+      {waypoints.length > 0 && (
+        <View style={styles.conditionsDetails}>
+          <WaypointConditionsPanel waypoints={waypoints} selectedIndex={selectedWaypoint} onSelect={setSelectedWaypoint} part="details" />
+        </View>
+      )}
       {/* Map */}
       {mapProvider === 'google' ? (
         <GoogleRouteMap
@@ -948,6 +954,9 @@ const styles = StyleSheet.create({
   mapSide: {
     flexGrow: 2,
     flexBasis: 320,
+  },
+  conditionsDetails: {
+    marginBottom: 8,
   },
   mapWrapper: {
     position: 'relative',
