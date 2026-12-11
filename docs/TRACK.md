@@ -9,7 +9,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | Area | Status |
 |---|---|
-| `main` | 3.1.3 (PR #33 merged `e6406d6`). PR #34 (3.1.4) ready to merge: CI passed 2026-12-11 05:06 on `18eab85` (front-end acceptance tests, backend build + acceptance tests, Docker images). Locally: front end 360 tests (345 passed, 5 known Windows-only failures: AT-CONFIG CRLF, PowerShell scripts), backend 190/190, type check 0 errors |
+| `main` | 3.1.3 (PR #33 merged `e6406d6`). PR #34 (3.1.4) ready to merge: CI passed 2026-12-11 05:36 on `162702d` (front-end acceptance tests, backend build + acceptance tests, Docker images). Locally: front end 359 tests (344 passed, 5 known Windows-only failures: AT-CONFIG CRLF, PowerShell scripts), backend 190/190, type check 0 errors |
 | Release download | Release `3.1.3` (tag on `e6406d6`), published 2026-12-09 07:16: `sailing-ai-3.1.3-setup-pack.zip` (244 MB) and its `.sha256`, attached by the *Release setup pack* workflow. Earlier: `2.9.0`, `2.7.0` |
 | Server passage agent | v3.1.3: each passage plan has a *Server agent: new NOAA forecast* checkbox; the server tracks from the plan's departure (new NOAA GRIB every 24 h). Needs the backend running and a signed-in account: without it the plan shows a red safety warning. Not yet tried against a deployed server |
 | Azure deploy | **Switched off** (repository variable `AZURE_DEPLOY` not set). The workflow passes on `main` (runs for `331169f`, `89e79eb`, `149e727`, `8dff1ec`, `ae9be42` and `cfbaab4`: install, build, tests and packaging pass; deploy skipped). To deploy: set the `AZURE_WEBAPP_PUBLISH_PROFILE` secret, set `AZURE_DEPLOY` to `true`, re-run the workflow (see `DEPLOYMENT.md`, Option A, step 4) |
@@ -58,7 +58,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | PR | Merged (UTC) | Branch | Title |
 |---|---|---|---|
-| #34 | **Ready to merge** (CI passed 2026-12-11 05:06 on `18eab85`) | `feature/v3.1.4` | v3.1.4: variation 0-180°, exports name Sailing AI, one-line departure/arrival, Lagoon 440 rose |
+| #34 | **Ready to merge** (CI passed 2026-12-11 05:36 on `162702d`) | `feature/v3.1.4` | v3.1.4: variation 0-180°, exports name Sailing AI, one-line departure/arrival, Lagoon 440 rose |
 | #33 | 2026-12-09 07:15 (`e6406d6`) | `docs/track-3.1.3` | Docs: TRACK.md for PRs #27 – #32 and release 3.1.3 |
 | #32 | 2026-12-09 07:10 (`1bd49d9`) | `feature/v3.1.3` | v3.1.3: Passage plan shown once; per-plan server NOAA tracking from departure |
 | #31 | 2026-12-09 06:10 (`4a9a7f7`) | `feature/v3.1.2` | v3.1.2: Route Map conditions, sail-steering wind rose; remove NWS warnings and extra buttons |
