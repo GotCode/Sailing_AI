@@ -1,5 +1,5 @@
-// Settings → Passage → "Magnetic variation setting" (v3.1.2): 0.0 to 5.0° East or West, in a
-// scroll edit box. Saved as soon as it changes. Used for the compass heading (magnetic → true)
+// Settings → Passage → "Magnetic variation setting" (v3.1.2): 0.0 to 180.0° East or West
+// (v3.1.4; was 0.0 to 5.0°), in a scroll edit box (scroll, ▲ ▼ or type the value). Saved as soon as it changes. Used for the compass heading (magnetic → true)
 // and for °M bearings in the wind rose.
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -81,8 +81,13 @@ export default function MagneticVariationGroup() {
           <Text style={styles.link}>Clear (use true bearings only)</Text>
         </TouchableOpacity>
       ) : null}
+      {v && v.degrees > 30 ? (
+        <Text style={styles.warn} testID="magnetic-variation-large">
+          ⚠ {v.degrees.toFixed(1)}° is a very large variation (found only near the magnetic poles): check it against the chart, as it turns every compass heading.
+        </Text>
+      ) : null}
       <Text style={styles.note}>
-        Read the variation for your sailing area from the chart's compass rose (and its yearly change). East: true = magnetic + variation. West: true = magnetic − variation.
+        Range 0.0–180.0°. Read the variation for your sailing area from the chart's compass rose (and its yearly change). East: true = magnetic + variation. West: true = magnetic − variation.
       </Text>
     </GroupBox>
   );
@@ -96,5 +101,6 @@ const styles = StyleSheet.create({
   dirTextOn: { color: '#FFF' },
   status: { fontSize: 12, color: '#333', marginTop: 8 },
   link: { fontSize: 12, color: '#0066CC', textDecorationLine: 'underline', marginTop: 4 },
+  warn: { fontSize: 12, color: '#E65100', fontWeight: '600', marginTop: 6 },
   note: { fontSize: 11, color: '#777', marginTop: 6, fontStyle: 'italic' },
 });

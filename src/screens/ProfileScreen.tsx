@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import SavedRoutesModal from '../components/SavedRoutesModal';
 import { APP_VERSION } from '../utils/appVersion';
+import { COPYRIGHT_TEXT } from '../data/disclaimer';
 import PasskeyManager from '../components/PasskeyManager';
 
 export default function ProfileScreen() {
@@ -165,8 +166,9 @@ export default function ProfileScreen() {
         <Text style={styles.footerText}>
           Sail with ❤️ for sailors
         </Text>
-        <Text style={styles.footerSubtext}>
-          © 2025 Sailing AI. All rights reserved.
+        {/* Same copyright as Settings → About (v3.1.4) */}
+        <Text style={styles.footerSubtext} testID="profile-copyright">
+          {COPYRIGHT_TEXT}
         </Text>
       </View>
     </ScrollView>

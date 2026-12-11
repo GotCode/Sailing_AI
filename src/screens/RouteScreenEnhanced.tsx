@@ -32,6 +32,10 @@ import { formatToDDM } from '../utils/coordinateParser';
 import { calculateDistance, calculateBearing } from '../utils/sailingCalculations';
 import { getReefingRecommendation } from '../data/lagoon440Polar';
 import { ROUTE_FORMAT_STORAGE, RouteFormat } from './SettingsScreen';
+import { departureArrivalLine } from '../utils/routeHeader';
+import SailingConditionsPanel from '../components/SailingConditionsPanel';
+import WaypointForecastCard from '../components/WaypointForecastCard';
+import { waypointPosition } from '../utils/waypointForecast';
 
 // Calculate route statistics from waypoints
 const calculateRouteStatistics = (route: Route | null) => {
@@ -713,7 +717,7 @@ const RouteScreenEnhanced: React.FC = () => {
           </View>
         )}
 
-        {/* Action buttons */}
+        {/* Action buttons: symbol and word on each (v3.1.4) */}
         <View style={styles.waypointActions}>
           <TouchableOpacity
             style={styles.actionButton}
@@ -721,7 +725,7 @@ const RouteScreenEnhanced: React.FC = () => {
             disabled={index === 0}
             accessibilityLabel="Move waypoint up in the route order"
           >
-            <Text style={[styles.actionButtonText, index === 0 && styles.actionButtonDisabled]}>↑</Text>
+            <Text style={[styles.actionButtonText, index === 0 && styles.actionButtonDisabled]} testID="waypoint-move-up">▲ Move Up</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -730,7 +734,7 @@ const RouteScreenEnhanced: React.FC = () => {
             disabled={index === currentRoute!.waypoints.length - 1}
             accessibilityLabel="Move waypoint down in the route order"
           >
-            <Text style={[styles.actionButtonText, index === currentRoute!.waypoints.length - 1 && styles.actionButtonDisabled]}>↓</Text>
+            <Text style={[styles.actionButtonText, index === currentRoute!.waypoints.length - 1 && styles.actionButtonDisabled]} testID="waypoint-move-down">▼ Move Down</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -738,15 +742,15 @@ const RouteScreenEnhanced: React.FC = () => {
             onPress={(e) => { e.stopPropagation(); openWaypointModal(item); }}
             accessibilityLabel="Edit this waypoint's details"
           >
-            <Text style={styles.actionButtonText}>✎</Text>
+            <Text style={[styles.actionButtonText, styles.editButtonText]} testID="waypoint-edit">✏️ Edit</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.actionButton, styles.deleteButton]}
             onPress={(e) => { e.stopPropagation(); deleteWaypoint(item.id); }}
-            accessibilityLabel="Delete this waypoint from the route"
+            accessibilityLabel="Remove this waypoint from the route"
           >
-            <Text style={styles.actionButtonText}>✕</Text>
+            <Text style={[styles.actionButtonText, styles.deleteButtonText]} testID="waypoint-remove">🗑️ Remove</Text>
           </TouchableOpacity>
         </View>
       </TouchableOpacity>
@@ -764,16 +768,15 @@ const RouteScreenEnhanced: React.FC = () => {
         <Text style={styles.headerSubtitle}>
           {currentRoute ? `Route: ${currentRoute.name}` : 'No active route'}
         </Text>
-        {currentRoute?.startDate && (
-          <Text style={styles.headerSubtitle}>
-            Departure: {new Date(currentRoute.startDate).toLocaleString()}
-          </Text>
-        )}
-        {currentRoute && currentRoute.waypoints && currentRoute.waypoints.length > 0 && currentRoute.waypoints[currentRoute.waypoints.length - 1].estimatedArrival && (
-          <Text style={styles.headerSubtitle}>
-            Arrival: {new Date(currentRoute.waypoints[currentRoute.waypoints.length - 1].estimatedArrival!).toLocaleString()}
-          </Text>
-        )}
+        {(() => {
+          // Departure and arrival on one line (v3.1.4)
+          const line = departureArrivalLine(currentRoute?.startDate, currentRoute?.waypoints?.[currentRoute.waypoints.length - 1]?.estimatedArrival);
+          return line ? (
+            <Text style={styles.headerSubtitle} testID="route-departure-arrival">
+              {line}
+            </Text>
+          ) : null;
+        })()}
       </View>
 
       {/* Route Statistics */}
@@ -842,13 +845,18 @@ const RouteScreenEnhanced: React.FC = () => {
           renderItem={renderWaypoint}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
+          // Sailing conditions and wind rose (moved from the Sailing tab, v3.1.4), above the waypoints
+          ListHeaderComponent={<SailingConditionsPanel route={currentRoute} />}
         />
       ) : (
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyIcon}>🗺️</Text>
-          <Text style={styles.emptyText}>No waypoints yet</Text>
-          <Text style={styles.emptySubtext}>Add waypoints or import a GPX file to get started</Text>
-        </View>
+        <ScrollView>
+          <SailingConditionsPanel route={currentRoute} />
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyIcon}>🗺️</Text>
+            <Text style={styles.emptyText}>No waypoints yet</Text>
+            <Text style={styles.emptySubtext}>Add waypoints or import a GPX file to get started</Text>
+          </View>
+        </ScrollView>
       )}
 
       {/* Waypoint Modal */}
@@ -860,6 +868,8 @@ const RouteScreenEnhanced: React.FC = () => {
             </Text>
 
             <ScrollView>
+              <View style={styles.modalColumns}>
+              <View style={styles.modalForm}>
               <View style={styles.formGroup}>
                 <Text style={styles.formLabel}>Name</Text>
                 <TextInput
@@ -924,6 +934,19 @@ const RouteScreenEnhanced: React.FC = () => {
                   ))}
                 </View>
               )}
+              </View>
+              {/* Expected wind, heading and sails at this waypoint (v3.1.4) */}
+              <WaypointForecastCard
+                waypoints={currentRoute?.waypoints ?? []}
+                latitude={waypointLat}
+                longitude={waypointLon}
+                previous={(() => {
+                  const wps = currentRoute?.waypoints ?? [];
+                  const i = editingWaypoint ? wps.findIndex((w) => w.id === editingWaypoint.id) : wps.length;
+                  return i > 0 ? waypointPosition(wps[i - 1]) : null;
+                })()}
+              />
+              </View>
             </ScrollView>
 
             <View style={styles.modalActions}>
@@ -1100,10 +1123,12 @@ const styles = StyleSheet.create({
   },
   waypointActions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   actionButton: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 100,
     backgroundColor: '#E3F2FD',
     padding: 10,
     borderRadius: 4,
@@ -1116,9 +1141,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFEBEE',
   },
   actionButtonText: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: 'bold',
     color: '#0066CC',
+  },
+  editButtonText: {
+    color: '#E65100',
+  },
+  deleteButtonText: {
+    color: '#C62828',
   },
   actionButtonDisabled: {
     color: '#CCC',
@@ -1149,6 +1180,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'flex-end',
   },
+  modalColumns: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' },
+  modalForm: { flexGrow: 1, flexShrink: 1, flexBasis: 260 },
   modalContent: {
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 20,

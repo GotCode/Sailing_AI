@@ -1,6 +1,6 @@
 /**
- * Magnetic variation (Settings → Passage → "Magnetic variation", v3.1.2): 0.0 to 5.0 degrees,
- * East or West. Used to
+ * Magnetic variation (Settings → Passage → "Magnetic variation", v3.1.2; range 0.0 to 180.0
+ * degrees since v3.1.4, for high latitudes), East or West. Used to
  *  - turn the device compass (magnetic) into a true heading, and
  *  - show bearings in the wind rose as magnetic (°M) or true (°T).
  * Kept on the device; until it is saved the app works in true bearings only.
@@ -11,11 +11,11 @@ import { clampStep } from '../utils/numberStep';
 
 export const MAGNETIC_VARIATION_STORAGE = 'magnetic_variation';
 export const VARIATION_MIN = 0;
-export const VARIATION_MAX = 5;
+export const VARIATION_MAX = 180;
 export const VARIATION_STEP = 0.1;
 
 export interface MagneticVariation {
-  /** 0.0 - 5.0 degrees */
+  /** 0.0 - 180.0 degrees */
   degrees: number;
   direction: 'E' | 'W';
 }

@@ -1,5 +1,6 @@
 // Wind rose (v3.1.2): a heading-up sailing instrument display, styled as a chartplotter sail
-// steering page. Data tiles sit either side of the rose (below it on narrow screens).
+// steering page. Data tiles sit below the rose in two columns, at half the old size (v3.1.4);
+// the degree numbers are bold and N is red.
 //
 //  - Heading: the boat points straight up; the compass ring turns under it and the heading is
 //    shown in the box at the top, referenced to True (T) or Magnetic (M) north.
@@ -14,8 +15,8 @@
 //  - COG: orange hourglass on the compass ring; waypoint bearing: yellow dot on the ring;
 //    tide: blue arrow at the centre with its drift in knots, pointing where it flows.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutChangeEvent, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Svg, { Circle, G, Line, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Svg, { Circle, G, Image as SvgImage, Line, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 import { SailRecommendation } from '../types/sailing';
 import { getOptimalAngles } from '../utils/sailingCalculations';
 import { useMagneticVariation } from '../services/magneticVariation';
@@ -74,12 +75,18 @@ const R_TRACK = 146; // outer grey track: A and T pointers, wind shift sectors
 const R_BEZEL = 126; // white numbered compass ring
 const R_INNER = 104; // light centre
 const HISTORY = 30;
-/** Catamaran outline (offsets from the centre, bow up): wide hulls, short bowsprit */
-const CAT = { hullOffset: 27, hullHalfWidth: 11, bow: -62, stern: 62, beam: -34, deck: -14, deckLength: 52, bowsprit: -68 };
+/**
+ * Catamaran (v3.1.4): the owner's Lagoon 440 deck plan picture, used as it is (cropped to the
+ * boat, transparent outside the hulls; assets/rose-catamaran.png, 396 x 678 px), bow up,
+ * centred on the rose. Its height matches the monohull's length.
+ */
+const CAT_IMAGE = require('../../assets/rose-catamaran.png');
+const CAT = { height: 132, aspect: 396 / 678 };
 /** Monohull outline (offsets from the centre, bow up) */
 const MONO = { halfBeam: 22, bow: -70, stern: 62, transomHalf: 15 };
 
-const WIDE = 600; // tiles beside the rose from this width
+/** The N on the compass ring */
+export const NORTH_COLOR = '#D32F2F';
 
 const COLORS = {
   port: '#E53935',
@@ -173,7 +180,6 @@ const SailingRose: React.FC<SailingRoseProps> = ({
   const variation = variationProp ?? savedVariation;
   // Magnetic once a variation is known (tap the badge for true)
   const [reference, setReference] = useState<'T' | 'M'>('M');
-  const [width, setWidth] = useState(0);
   const ref = variation === undefined ? 'T' : reference;
   const deg = (d: number) => String(inReference(d, ref, variation));
 
@@ -277,7 +283,7 @@ const SailingRose: React.FC<SailingRoseProps> = ({
               <Line x1={a.x} y1={a.y} x2={z.x} y2={z.y} stroke="#1A1A1A" strokeWidth={major ? 1.5 : 0.8} />
               {label ? (
                 <G rotation={b - heading} origin={`${l.x}, ${l.y}`}>
-                  <SvgText x={l.x} y={l.y + 3.5} fontSize={9} fontWeight={d === 0 ? 'bold' : 'normal'} fill="#1A1A1A" textAnchor="middle">
+                  <SvgText x={l.x} y={l.y + 3.5} fontSize={d === 0 ? 11 : 9} fontWeight="bold" fill={d === 0 ? NORTH_COLOR : '#1A1A1A'} textAnchor="middle">
                     {label}
                   </SvgText>
                 </G>
@@ -293,30 +299,16 @@ const SailingRose: React.FC<SailingRoseProps> = ({
 
         {/* Boat (Settings → Wind Rose Boat Shape), seen from above, bow up */}
         {boatShape === 'catamaran' ? (
-        // Catamaran: two hulls; the bowsprit on the centre line marks the heading
+        // Catamaran: the Lagoon 440 deck plan picture, bow up
         <G testID="rose-catamaran">
-          {[-1, 1].map((side) => {
-            const hx = C + side * CAT.hullOffset;
-            const w = CAT.hullHalfWidth;
-            return (
-              <Path
-                key={`hull${side}`}
-                d={`M ${hx} ${C + CAT.bow} Q ${hx + w} ${C + CAT.bow + 22} ${hx + w} ${C - 5} L ${hx + w - 1} ${C + CAT.stern} L ${hx - w + 1} ${C + CAT.stern} L ${hx - w} ${C - 5} Q ${hx - w} ${C + CAT.bow + 22} ${hx} ${C + CAT.bow} Z`}
-                fill="#E3E7EC"
-                stroke="#7A828C"
-                strokeWidth={1.5}
-              />
-            );
-          })}
-          {/* Trampoline between the forward beam and the bridge deck */}
-          <Rect x={C - CAT.hullOffset + CAT.hullHalfWidth} y={C + CAT.beam} width={2 * (CAT.hullOffset - CAT.hullHalfWidth)} height={CAT.deck - CAT.beam} fill="#CFD8DC" fillOpacity={0.6} stroke="#7A828C" strokeWidth={0.8} strokeDasharray="2,2" />
-          {/* Bridge deck and cabin */}
-          <Rect x={C - CAT.hullOffset + CAT.hullHalfWidth} y={C + CAT.deck} width={2 * (CAT.hullOffset - CAT.hullHalfWidth)} height={CAT.deckLength} rx={3} fill="#E3E7EC" stroke="#7A828C" strokeWidth={1.5} />
-          <Rect x={C - 9} y={C + CAT.deck + 4} width={18} height={CAT.deckLength - 14} rx={4} fill="#B0BEC5" />
-          {/* Forward beam and bowsprit on the centre line */}
-          <Line x1={C - CAT.hullOffset} y1={C + CAT.beam} x2={C + CAT.hullOffset} y2={C + CAT.beam} stroke="#7A828C" strokeWidth={2.5} />
-          <Line x1={C} y1={C + CAT.beam} x2={C} y2={C + CAT.bowsprit} stroke="#455A64" strokeWidth={3} strokeLinecap="round" />
-          <Circle cx={C} cy={C + CAT.bowsprit} r={2.5} fill="#455A64" />
+          <SvgImage
+            href={CAT_IMAGE}
+            x={C - (CAT.height * CAT.aspect) / 2}
+            y={C - CAT.height / 2}
+            width={CAT.height * CAT.aspect}
+            height={CAT.height}
+            preserveAspectRatio="xMidYMid meet"
+          />
         </G>
         ) : (
           // Monohull: pointed bow, transom stern, cabin, mast and cockpit on the centre line
@@ -389,7 +381,7 @@ const SailingRose: React.FC<SailingRoseProps> = ({
   );
 
   const left: TileData[] = [
-    { label: 'WATER', unit: 'kn', value: boatSpeed !== undefined ? boatSpeed.toFixed(1) : '—' },
+    { label: 'SPEED', unit: 'kn', value: boatSpeed !== undefined ? boatSpeed.toFixed(1) : '—' },
     { label: 'TWA', unit: '°', value: String(m.twaAbs), color: m.trueColor, small: `${m.tack === 'port' ? 'Port' : 'Stbd'} · ${pointOfSail(m.twaAbs)}` },
     {
       label: 'TARGET',
@@ -420,27 +412,17 @@ const SailingRose: React.FC<SailingRoseProps> = ({
     ...(sailName(sailRecommendation) ? [{ label: 'SAIL', value: sailName(sailRecommendation)!, small: `${sailRecommendation!.expectedSpeed.toFixed(1)} kn expected` }] : []),
   ];
 
-  const wide = width >= WIDE;
   return (
-    <View style={styles.container} testID="wind-rose" onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
-      {wide ? (
-        <View style={styles.wideRow}>
-          <View style={styles.column}>{left.map((t) => <Tile key={t.label} t={t} />)}</View>
-          {rose}
-          <View style={styles.column}>{right.map((t) => <Tile key={t.label} t={t} />)}</View>
-        </View>
-      ) : (
-        <>
-          {rose}
-          <View style={styles.grid}>
-            {[...left, ...right].map((t) => (
-              <View key={t.label} style={styles.gridCell}>
-                <Tile t={t} />
-              </View>
-            ))}
+    <View style={styles.container} testID="wind-rose">
+      {rose}
+      {/* Fields below the rose, two columns */}
+      <View style={styles.grid} testID="rose-fields">
+        {[...left, ...right].map((t) => (
+          <View key={t.label} style={styles.gridCell}>
+            <Tile t={t} />
           </View>
-        </>
-      )}
+        ))}
+      </View>
       <View style={styles.legend}>
         {[
           [ON_TARGET_COLOR, 'T on target'],
@@ -463,22 +445,21 @@ const SailingRose: React.FC<SailingRoseProps> = ({
 };
 
 const styles = StyleSheet.create({
-  container: { backgroundColor: '#111316', borderRadius: 8, padding: 8, marginTop: 12, borderWidth: 1, borderColor: '#E07B00' },
-  wideRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: 8 },
-  column: { width: 130, gap: 4 },
+  container: { backgroundColor: '#111316', borderRadius: 8, padding: 8, marginTop: 12, borderWidth: 1, borderColor: '#E07B00', width: '100%', maxWidth: 340, alignSelf: 'center' },
   roseBox: { alignSelf: 'center', alignItems: 'center' },
   refBadge: { position: 'absolute', top: 2, right: 0, paddingHorizontal: 4 },
   refText: { color: '#FFFFFF', fontWeight: 'bold', fontSize: 14 },
   varText: { color: '#CFD8DC', fontSize: 11, alignSelf: 'flex-start', marginTop: 2 },
   simText: { position: 'absolute', top: 4, left: 0, color: '#CE93D8', fontSize: 10, fontWeight: 'bold', letterSpacing: 1 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 6, marginHorizontal: -2 },
-  gridCell: { width: '50%', padding: 2 },
-  tile: { backgroundColor: '#1E2126', borderRadius: 4, paddingHorizontal: 8, paddingVertical: 4, borderWidth: 1, borderColor: '#2C3036' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 6, marginHorizontal: -1 },
+  gridCell: { width: '50%', padding: 1 },
+  // Half the v3.1.2 size (value 24 -> 13)
+  tile: { backgroundColor: '#1E2126', borderRadius: 3, paddingHorizontal: 5, paddingVertical: 2, borderWidth: 1, borderColor: '#2C3036' },
   tileHead: { flexDirection: 'row', justifyContent: 'space-between' },
-  tileLabel: { color: '#E0E0E0', fontSize: 10, fontWeight: 'bold' },
-  tileUnit: { color: '#9E9E9E', fontSize: 10 },
-  tileValue: { color: '#FFFFFF', fontSize: 24, fontWeight: 'bold', textAlign: 'right' },
-  tileSmall: { color: '#B0BEC5', fontSize: 10, textAlign: 'right' },
+  tileLabel: { color: '#E0E0E0', fontSize: 8, fontWeight: 'bold' },
+  tileUnit: { color: '#9E9E9E', fontSize: 8 },
+  tileValue: { color: '#FFFFFF', fontSize: 13, fontWeight: 'bold', textAlign: 'right' },
+  tileSmall: { color: '#B0BEC5', fontSize: 8, textAlign: 'right' },
   legend: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginTop: 8, gap: 8 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendColor: { width: 10, height: 10, borderRadius: 5 },
