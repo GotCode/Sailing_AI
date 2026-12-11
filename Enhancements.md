@@ -126,3 +126,4 @@ Sailing Tab:
 ✅ Export Route: GPX and KML files name the app ("Sailing AI" and its version) as their creator, not "Lagoon 440 Sailing App"
 ✅ Route Review & Edit: departure and arrival on one line
 ✅ Wind rose catamaran drawn as the Lagoon 440 outline in plain grey (hulls, foredeck, saloon, cockpit)
+✅ Profile tab: current copyright, the same as Settings → About
