@@ -1842,10 +1842,11 @@ const SailingScreenEnhanced: React.FC = () => {
       {/* ===== SECTION 7: ROUTE MAP VIEW ===== */}
       {plannedRoute && plannedRoute.waypoints.length >= 2 && (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Route Map</Text>
+          {/* The title is RouteMapView's one-line header (v3.1.4) */}
           <RouteMapView
             waypoints={plannedRoute.waypoints}
             routeName={plannedRoute.name}
+            sailingMode={plannedRoute.planning?.sailingMode ?? sailingMode}
             currentWaypointIndex={simulatedWeather?.currentWaypointIndex || 0}
             simulatedPosition={trackingRunning ? trackingPosition || undefined : simulatedWeather?.boatPosition}
             stormLocations={[

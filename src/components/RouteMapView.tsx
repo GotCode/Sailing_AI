@@ -23,7 +23,7 @@ import { Waypoint } from '../types/sailing';
 import GoogleRouteMap from './maps/GoogleRouteMap';
 import WaypointConditionsPanel from './WaypointConditionsPanel';
 import { isGoogleMapsAvailable } from '../config/maps';
-import { chartTransform, nextZoom, screenBearing } from '../utils/chartView';
+import { chartTransform, nextZoom, sailingModeLabel, screenBearing } from '../utils/chartView';
 import { waypointConditions } from '../utils/waypointConditions';
 
 type MapProvider = 'google' | 'chart';
@@ -31,6 +31,8 @@ type MapProvider = 'google' | 'chart';
 interface RouteMapViewProps {
   waypoints: Waypoint[];
   routeName: string;
+  /** The sailing mode the route was planned with (comfort, speed or mixed), shown in the title line */
+  sailingMode?: string;
   currentWaypointIndex?: number;
   simulatedPosition?: { latitude: number; longitude: number };
   stormLocations?: Array<{ lat: number; lon: number; type: 'storm' | 'squall' }>;
@@ -74,6 +76,7 @@ function getSimulatedDateTime(hour: number): { date: string; time: string } {
 export default function RouteMapView({
   waypoints,
   routeName,
+  sailingMode,
   currentWaypointIndex = 0,
   simulatedPosition,
   stormLocations = [],
@@ -288,10 +291,16 @@ export default function RouteMapView({
       {/* Header with simulation status */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <Text style={styles.title}>
-            Route: {formatCoord(waypoints[0].latitude, true)}, {formatCoord(waypoints[0].longitude, false)} → {formatCoord(waypoints[waypoints.length - 1].latitude, true)}, {formatCoord(waypoints[waypoints.length - 1].longitude, false)}
+          {/* One line (v3.1.4): Route Map - Route: from → to - N waypoints, <mode> sailing */}
+          <Text style={styles.titleLine} testID="route-map-title">
+            <Text style={styles.titleMap}>Route Map</Text>
+            <Text style={styles.title}>
+              {' - '}Route: {formatCoord(waypoints[0].latitude, true)}, {formatCoord(waypoints[0].longitude, false)} → {formatCoord(waypoints[waypoints.length - 1].latitude, true)}, {formatCoord(waypoints[waypoints.length - 1].longitude, false)}
+            </Text>
+            <Text style={styles.subtitle}>
+              {' - '}{waypoints.length} waypoints{sailingModeLabel(sailingMode) ? `, ${sailingModeLabel(sailingMode)} sailing` : ''}
+            </Text>
           </Text>
-          <Text style={styles.subtitle}>{waypoints.length} waypoints</Text>
         </View>
         {simulationRunning && (
           <View style={styles.simStatus}>
@@ -893,6 +902,14 @@ const styles = StyleSheet.create({
   },
   headerLeft: {
     flex: 1,
+  },
+  titleLine: {
+    flexWrap: 'wrap',
+  },
+  titleMap: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
   },
   title: {
     fontSize: 12,

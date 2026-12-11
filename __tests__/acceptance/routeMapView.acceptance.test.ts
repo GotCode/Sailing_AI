@@ -7,7 +7,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { chartTransform, nextZoom, screenBearing, ZOOM_STEPS } from '../../src/utils/chartView';
+import { chartTransform, nextZoom, sailingModeLabel, screenBearing, ZOOM_STEPS } from '../../src/utils/chartView';
 
 const read = (f: string) => fs.readFileSync(path.join(__dirname, '../..', f), 'utf8');
 const near = (a: { x: number; y: number }, b: { x: number; y: number }) => {
@@ -66,5 +66,21 @@ describe('Route Map chart view', () => {
     expect(heading).toBe(s.indexOf("{ title: 'Heading'", leg) + 2);
     expect(sog).toBeGreaterThan(heading);
     expect(s).not.toContain("title: 'SOG'");
+  });
+});
+
+describe('Route Map title line', () => {
+  it('AT-V314-32 one line: "Route Map - Route: from → to - N waypoints, <mode> sailing"', () => {
+    expect(sailingModeLabel('comfort')).toBe('Comfort');
+    expect(sailingModeLabel('speed')).toBe('Speed');
+    expect(sailingModeLabel('mixed')).toBe('Mixed');
+    expect(sailingModeLabel(undefined)).toBe('');
+    const view = read('src/components/RouteMapView.tsx');
+    expect(view).toContain('testID="route-map-title"');
+    expect(view).toContain("<Text style={styles.titleMap}>Route Map</Text>");
+    expect(view).toContain("{' - '}{waypoints.length} waypoints{sailingModeLabel(sailingMode) ? `, ${sailingModeLabel(sailingMode)} sailing` : ''}");
+    const screen = read('src/screens/SailingScreenEnhanced.tsx');
+    expect(screen).not.toContain('<Text style={styles.sectionTitle}>Route Map</Text>'); // not twice
+    expect(screen).toContain('sailingMode={plannedRoute.planning?.sailingMode ?? sailingMode}');
   });
 });

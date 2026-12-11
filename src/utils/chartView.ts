@@ -47,3 +47,10 @@ export function nextZoom(zoom: number, direction: 'in' | 'out'): number {
   if (direction === 'in') return ZOOM_STEPS.find((z) => z > zoom + 1e-6) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
   return [...ZOOM_STEPS].reverse().find((z) => z < zoom - 1e-6) ?? ZOOM_STEPS[0];
 }
+
+/** "comfort" → "Comfort" (the sailing mode in the title line) */
+export function sailingModeLabel(mode?: string): string {
+  if (!mode) return '';
+  const m = mode.trim().toLowerCase();
+  return m ? m.charAt(0).toUpperCase() + m.slice(1) : '';
+}
