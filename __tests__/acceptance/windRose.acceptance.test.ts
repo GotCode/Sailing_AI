@@ -216,30 +216,23 @@ describe('v3.1.2 magnetic variation, pointer letters and catamaran', () => {
     expect(rose).toContain("hasSpeed ? pointer(heading + m.awa, COLORS.apparent, 'A', 'apparent') : null");
   });
 
-  it('AT-V312-14 the boat is drawn as a catamaran with the bowsprit on the centre line', () => {
+  it('AT-V312-14 / AT-V314-04 the catamaran is the owner\'s Lagoon 440 deck plan picture, as it is, bow up', () => {
     const rose = read('src/components/SailingRose.tsx');
     expect(rose).toContain('testID="rose-catamaran"');
-    expect(rose).toContain('[-1, 1].map((side)'); // two hulls
-    expect(rose).toContain('x1={C} y1={C + CAT.beam} x2={C} y2={C + CAT.bowsprit}'); // bowsprit on the centre line
-    // v3.1.4: the Lagoon 440 deck plan; the centre line ahead of the forward beam marks the heading
-    const cat = rose.match(/const CAT = \{ halfBeam: (\d+), hullWidth: (\d+), bow: (-\d+), stern: (\d+), beam: (-\d+), [^}]*bowsprit: (-\d+) \}/)!;
-    const [, halfBeam, hullWidth, bow, stern, beam, bowsprit] = cat.map(Number);
-    const length = stern - bow;
-    expect(length).toBeGreaterThanOrEqual(120);
-    expect((2 * halfBeam) / length).toBeGreaterThan(0.5); // Lagoon 440: 7.7 m beam, 13.6 m long
-    expect((2 * halfBeam) / length).toBeLessThan(0.65);
-    expect(hullWidth / halfBeam).toBeGreaterThan(0.35); // wide hulls
-    expect(bowsprit).toBeLessThan(beam); // ahead of the forward beam
-    expect(bowsprit).toBeGreaterThan(bow); // not past the bows
-  });
-
-  it('AT-V314-04 the catamaran is the Lagoon 440 outline in plain grey: hulls, foredeck, saloon, cockpit', () => {
-    const rose = read('src/components/SailingRose.tsx');
-    expect(rose).toContain("const CAT_COLORS = { hull: '#E3E7EC', deck: '#EEF1F4', cabin: '#B0BEC5', line: '#7A828C', mark: '#455A64' };");
-    for (const part of ['CAT.saloon', 'CAT.cockpit', 'CAT.cockpitEnd', 'CAT.beam']) expect(rose).toContain(part);
-    // No coloured rooms: the same greys as the monohull
-    expect(rose).not.toMatch(/#9FD3DE|#5FB0C4|#C5E08A|#F6D27A/);
-    expect(rose).not.toContain('room(');
+    expect(rose).toContain("const CAT_IMAGE = require('../../assets/rose-catamaran.png');");
+    expect(rose).toMatch(/<SvgImage\s+href=\{CAT_IMAGE\}/);
+    expect(rose).toContain('preserveAspectRatio="xMidYMid meet"');
+    // The picture: cropped to the boat, Lagoon 440 proportions (7.7 m beam, 13.6 m long), transparent outside
+    const png = fs.readFileSync(path.join(__dirname, '../../assets/rose-catamaran.png'));
+    expect(png.slice(1, 4).toString()).toBe('PNG');
+    const width = png.readUInt32BE(16);
+    const height = png.readUInt32BE(20);
+    expect(width / height).toBeGreaterThan(0.5);
+    expect(width / height).toBeLessThan(0.65);
+    expect(png[25]).toBe(6); // colour type 6: RGBA (transparent background)
+    // Same length as the monohull, centred on the rose
+    expect(rose).toContain('const CAT = { height: 132, aspect: 396 / 678 };');
+    expect(rose).toContain('y={C - CAT.height / 2}');
   });
 
   it('AT-V312-15 Settings "Wind Rose Boat Shape": Monohull (default) or Catamaran, drawn accordingly', async () => {

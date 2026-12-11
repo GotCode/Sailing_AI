@@ -125,5 +125,5 @@ Sailing Tab:
 ✅ Magnetic variation range 0.0–180.0° East/West (was 0.0–5.0°), with a check-the-chart warning above 30°
 ✅ Export Route: GPX and KML files name the app ("Sailing AI" and its version) as their creator, not "Lagoon 440 Sailing App"
 ✅ Route Review & Edit: departure and arrival on one line
-✅ Wind rose catamaran drawn as the Lagoon 440 outline in plain grey (hulls, foredeck, saloon, cockpit)
+✅ Wind rose catamaran: the Lagoon 440 deck plan picture, used as it is
 ✅ Profile tab: current copyright, the same as Settings → About

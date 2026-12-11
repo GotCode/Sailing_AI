@@ -15,7 +15,7 @@
 //    tide: blue arrow at the centre with its drift in knots, pointing where it flows.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Svg, { Circle, G, Line, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Image as SvgImage, Line, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 import { SailRecommendation } from '../types/sailing';
 import { getOptimalAngles } from '../utils/sailingCalculations';
 import { useMagneticVariation } from '../services/magneticVariation';
@@ -75,13 +75,12 @@ const R_BEZEL = 126; // white numbered compass ring
 const R_INNER = 104; // light centre
 const HISTORY = 30;
 /**
- * Catamaran deck plan after the Lagoon 440 layout (offsets from the centre, bow up; v3.1.4):
- * beam about 0.58 of the length, hulls about 0.45 of the half beam wide with pointed bows and
- * square sterns, forward beam and foredeck, bridge-deck saloon, aft cockpit. Drawn as a plain
- * grey outline, like the monohull. The centre line ahead of the forward beam marks the heading.
+ * Catamaran (v3.1.4): the owner's Lagoon 440 deck plan picture, used as it is (cropped to the
+ * boat, transparent outside the hulls; assets/rose-catamaran.png, 396 x 678 px), bow up,
+ * centred on the rose. Its height matches the monohull's length.
  */
-const CAT = { halfBeam: 36, hullWidth: 16, bow: -62, stern: 62, beam: -28, saloon: -15, cockpit: 25, cockpitEnd: 47, bowsprit: -50 };
-const CAT_COLORS = { hull: '#E3E7EC', deck: '#EEF1F4', cabin: '#B0BEC5', line: '#7A828C', mark: '#455A64' };
+const CAT_IMAGE = require('../../assets/rose-catamaran.png');
+const CAT = { height: 132, aspect: 396 / 678 };
 /** Monohull outline (offsets from the centre, bow up) */
 const MONO = { halfBeam: 22, bow: -70, stern: 62, transomHalf: 15 };
 
@@ -299,42 +298,16 @@ const SailingRose: React.FC<SailingRoseProps> = ({
 
         {/* Boat (Settings → Wind Rose Boat Shape), seen from above, bow up */}
         {boatShape === 'catamaran' ? (
-        // Catamaran: Lagoon 440 outline in grey (hulls, foredeck, saloon, cockpit)
+        // Catamaran: the Lagoon 440 deck plan picture, bow up
         <G testID="rose-catamaran">
-          {(() => {
-            const inner = CAT.halfBeam - CAT.hullWidth; // inner side of each hull
-            const mid = CAT.halfBeam - CAT.hullWidth / 2; // hull centre line
-            const knuckle = CAT.bow + 37; // where the bow reaches full width
-            const L = CAT_COLORS.line;
-            return (
-              <>
-                {/* Foredeck and trampoline, bridge deck and cockpit between the hulls */}
-                <Rect x={C - inner} y={C + CAT.beam} width={2 * inner} height={CAT.saloon - CAT.beam} fill={CAT_COLORS.deck} stroke={L} strokeWidth={0.6} strokeDasharray="2,2" />
-                <Rect x={C - inner} y={C + CAT.saloon} width={2 * inner} height={CAT.cockpitEnd - CAT.saloon} fill={CAT_COLORS.deck} stroke={L} strokeWidth={1} />
-                <Rect x={C - inner + 5} y={C + CAT.saloon + 3} width={2 * inner - 10} height={CAT.cockpit - CAT.saloon - 5} rx={3} fill={CAT_COLORS.cabin} stroke={L} strokeWidth={0.8} />
-                <Line x1={C - inner} y1={C + CAT.cockpit} x2={C + inner} y2={C + CAT.cockpit} stroke={L} strokeWidth={0.8} />
-                {/* Hulls: pointed bows, square sterns */}
-                {[-1, 1].map((side) => {
-                  const o = C + side * CAT.halfBeam;
-                  const i = C + side * inner;
-                  const m = C + side * mid;
-                  return (
-                    <Path
-                      key={`hull${side}`}
-                      d={`M ${m} ${C + CAT.bow} Q ${o} ${C + CAT.bow + 12} ${o} ${C + knuckle} L ${o} ${C + CAT.stern} L ${i} ${C + CAT.stern} L ${i} ${C + knuckle} Q ${i} ${C + CAT.bow + 12} ${m} ${C + CAT.bow} Z`}
-                      fill={CAT_COLORS.hull}
-                      stroke={L}
-                      strokeWidth={1.4}
-                    />
-                  );
-                })}
-                {/* Forward beam, and the centre line ahead of it marking the heading */}
-                <Line x1={C - CAT.halfBeam + CAT.hullWidth} y1={C + CAT.beam} x2={C + CAT.halfBeam - CAT.hullWidth} y2={C + CAT.beam} stroke={L} strokeWidth={2.5} />
-                <Line x1={C} y1={C + CAT.beam} x2={C} y2={C + CAT.bowsprit} stroke={CAT_COLORS.mark} strokeWidth={2} strokeLinecap="round" />
-                <Circle cx={C} cy={C + CAT.bowsprit} r={2} fill={CAT_COLORS.mark} />
-              </>
-            );
-          })()}
+          <SvgImage
+            href={CAT_IMAGE}
+            x={C - (CAT.height * CAT.aspect) / 2}
+            y={C - CAT.height / 2}
+            width={CAT.height * CAT.aspect}
+            height={CAT.height}
+            preserveAspectRatio="xMidYMid meet"
+          />
         </G>
         ) : (
           // Monohull: pointed bow, transom stern, cabin, mast and cockpit on the centre line
