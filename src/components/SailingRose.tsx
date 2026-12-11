@@ -258,8 +258,9 @@ const SailingRose: React.FC<SailingRoseProps> = ({
   const wedge = (side: 'port' | 'starboard', color: string, key: string) => {
     const course = lay[side];
     const [lo, hi] = m.layLimits[side];
-    const a = pt(R_INNER - 2, course + Math.min(-2, ((lo - course + 540) % 360) - 180));
-    const b = pt(R_INNER - 2, course + Math.max(2, ((hi - course + 540) % 360) - 180));
+    // At least 3° either side, so the dashed line never lies on an edge
+    const a = pt(R_INNER - 2, course + Math.min(-3, ((lo - course + 540) % 360) - 180));
+    const b = pt(R_INNER - 2, course + Math.max(3, ((hi - course + 540) % 360) - 180));
     return (
       <Polygon key={key} testID={`rose-sector-${side}`} points={`${C},${C} ${a.x},${a.y} ${b.x},${b.y}`} fill={color} fillOpacity={0.45} />
     );

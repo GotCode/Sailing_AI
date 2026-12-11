@@ -229,9 +229,12 @@ export function windRoseModel(i: WindRoseInput) {
         rightKind: shiftKind(1, tack, status.mode === 'free' ? mode : status.mode),
       }
     : null;
-  // Layline limits: the laylines for the extremes of the recent wind (the wind shift pattern),
-  // as clockwise ranges [from, to] of course over ground
-  const lows = [i.twd, ...(range ? [range.mean + range.left, range.mean + range.right] : [])];
+  // Layline limits (B&G SailSteer): the laylines if the wind now backs or veers by the biggest
+  // recent shifts (measured from the mean of the history window), as clockwise ranges [from, to]
+  // of course over ground. Applied to the wind now, so the sector always surrounds the layline now
+  // (v3.1.4: measured from the mean itself, the layline now sat on an edge whenever the wind now
+  // was the most backed or veered of the window).
+  const lows = [i.twd, ...(range ? [i.twd + range.left, i.twd + range.right] : [])];
   const layAt = lows.map((w) => laylines(w, i.targets, mode, laySpeed, layCurrent));
   const limits = (side: 'port' | 'starboard'): [number, number] => {
     const ds = layAt.map((l) => diff(l[side], lay[side]));

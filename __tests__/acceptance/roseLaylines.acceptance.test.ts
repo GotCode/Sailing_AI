@@ -41,17 +41,26 @@ describe('Wind rose laylines', () => {
   });
 
   it('AT-V314-26 each sector runs from the layline at the biggest header to the one at the biggest lift, around the layline now', () => {
-    // Wind oscillating 350..015 (now 000)
+    // Wind oscillating 350..015 (now 000): mean 001, biggest shifts -11° / +14°
     const m = windRoseModel({ ...base, windHistory: [350, 0, 15, 5, 355], tideCorrection: false });
     for (const side of ['port', 'starboard'] as const) {
       const [lo, hi] = m.layLimits[side];
       const now = m.laylines[side];
-      expect(diff(now, lo)).toBeGreaterThanOrEqual(0); // the dashed line is inside the sector
-      expect(diff(hi, now)).toBeGreaterThanOrEqual(0);
-      expect(diff(hi, lo)).toBe(25); // the whole recent range of the wind: 350 → 015
+      expect(diff(now, lo)).toBeGreaterThan(0); // the dashed line is inside the sector
+      expect(diff(hi, now)).toBeGreaterThan(0);
+      expect(diff(hi, lo)).toBe(25); // the whole recent range of the wind: 25°
     }
-    expect(m.layLimits.starboard).toEqual([305, 330]); // 350-45 .. 015-45
-    expect(m.layLimits.port).toEqual([35, 60]);
+    expect(m.layLimits.starboard).toEqual([304, 329]); // (000-11)-45 .. (000+14)-45
+    expect(m.layLimits.port).toEqual([34, 59]);
+    // The wind now is the most veered of the window (steady veer 340 → 010): the layline now is
+    // still inside its sector, not on an edge
+    const veer = windRoseModel({ ...base, twd: 10, windHistory: [340, 350, 0, 10], tideCorrection: false });
+    for (const side of ['port', 'starboard'] as const) {
+      const [lo, hi] = veer.layLimits[side];
+      expect(diff(veer.laylines[side], lo)).toBeGreaterThanOrEqual(10);
+      expect(diff(hi, veer.laylines[side])).toBeGreaterThanOrEqual(10);
+    }
+    expect(read('src/components/SailingRose.tsx')).toContain('Math.min(-3,');
   });
 
   it('AT-V314-27 target TWA from the polar or manual angles; the wind history window in minutes', async () => {
