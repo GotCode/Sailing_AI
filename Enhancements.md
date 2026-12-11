@@ -134,3 +134,4 @@ Sailing Tab:
 ✅ Wind rose: fields under the rose in two columns at half size; WATER renamed SPEED; bold degree numbers; red N
 ✅ Route Map: wind rose on the left, Conditions above the map on the right
 ✅ Fix: Route Review & Edit wind rose sails the route's first leg when there is no live position (it pointed north, the reverse of a southbound route)
+✅ Departure and Arrive by: 📅 pops up a month calendar to pick the day (no past departure, no arrival before departure)
