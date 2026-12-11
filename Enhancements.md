@@ -136,3 +136,4 @@ Sailing Tab:
 ✅ Fix: Route Review & Edit wind rose sails the route's first leg when there is no live position (it pointed north, the reverse of a southbound route)
 ✅ Departure and Arrive by: 📅 pops up a month calendar to pick the day (no past departure, no arrival before departure)
 ✅ Wind rose: every field the same size in two columns; TIDE field with the tide speed at the waypoint; light orange tide arrow at the centre (direction and speed, B&G style); tide from the Open-Meteo marine API
+✅ Wind rose laylines (B&G SailSteer): dashed laylines on top of the boat, sectors from the biggest header to the biggest lift; Settings → Wind Rose Laylines: polar or manual target TWA, wind history window, tide correction

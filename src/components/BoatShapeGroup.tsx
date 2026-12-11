@@ -41,7 +41,7 @@ export default function BoatShapeGroup() {
           </TouchableOpacity>
         ))}
       </ButtonRow>
-      <Text style={styles.note}>The boat drawn at the centre of the wind rose (Sailing → Conditions and Route Map).</Text>
+      <Text style={styles.note}>The boat drawn at the centre of the wind rose (Sailing → Route Map, Route Review & Edit and Add Waypoint).</Text>
     </GroupBox>
   );
 }

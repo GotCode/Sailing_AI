@@ -103,6 +103,32 @@ export function courseWithCurrent(heading: number, boatSpeed: number, current?: 
 }
 
 /**
+ * The tide from the boat's motion (B&G tide correction): the ground track (COG, SOG) minus the
+ * motion through the water (heading, boat speed). null without all four, or below 0.05 kn.
+ */
+export function currentFromMotion(heading?: number, boatSpeed?: number, cog?: number, sog?: number): { set: number; drift: number } | null {
+  if (![heading, boatSpeed, cog, sog].every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
+  const x = sog! * Math.sin(rad(cog!)) - boatSpeed! * Math.sin(rad(heading!));
+  const y = sog! * Math.cos(rad(cog!)) - boatSpeed! * Math.cos(rad(heading!));
+  const drift = Math.sqrt(x * x + y * y);
+  if (drift < 0.05) return null;
+  return { set: Math.round(norm(deg(Math.atan2(x, y)))), drift: Math.round(drift * 10) / 10 };
+}
+
+/** A wind direction sample (time in ms) */
+export interface WindSample {
+  t: number;
+  twd: number;
+}
+
+/** Keep the samples within the window (minutes) before `now`, and add the latest */
+export function windWindow(samples: WindSample[], twd: number, now: number, minutes: number): WindSample[] {
+  const kept = samples.filter((s) => now - s.t <= minutes * 60000);
+  const last = kept[kept.length - 1];
+  return last && last.twd === twd ? kept : [...kept, { t: now, twd }];
+}
+
+/**
  * Laylines: the courses over ground on port and starboard tack (or gybe) at the target angle,
  * with the current. Port tack has the wind over the port side: heading = TWD + target;
  * starboard tack: heading = TWD - target.
@@ -165,6 +191,11 @@ export interface WindRoseInput {
   targets: WindTargets;
   /** Polar target boat speed at the upwind/downwind target, used for laylines without boatSpeed */
   targetSpeed?: number;
+  /**
+   * Tide correction (default on): the laylines are courses over ground with the tide (the given
+   * current, or the live COG/SOG against heading and boat speed). Off: headings, no tide.
+   */
+  tideCorrection?: boolean;
 }
 
 export const ON_TARGET_COLOR = '#2E7D32';
@@ -181,7 +212,9 @@ export function windRoseModel(i: WindRoseInput) {
   const status = targetStatus(twaAbs, i.targets, freeLeg);
   const mode = legMode(i.bearingToWaypoint ?? i.heading, i.twd);
   const laySpeed = i.boatSpeed ?? i.targetSpeed ?? speed;
-  const lay = laylines(i.twd, i.targets, mode, laySpeed, i.current);
+  const layCurrent =
+    i.tideCorrection === false ? undefined : i.current ?? currentFromMotion(i.heading, i.boatSpeed, i.cog, i.sog) ?? undefined;
+  const lay = laylines(i.twd, i.targets, mode, laySpeed, layCurrent);
   const layTimes =
     !freeLeg && i.bearingToWaypoint !== undefined && i.distanceToWaypoint !== undefined
       ? timeToLaylines(i.distanceToWaypoint, i.bearingToWaypoint, lay, laySpeed)
@@ -199,7 +232,7 @@ export function windRoseModel(i: WindRoseInput) {
   // Layline limits: the laylines for the extremes of the recent wind (the wind shift pattern),
   // as clockwise ranges [from, to] of course over ground
   const lows = [i.twd, ...(range ? [range.mean + range.left, range.mean + range.right] : [])];
-  const layAt = lows.map((w) => laylines(w, i.targets, mode, laySpeed, i.current));
+  const layAt = lows.map((w) => laylines(w, i.targets, mode, laySpeed, layCurrent));
   const limits = (side: 'port' | 'starboard'): [number, number] => {
     const ds = layAt.map((l) => diff(l[side], lay[side]));
     return [Math.round(norm(lay[side] + Math.min(...ds))), Math.round(norm(lay[side] + Math.max(...ds)))];
@@ -216,6 +249,8 @@ export function windRoseModel(i: WindRoseInput) {
     laylines: lay,
     layTimes,
     layLimits: { port: limits('port'), starboard: limits('starboard') },
+    /** The tide the laylines are corrected for (none when tide correction is off) */
+    layCurrent,
     cog,
     shifts,
   };
