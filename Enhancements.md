@@ -127,3 +127,4 @@ Sailing Tab:
 ✅ Route Review & Edit: departure and arrival on one line
 ✅ Wind rose catamaran: the Lagoon 440 deck plan picture, used as it is
 ✅ Profile tab: current copyright, the same as Settings → About
+✅ Sailing tab: Simulation button removed from the top (Route Map → Run Simulation remains)

@@ -1348,16 +1348,7 @@ const SailingScreenEnhanced: React.FC = () => {
             >
               <Text style={styles.exampleButtonText}>📘 Load Example: Copenhagen → Oslo</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              onPress={loadSimulationRoute}
-              style={[styles.simulationButton, simulationRunning && styles.simulationButtonRunning]}
-              accessibilityLabel={simulationRunning ? "Stop simulation" : "Start route simulation"}
-              accessibilityHint={simulationRunning ? "Stop the current route simulation" : "Start a route simulation with weather changes"}
-            >
-              <Text style={styles.simulationButtonText}>
-                {simulationRunning ? 'Stop Sim' : 'Simulation'}
-              </Text>
-            </TouchableOpacity>
+            {/* v3.1.4: no Simulation button here; run it from Route Map → Run Simulation */}
             <TouchableOpacity
               onPress={() => setShowSavedRoutesModal(true)}
               style={styles.loadButton}
@@ -2451,20 +2442,6 @@ const styles = StyleSheet.create({
   headerButtons: {
     flexDirection: 'row',
     gap: 8,
-  },
-  simulationButton: {
-    backgroundColor: '#9C27B0',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 4,
-  },
-  simulationButtonText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: 'bold',
-  },
-  simulationButtonRunning: {
-    backgroundColor: '#F44336',
   },
   simulationStatus: {
     backgroundColor: '#F5F5F5',

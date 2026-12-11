@@ -28,4 +28,13 @@ describe('v3.1.4 Route Review & Edit header and Profile copyright', () => {
     expect(profile).toContain('testID="profile-copyright"');
     expect(profile).not.toContain('© 2025 Sailing AI. All rights reserved.');
   });
+
+  it('AT-V314-06 the Sailing tab has no Simulation button at the top; the simulation runs from Route Map', () => {
+    const sailing = fs.readFileSync(path.join(__dirname, '../../src/screens/SailingScreenEnhanced.tsx'), 'utf8');
+    expect(sailing).not.toContain('accessibilityLabel={simulationRunning ? "Stop simulation" : "Start route simulation"}');
+    expect(sailing).not.toContain("'Stop Sim' : 'Simulation'");
+    expect(sailing).toContain('onStartSimulation={loadSimulationRoute}'); // still on Route Map
+    const map = fs.readFileSync(path.join(__dirname, '../../src/components/RouteMapView.tsx'), 'utf8');
+    expect(map).toContain('Run Simulation');
+  });
 });
