@@ -27,6 +27,9 @@ export interface WindForecast {
   direction: number; // degrees (alias for windDirection for compatibility)
   gustSpeed: number; // knots
   waveHeight: number; // meters
+  /** Tide / ocean current (v3.1.4, Open-Meteo marine): speed in knots, direction it flows towards */
+  currentSpeed?: number;
+  currentDirection?: number;
 }
 
 export interface SailConfiguration {

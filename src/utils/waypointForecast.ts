@@ -8,7 +8,7 @@
  * DEFAULT_WIND_KTS at DEFAULT_TWA, on the course from the previous waypoint.
  */
 import { GPSCoordinates, Waypoint } from '../types/sailing';
-import { calculateBearing } from './sailingCalculations';
+import { calculateBearing, calculateDistance } from './sailingCalculations';
 
 export const ROUTE_CORRIDOR_NM = 20;
 export const DEFAULT_WIND_KTS = 10;
@@ -49,6 +49,27 @@ export function nearestLeg(waypoints: Waypoint[], p: GPSCoordinates): NearestLeg
   return best;
 }
 
+export interface RouteLeg {
+  /** Course from the leg's start to its end (degrees true) */
+  course: number;
+  from: string;
+  to: string;
+  /** Nautical miles */
+  distance: number;
+}
+
+/**
+ * The route's first leg (Start to the next waypoint): its planned course over ground, or the
+ * rhumb line when the plan has none. null without a leg.
+ */
+export function firstLeg(waypoints: Waypoint[] | undefined): RouteLeg | null {
+  if (!waypoints || waypoints.length < 2) return null;
+  const a = waypoints[0];
+  const b = waypoints[1];
+  const course = Number.isFinite(b.cog as number) ? (b.cog as number) : calculateBearing(waypointPosition(a), waypointPosition(b));
+  return { course: Math.round(norm(course)), from: a.name, to: b.name, distance: calculateDistance(waypointPosition(a), waypointPosition(b)) };
+}
+
 export interface PointForecast {
   source: 'route' | 'default';
   windSpeed: number;
@@ -63,7 +84,12 @@ export interface PointForecast {
   legTo?: string;
   /** Distance from the route (nm); null when there is no route */
   offRouteNm: number | null;
+  /** Tide at the nearer waypoint of the leg (route only, when its forecast has one) */
+  tide?: { set: number; drift: number };
 }
+
+const tideOf = (w: Waypoint): { tide?: { set: number; drift: number } } =>
+  w.currentSpeed !== undefined ? { tide: { set: w.currentDirection ?? 0, drift: w.currentSpeed } } : {};
 
 const windOf = (w: Waypoint) => {
   const f: any = w.weatherForecast;
@@ -98,6 +124,7 @@ export function forecastAtPoint(waypoints: Waypoint[], p: GPSCoordinates, previo
         legFrom: from.name,
         legTo: to.name,
         offRouteNm: Math.round(leg.distanceNm * 10) / 10,
+        ...tideOf(leg.t < 0.5 ? from : to),
       };
     }
   }

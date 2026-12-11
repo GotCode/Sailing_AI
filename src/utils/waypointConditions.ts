@@ -37,7 +37,7 @@ export interface WaypointConditions {
   bearingToNext?: number;
   /** Distance to the next waypoint, nm (none at the last one) */
   distanceToNext?: number;
-  /** Tidal current on the leg: set (towards) and drift (kts) */
+  /** Tide at the waypoint: set (towards) and drift (kts) */
   current?: { set: number; drift: number };
   /** Forecast wind directions at the previous, this and the next waypoint: the planned shifts */
   windHistory: number[];
@@ -90,7 +90,8 @@ export function waypointConditions(waypoints: Waypoint[], index: number): Waypoi
     routingNote: legEnd.routingNote,
     bearingToNext: last ? undefined : Math.round(norm(calculateBearing(pos(wp), pos(legEnd)))),
     distanceToNext: last ? undefined : Math.round(calculateDistance(pos(wp), pos(legEnd)) * 100) / 100,
-    current: legEnd.currentSpeed ? { set: legEnd.currentDirection ?? 0, drift: legEnd.currentSpeed } : undefined,
+    // Tide at this waypoint, from its forecast (v3.1.4; 0 kn is slack water, not missing)
+    current: wp.currentSpeed !== undefined ? { set: wp.currentDirection ?? 0, drift: wp.currentSpeed } : undefined,
     windHistory,
   };
 }

@@ -610,6 +610,10 @@ function simulatePassage(config: RoutePlanningConfig, corridor: RouteCorridorWea
       usePreventer,
       preventerReason,
       weatherForecast: nearestWeather ? { ...nearestWeather, direction: nearestWeather.windDirection } : undefined,
+      // Tide / ocean current at the waypoint (v3.1.4) when the forecast has it
+      ...(nearestWeather?.currentSpeed !== undefined
+        ? { currentSpeed: nearestWeather.currentSpeed, currentDirection: nearestWeather.currentDirection ?? 0 }
+        : {}),
       forecastTime: nearestWeather ? new Date(nearestWeather.timestamp) : undefined,
       forecastBeyondRange: i > 0 && at?.beyondRange ? true : undefined,
       weatherSource: point?.source,

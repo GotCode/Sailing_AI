@@ -33,6 +33,8 @@ import { getWindyService } from '../services/windyService';
 import { planRoute, fetchRouteCorridorWeather, replanRouteForStorm } from '../services/routePlanningService';
 import ErrorPanel from '../components/ErrorPanel';
 import RouteMapView from '../components/RouteMapView';
+import CalendarPicker from '../components/CalendarPicker';
+import { parseYmd, toYmd, todayYmd, withDay } from '../utils/calendar';
 import SavedRoutesModal from '../components/SavedRoutesModal';
 import { deleteRoute as removeStoredRoute, onRoutesChanged } from '../services/routeStore';
 import { getActivePolar } from '../services/polarCloud';
@@ -226,10 +228,8 @@ const SailingScreenEnhanced: React.FC = () => {
   const [showStormAlert, setShowStormAlert] = useState(false);
 
   // ===== Date Picker State =====
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [pickerYear, setPickerYear] = useState(new Date().getFullYear());
-  const [pickerMonth, setPickerMonth] = useState(new Date().getMonth() + 1);
-  const [pickerDay, setPickerDay] = useState(new Date().getDate());
+  // Calendar picker (v3.1.4): which date it is open for
+  const [calendarFor, setCalendarFor] = useState<'departure' | 'arriveBy' | null>(null);
 
   // ===== Weather Alert State =====
   const [showWeatherAlert, setShowWeatherAlert] = useState(false);
@@ -1005,20 +1005,12 @@ const SailingScreenEnhanced: React.FC = () => {
     }
   };
 
-  // ===== Open Date Picker =====
-  const openDatePicker = () => {
-    const date = new Date(startDate);
-    setPickerYear(date.getFullYear());
-    setPickerMonth(date.getMonth() + 1);
-    setPickerDay(date.getDate());
-    setShowDatePicker(true);
-  };
-
-  // ===== Confirm Date Picker =====
-  const confirmDatePicker = () => {
-    const dateStr = `${pickerYear}-${pickerMonth.toString().padStart(2, '0')}-${pickerDay.toString().padStart(2, '0')}`;
-    setStartDate(dateStr);
-    setShowDatePicker(false);
+  // ===== Calendar picker (v3.1.4): tap a day to set it =====
+  const openDatePicker = () => setCalendarFor('departure');
+  const pickCalendarDay = (day: { year: number; month: number; day: number }) => {
+    if (calendarFor === 'departure') setStartDate(toYmd(day));
+    if (calendarFor === 'arriveBy') setArriveByInput(withDay(arriveByInput, day)); // keeps the time
+    setCalendarFor(null);
   };
 
   // ===== Fetch Weather for Route Corridor =====
@@ -1534,6 +1526,7 @@ const SailingScreenEnhanced: React.FC = () => {
                         style={styles.pickDateButton}
                         accessibilityLabel="Pick Date"
                         accessibilityHint="Open calendar to select the departure date"
+                        testID="pick-departure-date"
                       >
                         <Text style={styles.pickDateButtonText}>📅</Text>
                       </TouchableOpacity>
@@ -1551,6 +1544,15 @@ const SailingScreenEnhanced: React.FC = () => {
                         autoCapitalize="none"
                         accessibilityLabel="Arrive by, UTC date and time"
                       />
+                      <TouchableOpacity
+                        onPress={() => setCalendarFor('arriveBy')}
+                        style={styles.pickDateButton}
+                        accessibilityLabel="Pick Arrive by Date"
+                        accessibilityHint="Open calendar to select the arrival date; the time is kept"
+                        testID="pick-arrive-by-date"
+                      >
+                        <Text style={styles.pickDateButtonText}>📅</Text>
+                      </TouchableOpacity>
                       {arrivalRecommendation && arriveByInput !== arrivalRecommendation.arriveByText ? (
                         <TouchableOpacity
                           onPress={useRecommendedArriveBy}
@@ -1911,56 +1913,16 @@ const SailingScreenEnhanced: React.FC = () => {
         </View>
       </Modal>
 
-      {/* Date Picker Modal */}
-      <Modal
-        visible={showDatePicker}
-        animationType="slide"
-        onRequestClose={() => setShowDatePicker(false)}
-      >
-        <View style={styles.modalContainer}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Select Departure Date</Text>
-            <TouchableOpacity onPress={() => setShowDatePicker(false)}>
-              <Text style={styles.closeButton}>✕</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.datePickerContainer}>
-            <View style={styles.datePickerRow}>
-              <Text style={styles.datePickerLabel}>Year</Text>
-              <TouchableOpacity onPress={() => setPickerYear(pickerYear - 1)} style={styles.datePickerButton}>
-                <Text style={styles.datePickerButtonText}>-</Text>
-              </TouchableOpacity>
-              <Text style={styles.datePickerValue}>{pickerYear}</Text>
-              <TouchableOpacity onPress={() => setPickerYear(pickerYear + 1)} style={styles.datePickerButton}>
-                <Text style={styles.datePickerButtonText}>+</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={styles.datePickerRow}>
-              <Text style={styles.datePickerLabel}>Month</Text>
-              <TouchableOpacity onPress={() => setPickerMonth(Math.max(1, pickerMonth - 1))} style={styles.datePickerButton}>
-                <Text style={styles.datePickerButtonText}>-</Text>
-              </TouchableOpacity>
-              <Text style={styles.datePickerValue}>{pickerMonth.toString().padStart(2, '0')}</Text>
-              <TouchableOpacity onPress={() => setPickerMonth(Math.min(12, pickerMonth + 1))} style={styles.datePickerButton}>
-                <Text style={styles.datePickerButtonText}>+</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={styles.datePickerRow}>
-              <Text style={styles.datePickerLabel}>Day</Text>
-              <TouchableOpacity onPress={() => setPickerDay(Math.max(1, pickerDay - 1))} style={styles.datePickerButton}>
-                <Text style={styles.datePickerButtonText}>-</Text>
-              </TouchableOpacity>
-              <Text style={styles.datePickerValue}>{pickerDay.toString().padStart(2, '0')}</Text>
-              <TouchableOpacity onPress={() => setPickerDay(Math.min(31, pickerDay + 1))} style={styles.datePickerButton}>
-                <Text style={styles.datePickerButtonText}>+</Text>
-              </TouchableOpacity>
-            </View>
-            <TouchableOpacity onPress={confirmDatePicker} style={styles.confirmDateButton}>
-              <Text style={styles.confirmDateButtonText}>Confirm Date</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      {/* Calendar picker: Departure and Arrive by (v3.1.4) */}
+      <CalendarPicker
+        visible={calendarFor !== null}
+        title={calendarFor === 'arriveBy' ? 'Select Arrive by Date (UTC)' : 'Select Departure Date'}
+        value={calendarFor === 'arriveBy' ? parseYmd(arriveByInput) : parseYmd(startDate)}
+        // No departure in the past; no arrival before the departure
+        minDate={calendarFor === 'arriveBy' ? parseYmd(startDate) ?? todayYmd() : todayYmd()}
+        onPick={pickCalendarDay}
+        onClose={() => setCalendarFor(null)}
+      />
 
       {/* ===== WEATHER ALERT POPUP MODAL ===== */}
       <Modal
@@ -3219,53 +3181,6 @@ const styles = StyleSheet.create({
   pickDateButtonText: {
     color: '#FFFFFF',
     fontSize: 16,
-  },
-  datePickerContainer: {
-    padding: 20,
-    alignItems: 'center',
-  },
-  datePickerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 20,
-    width: '80%',
-    justifyContent: 'space-between',
-  },
-  datePickerLabel: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    width: 60,
-  },
-  datePickerButton: {
-    width: 40,
-    height: 40,
-    backgroundColor: '#FF9800',
-    borderRadius: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  datePickerButtonText: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
-  datePickerValue: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    minWidth: 50,
-    textAlign: 'center',
-  },
-  confirmDateButton: {
-    backgroundColor: '#0066CC',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 4,
-    marginTop: 20,
-  },
-  confirmDateButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: 'bold',
   },
 });
 

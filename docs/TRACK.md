@@ -3,13 +3,13 @@
 Progress of the Sailing AI (Lagoon 440) project: releases, pull requests, branches and open
 work. Dates are UTC, from GitHub (when a pull request was merged, or when a commit reached `main`).
 
-**Current release:** 3.1.3 on `main` (PR #33 merge `e6406d6`); GitHub release `3.1.3` (with the setup pack); **3.1.4 ready to merge** in PR #34 · **Last updated:** 2026-12-11 · [Session history](#session-history-chronological)
+**Current release:** 3.1.3 on `main` (PR #33 merge `e6406d6`); GitHub release `3.1.3` (with the setup pack); **3.1.4 on `main`** (PR #34 merge `0b65a3c`, not released yet); its fixes in PR #35 (ready to merge) · **Last updated:** 2026-12-11 · [Session history](#session-history-chronological)
 
 ## Current status
 
 | Area | Status |
 |---|---|
-| `main` | 3.1.3 (PR #33 merged `e6406d6`). PR #34 (3.1.4) ready to merge: CI passed 2026-12-11 06:22 on `5f9c21a` (front-end acceptance tests, backend build + acceptance tests, Docker images). Locally: front end 366 tests (351 passed, 5 known Windows-only failures: AT-CONFIG CRLF, PowerShell scripts), backend 190/190, type check 0 errors |
+| `main` | 3.1.4 (PR #34 merged 2026-12-11 06:26 as `0b65a3c`; no GitHub release yet: the owner said not now). PR #35 ready to merge: CI passed 2026-12-11 06:49 on `d743d40` (front-end acceptance tests, backend build + acceptance tests, Docker images). Locally: front end 377 tests (362 passed, 5 known Windows-only failures: AT-CONFIG CRLF, PowerShell scripts), backend 190/190, type check 0 errors |
 | Release download | Release `3.1.3` (tag on `e6406d6`), published 2026-12-09 07:16: `sailing-ai-3.1.3-setup-pack.zip` (244 MB) and its `.sha256`, attached by the *Release setup pack* workflow. Earlier: `2.9.0`, `2.7.0` |
 | Server passage agent | v3.1.3: each passage plan has a *Server agent: new NOAA forecast* checkbox; the server tracks from the plan's departure (new NOAA GRIB every 24 h). Needs the backend running and a signed-in account: without it the plan shows a red safety warning. Not yet tried against a deployed server |
 | Azure deploy | **Switched off** (repository variable `AZURE_DEPLOY` not set). The workflow passes on `main` (runs for `331169f`, `89e79eb`, `149e727`, `8dff1ec`, `ae9be42` and `cfbaab4`: install, build, tests and packaging pass; deploy skipped). To deploy: set the `AZURE_WEBAPP_PUBLISH_PROFILE` secret, set `AZURE_DEPLOY` to `true`, re-run the workflow (see `DEPLOYMENT.md`, Option A, step 4) |
@@ -34,7 +34,7 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 | 2.6.0 | 2026-12-04 | #12 | `claude/inspiring-goodall-lvfwa1` (work restored from `Claude-did-silly-work-and-forgot-real-stuff`) | All feature gaps (route sync, push tokens, profile sync, cloud polars, weather history, polar curves, compass, email alerts, arrival estimate), Mixed mode speed vs comfort, passkeys, Google Maps, installers (Docker, Linux/Windows services, web/mobile builds), CI workflow, `docs/` |
 | 2.6.0 | 2026-12-04 | #13 | `claude/inspiring-goodall-lvfwa1` | Deploy workflow startup failure fixed (`runner` context moved to the test step) |
 | 2.6.0 | 2026-12-04 | #14 | `claude/inspiring-goodall-lvfwa1` | Docs only: this tracker, session history, architecture diagram, deployment options |
-| 3.1.4 | 2026-12-11 | #34 (ready to merge) | `feature/v3.1.4` | Magnetic variation range 0.0–180.0° (warning above 30°); exported GPX/KML name "Sailing AI 3.1.4" as creator; Route Review & Edit shows departure and arrival on one line; wind rose catamaran is the owner's Lagoon 440 deck plan picture (`assets/rose-catamaran.png`); Profile tab shows the current copyright; Simulation button removed from the top of the Sailing tab; Sailing Conditions (wind inputs, recommended sails, wind rose) moved into Route Review & Edit, above the waypoints; Add / Edit Waypoint shows the expected wind, heading and sails (route forecast within 20 nm, defaults outside); waypoint buttons ▲ Move Up / ▼ Move Down / ✏️ Edit / 🗑️ Remove; wind rose fields under the rose at half size, WATER → SPEED, bold degrees, red N; Route Map: rose left, Conditions above the map right |
+| 3.1.4 | 2026-12-11 | #34 (merged `0b65a3c`), #35 (ready to merge); not released | `feature/v3.1.4`, `fix/route-rose-heading` | Magnetic variation range 0.0–180.0° (warning above 30°); exported GPX/KML name "Sailing AI 3.1.4" as creator; Route Review & Edit shows departure and arrival on one line; wind rose catamaran is the owner's Lagoon 440 deck plan picture (`assets/rose-catamaran.png`); Profile tab shows the current copyright; Simulation button removed from the top of the Sailing tab; Sailing Conditions (wind inputs, recommended sails, wind rose) moved into Route Review & Edit, above the waypoints; Add / Edit Waypoint shows the expected wind, heading and sails (route forecast within 20 nm, defaults outside); waypoint buttons ▲ Move Up / ▼ Move Down / ✏️ Edit / 🗑️ Remove; wind rose fields under the rose at half size, WATER → SPEED, bold degrees, red N; Route Map: rose left, Conditions above the map right |
 | — | 2026-12-09 | #33 | `docs/track-3.1.3` | Docs only: this tracker for PRs #27 – #32 and release 3.1.3 |
 | 3.1.3 | 2026-12-09 | #32 | `feature/v3.1.3` | Passage Plan shown once; per-plan *Server agent: new NOAA forecast* checkbox, server tracking starts at departure; red safety warning whenever the server is not tracking the passage (demo, no server, not signed in, unreachable); Passage Auto Logging asks for location at start and falls back to the last GPS fix or the Sailing tab GPS tracking |
 | 3.1.2 | 2026-12-09 | #31 | `feature/v3.1.2` | Route Map conditions panel on the left with the planned conditions of the selected waypoint; sail-steering wind rose (A/T pointers, laylines and shift sectors, COG, waypoint bearing, tide); magnetic variation and boat shape settings; NWS storm warnings, Compare Routes in Passage Plan and Save Route To Profile removed; *Passage Auto Logging* rename |
@@ -58,7 +58,8 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | PR | Merged (UTC) | Branch | Title |
 |---|---|---|---|
-| #34 | **Ready to merge** (CI passed 2026-12-11 06:22 on `5f9c21a`) | `feature/v3.1.4` | v3.1.4: variation 0-180°, exports name Sailing AI, one-line departure/arrival, Lagoon 440 rose, conditions and waypoint forecast in Route Review & Edit |
+| #35 | **Ready to merge** (CI passed 2026-12-11 06:49 on `d743d40`) | `fix/route-rose-heading` | fix(3.1.4): rose heading, calendar picker, equal rose fields and tide |
+| #34 | 2026-12-11 06:26 (`0b65a3c`) | `feature/v3.1.4` | v3.1.4: variation 0-180°, exports name Sailing AI, one-line departure/arrival, Lagoon 440 rose, conditions and waypoint forecast in Route Review & Edit |
 | #33 | 2026-12-09 07:15 (`e6406d6`) | `docs/track-3.1.3` | Docs: TRACK.md for PRs #27 – #32 and release 3.1.3 |
 | #32 | 2026-12-09 07:10 (`1bd49d9`) | `feature/v3.1.3` | v3.1.3: Passage plan shown once; per-plan server NOAA tracking from departure |
 | #31 | 2026-12-09 06:10 (`4a9a7f7`) | `feature/v3.1.2` | v3.1.2: Route Map conditions, sail-steering wind rose; remove NWS warnings and extra buttons |
@@ -96,10 +97,11 @@ work. Dates are UTC, from GitHub (when a pull request was merged, or when a comm
 
 | Branch | State (2026-12-11) | Notes |
 |---|---|---|
-| `main` | 3.1.3 | Default branch; every push builds and tests the backend, and deploys it to Azure when `AZURE_DEPLOY` is `true` |
+| `main` | 3.1.4 | Default branch; every push builds and tests the backend, and deploys it to Azure when `AZURE_DEPLOY` is `true` |
 | `claude/inspiring-goodall-lvfwa1` | Merged (through #22) | Used for 2.3.0 – 2.8.0, the deploy fix and the docs updates (PRs #8 – #10, #12 – #18, #20, #22); recreated from `main` after each merge |
 | `code4food/dazzling-shannon-upvcp6` | Merged (PR #25, `a306fd9`) | Used for 2.8.1 (PR #19, merged 22:17 as `9cb647c`: configuration review and its repository-side fixes, backups, log rotation, Android push setting) and 2.8.2 (PR #25, Windows script error messages); recreated from `main` at `9cb647c` after PR #19 merged |
-| `feature/v3.1.4` | PR #34 ready to merge | 3.1.4, from `main` at `e6406d6` |
+| `fix/route-rose-heading` | PR #35 ready to merge | 3.1.4 fixes, from `main` at `0b65a3c` |
+| `feature/v3.1.4` | Merged (PR #34, `0b65a3c`); not deleted yet (waiting for the owner's OK) | 3.1.4, from `main` at `e6406d6` |
 | `feature/v3.1.3`, `docs/track-3.1.3` | Merged (PRs #32, #33) and deleted | 3.1.3 and its tracker update |
 | `feature/v3.0-enhancements`, `feature/v3.1-enhancements`, `feature/v3.1.1`, `feature/v3.1.2` | Merged and deleted | 3.0.0 – 3.1.2 (PRs #28 – #31) |
 | `code4food/passage-planner-parity` | Merged (PR #27, `5219851`) | 2.9.0: PassagePlannerFinal comparison (G-20 – G-27, `docs/FEATURE_GAP_REVIEW.md` §7) and the Copenhagen → Oslo example route. Started from `9cb647c` (PR #19 merge); `main` (PR #25, `a306fd9`) merged in |
@@ -194,6 +196,7 @@ their commits and by the Claude Code session list; times are UTC. Sessions ran i
 | 2026-12-09 07:10 | Session 12 | **3.1.3** merged (PR #32, `1bd49d9`) after CI passed on `2bd5598`. **Decision (owner):** server tracking and monitoring matter for safety: a clear warning whenever the server is not tracking a passage. Release `3.1.3` published from `main` |
 | 2026-12-09 07:15 – 07:20 | Session 12 | PR #33 merged (`e6406d6`); **release `3.1.3`** published from `main` with the setup pack; branches `feature/v3.1.3` and `docs/track-3.1.3` deleted (owner's OK) |
 | 2026-12-09 – 12-11 | Session 12 | PR #34 (3.1.4). **Decisions (owner):** magnetic variation 0–180°; exports name the app ("Sailing AI"), not "Lagoon 440 Sailing App"; departure and arrival on one line; wind rose catamaran: first drawn from the owner's coloured Lagoon 440 plan, then a plain grey outline, finally the owner's black-and-white deck plan picture used as it is; Simulation button removed from the Sailing tab header; Sailing tab Conditions view moved into Route Review & Edit; waypoint forecast and wind rose in Add Waypoint (defaults outside the route); labelled waypoint buttons; wind rose restyle (half-size fields below, SPEED, bold degrees, red N) and Route Map layout from the owner's picture. Open: `app.json` display name is still "Lagoon 440 Sailing" |
+| 2026-12-11 06:26 – 06:38 | Session 12 | **3.1.4** merged (PR #34, `0b65a3c`) on the owner's OK; release `3.1.4`: owner said not now. PR #35: the owner reported the heading reversed going Oslo → Copenhagen. The route calculation was verified (about 166° south, 347° north); the Route Review & Edit wind rose pointed north (000°) without a live position and now sails the first leg. **Decisions (owner):** Departure (and Arrive by) open a calendar picker; wind rose fields all the same size in two columns, a TIDE field and a light orange tide arrow at the centre (B&G reference), with the tide from the Open-Meteo marine API |
 
 ### Before session tracking (2025-11 to 2026-04)
 

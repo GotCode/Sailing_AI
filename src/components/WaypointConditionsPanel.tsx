@@ -87,6 +87,7 @@ export default function WaypointConditionsPanel({ waypoints, selectedIndex, onSe
           <Row label="Wind" value={`${c.windSpeed!.toFixed(0)} kts from ${c.windDirection}°`} />
           {c.gustSpeed !== undefined ? <Row label="Gusts" value={`${c.gustSpeed.toFixed(0)} kts`} /> : null}
           {c.waveHeight !== undefined ? <Row label="Waves" value={`${c.waveHeight.toFixed(1)} m`} /> : null}
+          <Row label="Tide speed" value={c.current ? `${c.current.drift.toFixed(1)} kts towards ${Math.round(c.current.set)}°` : 'no tide data'} />
         </>
       ) : (
         <Text style={styles.noWind}>No forecast in the plan for this waypoint: fetch the weather and use Auto Create Passage Route.</Text>

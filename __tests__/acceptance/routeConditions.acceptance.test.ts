@@ -125,4 +125,35 @@ describe('v3.1.4 Route Review & Edit conditions', () => {
     expect(read('src/components/SailingConditionsPanel.tsx')).toContain('<SailingRose');
     expect(read('src/components/WaypointForecastCard.tsx')).toContain('<SailingRose');
   });
+
+  it('AT-V314-18 wind rose fields are all the same size in two columns, with TIDE always shown', () => {
+    const rose = read('src/components/SailingRose.tsx');
+    expect(rose).toContain("tile: { height: 46, justifyContent: 'space-between'");
+    expect(rose).toContain("{t.small || '\\u00A0'}"); // the second line is always there
+    expect(rose).toContain("gridCell: { width: '50%'");
+    expect(rose).toContain("label: 'TIDE', unit: 'kn', value: current!.drift.toFixed(1)");
+    expect(rose).toContain("label: 'TIDE', unit: 'kn', value: current ? '0.0' : '—'");
+    expect(rose).not.toContain("label: 'CURRENT'");
+  });
+
+  it('AT-V314-19 a light orange tide arrow at the centre, pointing where the tide flows', () => {
+    const rose = read('src/components/SailingRose.tsx');
+    expect(rose).toContain("current: '#FFB74D'");
+    expect(rose).toContain('Tide: set and drift at the centre, light orange');
+    expect(rose).toContain('const curEnd = showCurrent ? pt(curLen / 2, current!.set) : null;'); // head towards the set
+    expect(rose).toContain("[COLORS.current, 'Tide']");
+  });
+
+  it('AT-V314-20 the tide at a waypoint reaches the Add Waypoint card and the Route Map', () => {
+    const tidal = [
+      { ...wp('A', 55, 12, 10, 270), currentSpeed: 1.4, currentDirection: 200 },
+      { ...wp('B', 56, 12, 20, 350), currentSpeed: 0, currentDirection: 20 },
+    ] as Waypoint[];
+    expect(forecastAtPoint(tidal, { latitude: 55.2, longitude: 12 }).tide).toEqual({ set: 200, drift: 1.4 }); // nearer A
+    expect(forecastAtPoint(tidal, { latitude: 55.9, longitude: 12 }).tide).toEqual({ set: 20, drift: 0 }); // slack at B
+    expect(forecastAtPoint(route, { latitude: 55.5, longitude: 12 }).tide).toBeUndefined(); // no tide data
+    expect(read('src/components/WaypointForecastCard.tsx')).toContain('current={f.tide}');
+    expect(read('src/components/WaypointConditionsPanel.tsx')).toContain('<Row label="Tide speed"');
+    expect(read('src/utils/waypointConditions.ts')).toContain('current: wp.currentSpeed !== undefined');
+  });
 });

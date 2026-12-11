@@ -118,7 +118,7 @@ describe('v3.1.2 wind rose', () => {
 
   it('AT-ROSE-07 the rose draws every element, heading-up, from all its callers', () => {
     const rose = read('src/components/SailingRose.tsx');
-    for (const part of ['Heading box at the top', 'Compass ring (heading-up', 'True (T) and apparent (A) wind pointers', 'wind shift sectors around the true', 'Laylines: port tack red', 'Course over ground', 'Waypoint: yellow mark', 'Current: set and drift', 'rose-reference', "label: 'SPEED'", "label: 'TTW'", "label: 'DTW'", "label: 'WPT BRG'"]) {
+    for (const part of ['Heading box at the top', 'Compass ring (heading-up', 'True (T) and apparent (A) wind pointers', 'wind shift sectors around the true', 'Laylines: port tack red', 'Course over ground', 'Waypoint: yellow mark', 'Tide: set and drift at the centre', 'rose-reference', "label: 'SPEED'", "label: 'TTW'", "label: 'DTW'", "label: 'WPT BRG'"]) {
       expect(rose).toContain(part);
     }
     const panel = read('src/components/WaypointConditionsPanel.tsx');
