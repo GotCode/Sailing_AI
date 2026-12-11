@@ -10,6 +10,7 @@ import { recommendSailConfiguration } from '../utils/sailingCalculations';
 import { describeSails } from '../utils/catamaranView';
 import { DEFAULT_TWA, DEFAULT_WIND_KTS, forecastAtPoint, ROUTE_CORRIDOR_NM } from '../utils/waypointForecast';
 import { getActivePolar } from '../services/polarCloud';
+import SailingRose from './SailingRose';
 
 interface Props {
   /** The current route's waypoints (with their planned forecast) */
@@ -39,6 +40,7 @@ export default function WaypointForecastCard({ waypoints, latitude, longitude, p
   );
 
   return (
+    <>
     <View style={styles.card} testID="waypoint-forecast">
       <Text style={styles.title}>Expected at this waypoint</Text>
       {!f || !rec ? (
@@ -66,6 +68,20 @@ export default function WaypointForecastCard({ waypoints, latitude, longitude, p
         </>
       )}
     </View>
+    {/* Wind rose for the waypoint: full width, under the form and the card */}
+    {f && rec ? (
+      <View style={styles.rose} testID="waypoint-forecast-rose">
+        <SailingRose
+          trueWindAngle={Math.abs(f.twa)}
+          windDirection={f.windDirection}
+          windSpeed={f.windSpeed}
+          boatHeading={f.heading}
+          boatSpeed={rec.expectedSpeed}
+          sailRecommendation={rec}
+        />
+      </View>
+    ) : null}
+    </>
   );
 }
 
@@ -79,6 +95,7 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  rose: { flexBasis: '100%', marginTop: 4 },
   card: { flexGrow: 1, flexShrink: 1, flexBasis: 240, maxWidth: 400, backgroundColor: '#F4F8FC', borderRadius: 10, borderWidth: 1, borderColor: '#D6E4F0', padding: 12 },
   title: { fontSize: 15, fontWeight: 'bold', color: '#1F3A5F', marginBottom: 6 },
   source: { fontSize: 12, color: '#2E7D32', marginBottom: 8 },

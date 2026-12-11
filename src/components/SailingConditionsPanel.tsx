@@ -3,7 +3,7 @@
 // sails and the wind rose. While Realtime GPS Tracking or the simulation runs (Sailing tab), the
 // rose follows the boat: its heading, COG, the simulated wind, and the next waypoint of this route.
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import SailingRose from './SailingRose';
 import SailConfigDisplay from './SailConfigDisplay';
 import { Route, SailingMode } from '../types/sailing';
@@ -19,6 +19,7 @@ export const LIVE_MAX_AGE_MS = 60 * 1000;
 const numeric = (t: string) => t.replace(/[^0-9.]/g, '');
 
 export default function SailingConditionsPanel({ route }: { route: Route | null }) {
+  const [open, setOpen] = useState(true);
   const [windSpeed, setWindSpeed] = useState('10');
   const [trueWindAngle, setTrueWindAngle] = useState('90');
   const [polar, setPolar] = useState<PolarDiagram | undefined>(undefined);
@@ -58,7 +59,11 @@ export default function SailingConditionsPanel({ route }: { route: Route | null 
 
   return (
     <View style={styles.section} testID="sailing-conditions">
-      <Text style={styles.title}>💨 Sailing Conditions</Text>
+      <TouchableOpacity onPress={() => setOpen((o) => !o)} accessibilityRole="button" accessibilityLabel={open ? 'Hide sailing conditions and wind rose' : 'Show sailing conditions and wind rose'} testID="sailing-conditions-toggle">
+        <Text style={styles.title}>💨 Sailing Conditions & Wind Rose {open ? '▲' : '▼'}</Text>
+      </TouchableOpacity>
+      {open ? (
+      <>
       {live ? (
         <Text style={styles.live} testID="sailing-conditions-live">
           Live: {live.source === 'simulation' ? 'route simulation' : 'Realtime GPS Tracking'} (Sailing tab)
@@ -115,6 +120,8 @@ export default function SailingConditionsPanel({ route }: { route: Route | null 
         waveHeight={live?.waveHeight ?? undefined}
         isSimulation={live?.source === 'simulation'}
       />
+      </>
+      ) : null}
     </View>
   );
 }

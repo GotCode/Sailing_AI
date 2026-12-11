@@ -845,17 +845,17 @@ const RouteScreenEnhanced: React.FC = () => {
           renderItem={renderWaypoint}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
-          // Sailing conditions and wind rose (moved from the Sailing tab, v3.1.4)
-          ListFooterComponent={<SailingConditionsPanel route={currentRoute} />}
+          // Sailing conditions and wind rose (moved from the Sailing tab, v3.1.4), above the waypoints
+          ListHeaderComponent={<SailingConditionsPanel route={currentRoute} />}
         />
       ) : (
         <ScrollView>
+          <SailingConditionsPanel route={currentRoute} />
           <View style={styles.emptyState}>
             <Text style={styles.emptyIcon}>🗺️</Text>
             <Text style={styles.emptyText}>No waypoints yet</Text>
             <Text style={styles.emptySubtext}>Add waypoints or import a GPX file to get started</Text>
           </View>
-          <SailingConditionsPanel route={currentRoute} />
         </ScrollView>
       )}
 

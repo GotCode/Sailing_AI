@@ -69,6 +69,8 @@ describe('v3.1.4 Route Review & Edit conditions', () => {
     for (const label of ['Wind direction', 'Wind speed', 'Heading', 'True wind angle', 'Recommended sails']) expect(card).toContain(label);
     expect(card).toContain('recommendSailConfiguration(f.windSpeed, Math.abs(f.twa)');
     expect(card).toContain('Default: outside the current route');
+    expect(card).toContain('testID="waypoint-forecast-rose"'); // the wind rose for the waypoint
+    expect(card).toContain('boatHeading={f.heading}');
   });
 
   it('AT-V314-10 the Conditions view moved from the Sailing tab into Route Review & Edit, live with tracking and simulation', () => {
@@ -83,6 +85,7 @@ describe('v3.1.4 Route Review & Edit conditions', () => {
     expect(panel).toContain('True Wind Angle (°)');
     expect(panel).toContain('recommendSailConfiguration(tws'); // the recommendation is now worked out (it never showed before)
     expect(panel).toContain('<SailingRose');
+    expect(read('src/screens/RouteScreenEnhanced.tsx')).toContain('ListHeaderComponent={<SailingConditionsPanel'); // above the waypoints, not buried below them
     // Live data reaches the panel
     const seen: number[] = [];
     const off = subscribePosition((p) => seen.push(p.headingDeg ?? -1));

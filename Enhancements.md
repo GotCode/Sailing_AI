@@ -129,5 +129,5 @@ Sailing Tab:
 ✅ Profile tab: current copyright, the same as Settings → About
 ✅ Sailing tab: Simulation button removed from the top (Route Map → Run Simulation remains)
 ✅ Sailing tab Conditions view moved into Route Review & Edit (wind inputs, recommended sails, wind rose), live with GPS tracking and the simulation
-✅ Add / Edit Waypoint: expected wind direction and speed, heading, true wind angle and recommended sails beside the form; defaults (10 kt, 90° TWA) outside the current route (more than 20 nm)
+✅ Add / Edit Waypoint: expected wind direction and speed, heading, true wind angle and recommended sails beside the form, and a wind rose for the waypoint; defaults (10 kt, 90° TWA) outside the current route (more than 20 nm)
 ✅ Waypoint buttons: ▲ Move Up, ▼ Move Down, ✏️ Edit, 🗑️ Remove
