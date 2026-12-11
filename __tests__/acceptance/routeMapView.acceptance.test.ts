@@ -84,3 +84,17 @@ describe('Route Map title line', () => {
     expect(screen).toContain('sailingMode={plannedRoute.planning?.sailingMode ?? sailingMode}');
   });
 });
+
+describe('Edit Waypoint sail configuration', () => {
+  it('AT-V314-33 a drop-down instead of a list of every configuration', () => {
+    const src = read('src/components/DropdownSelect.tsx');
+    expect(src).toContain('export function dropdownLabel');
+    expect(src).toContain("accessibilityState={{ expanded: open }}");
+    expect(src).toContain('setOpen(false);'); // choosing closes the list
+    const screen = read('src/screens/RouteScreenEnhanced.tsx');
+    expect(screen).toContain("import DropdownSelect from '../components/DropdownSelect';");
+    expect(screen).toContain('testID="waypoint-sail-config"');
+    expect(screen).toContain('onChange={setSelectedSailConfig}');
+    expect(screen).not.toContain('{sailConfigurations.map((config) => ('); // no longer one row each
+  });
+});
