@@ -221,14 +221,26 @@ describe('v3.1.2 magnetic variation, pointer letters and catamaran', () => {
     expect(rose).toContain('testID="rose-catamaran"');
     expect(rose).toContain('[-1, 1].map((side)'); // two hulls
     expect(rose).toContain('x1={C} y1={C + CAT.beam} x2={C} y2={C + CAT.bowsprit}'); // bowsprit on the centre line
-    // Bigger hulls and a short bowsprit: just ahead of the bows, the forward-most point
-    const cat = rose.match(/const CAT = \{ hullOffset: (\d+), hullHalfWidth: (\d+), bow: (-\d+), stern: (\d+), beam: (-\d+), [^}]*bowsprit: (-\d+) \}/)!;
-    const [, , halfWidth, bow, stern, beam, bowsprit] = cat.map(Number);
-    expect(halfWidth).toBeGreaterThanOrEqual(10); // hulls were 7 wide (half)
-    expect(stern - bow).toBeGreaterThanOrEqual(120); // and 108 long
-    expect(bowsprit).toBeLessThan(bow); // ahead of the bows
-    expect(bow - bowsprit).toBeLessThanOrEqual(6); // short: it stuck out 14 before
-    expect(beam - bowsprit).toBeLessThan(38); // shorter from the beam too
+    // v3.1.4: the Lagoon 440 deck plan; the centre line ahead of the forward beam marks the heading
+    const cat = rose.match(/const CAT = \{ halfBeam: (\d+), hullWidth: (\d+), bow: (-\d+), stern: (\d+), beam: (-\d+), [^}]*bowsprit: (-\d+) \}/)!;
+    const [, halfBeam, hullWidth, bow, stern, beam, bowsprit] = cat.map(Number);
+    const length = stern - bow;
+    expect(length).toBeGreaterThanOrEqual(120);
+    expect((2 * halfBeam) / length).toBeGreaterThan(0.5); // Lagoon 440: 7.7 m beam, 13.6 m long
+    expect((2 * halfBeam) / length).toBeLessThan(0.65);
+    expect(hullWidth / halfBeam).toBeGreaterThan(0.35); // wide hulls
+    expect(bowsprit).toBeLessThan(beam); // ahead of the forward beam
+    expect(bowsprit).toBeGreaterThan(bow); // not past the bows
+  });
+
+  it('AT-V314-04 the catamaran is drawn after the Lagoon 440 deck plan: cabins, heads, saloon, foredeck, cockpit', () => {
+    const rose = read('src/components/SailingRose.tsx');
+    expect(rose).toContain("const CAT_COLORS = { hull: '#9FD3DE', cabin: '#5FB0C4', head: '#C5E08A', saloon: '#F6D27A'");
+    for (const part of ['CAT_COLORS.cabin', 'CAT_COLORS.head', 'CAT_COLORS.saloon', 'CAT_COLORS.deck', 'CAT.cockpit', 'CAT.saloon']) {
+      expect(rose).toContain(part);
+    }
+    expect(rose).toContain("room(`aft${side}`, side, 32, 56, CAT_COLORS.cabin)"); // aft cabins in both hulls
+    expect(rose).toContain("room(`fwd${side}`, side, -40, -30, CAT_COLORS.cabin)"); // forward cabins
   });
 
   it('AT-V312-15 Settings "Wind Rose Boat Shape": Monohull (default) or Catamaran, drawn accordingly', async () => {
