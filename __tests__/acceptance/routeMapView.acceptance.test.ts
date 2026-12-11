@@ -98,3 +98,40 @@ describe('Edit Waypoint sail configuration', () => {
     expect(screen).not.toContain('{sailConfigurations.map((config) => ('); // no longer one row each
   });
 });
+
+describe('Sail Plans: the Lagoon 440 drawing', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { profileSails, mainsailPath, headsailPath, RIG, PROFILE } = require('../../src/utils/sailProfile');
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { SAIL_PRESETS } = require('../../src/utils/catamaranView');
+  const nums = (d: string) => (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+  const ys = (d: string) => nums(d).filter((_, i) => i % 2 === 1);
+
+  it('AT-V314-34 the owner\'s drawing is the outline, with the chosen sails drawn on its rig', () => {
+    const png = fs.readFileSync(path.join(__dirname, '../../assets/lagoon440-profile.png'));
+    expect(png.readUInt32BE(16)).toBe(PROFILE.width); // PNG width / height
+    expect(png.readUInt32BE(20)).toBe(PROFILE.height);
+    const view = read('src/components/CatamaranSailView.tsx');
+    expect(view).toContain("require('../../assets/lagoon440-profile.png')");
+    expect(view).toContain('testID="sail-plan-outline"');
+    expect(view).not.toContain('projectFaces('); // no longer the 3D model
+    // Every preset draws its sails; spinnaker preset has the main down
+    const kinds = (id: string) => profileSails(SAIL_PRESETS.find((p: any) => p.id === id).config).map((s: any) => s.kind);
+    expect(kinds('full-main-genoa')).toEqual(['mainsail', 'headsail']);
+    expect(kinds('main-code0')).toEqual(['mainsail', 'codeZero']);
+    expect(kinds('main-gennaker')).toEqual(['mainsail', 'gennaker']);
+    expect(kinds('spinnaker')).toEqual(['spinnaker']);
+    expect(kinds('storm')).toEqual(['mainsail', 'stormJib']);
+  });
+
+  it('AT-V314-35 reefs lower the main head down the mast; a furled genoa is smaller', () => {
+    const heads = [0, 1, 2, 3].map((r) => ys(mainsailPath(r))[0]);
+    for (let i = 1; i < 4; i++) expect(heads[i]).toBeGreaterThan(heads[i - 1]); // lower each reef
+    expect(heads[0]).toBeLessThan(RIG.gooseneck[1]);
+    // Genoa head lower and clew nearer the tack when furled
+    const full = nums(headsailPath(0));
+    const furled = nums(headsailPath(2));
+    expect(furled[3]).toBeGreaterThan(full[3]); // head y
+    expect(furled[furled.length - 2]).toBeGreaterThan(full[full.length - 2]); // clew x nearer the bow
+  });
+});

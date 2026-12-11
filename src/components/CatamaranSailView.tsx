@@ -1,34 +1,20 @@
-// Lagoon 440 with its sails, seen from the port quarter at a high angle (v3.0 #10).
-// Pick any sail configuration used by the polar; the one recommended for the wind on the
-// Polar tab is marked.
-import React, { useMemo, useState } from 'react';
+// Lagoon 440 sail plan (v3.0 #10; v3.1.4: drawn on the owner's Lagoon 440 profile drawing, side
+// view, bow to the right). Pick any sail configuration used by the polar; the one recommended for
+// the wind on the Polar tab is marked.
+import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Svg, { Polygon, Polyline, Line, Text as SvgText } from 'react-native-svg';
+import Svg, { G, Image as SvgImage, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { SailConfiguration } from '../types/sailing';
-import {
-  buildCatamaran,
-  describeSails,
-  FaceKind,
-  matchPreset,
-  PORT_AFT_HIGH,
-  projectFaces,
-  SAIL_PRESETS,
-} from '../utils/catamaranView';
+import { describeSails, matchPreset, SAIL_PRESETS } from '../utils/catamaranView';
+import { PROFILE, PROFILE_VIEW, profileSails, ProfileSailKind, RIG } from '../utils/sailProfile';
 import { ButtonRow, GroupBox } from './InnerTabs';
 
-const FILL: Record<FaceKind, { fill: string; stroke: string; opacity?: number }> = {
-  water: { fill: '#D6EAF8', stroke: 'none' },
-  hull: { fill: '#F4F6F7', stroke: '#5D6D7E' },
-  'hull-side': { fill: '#FFFFFF', stroke: '#5D6D7E' },
-  deck: { fill: '#E5E8E8', stroke: '#7F8C8D' },
-  cabin: { fill: '#FDFEFE', stroke: '#5D6D7E' },
-  window: { fill: '#2C3E50', stroke: '#2C3E50' },
-  trampoline: { fill: '#566573', stroke: '#424949', opacity: 0.55 },
-  mast: { fill: 'none', stroke: '#34495E' },
-  stay: { fill: 'none', stroke: '#7F8C8D' },
-  boom: { fill: 'none', stroke: '#34495E' },
-  mainsail: { fill: '#FBFCFC', stroke: '#85929E', opacity: 0.95 },
-  headsail: { fill: '#F8F9F9', stroke: '#85929E', opacity: 0.95 },
+/** The owner's Lagoon 440 drawing: hull, cabin and hardtop (its own sails removed) */
+const PROFILE_IMAGE = require('../../assets/lagoon440-profile.png');
+
+const FILL: Record<ProfileSailKind, { fill: string; stroke: string; opacity?: number }> = {
+  mainsail: { fill: '#FBFCFC', stroke: '#5D6D7E', opacity: 0.95 },
+  headsail: { fill: '#E5E8E8', stroke: '#5D6D7E', opacity: 0.9 },
   stormJib: { fill: '#E67E22', stroke: '#A04000', opacity: 0.95 },
   codeZero: { fill: '#AED6F1', stroke: '#2874A6', opacity: 0.9 },
   gennaker: { fill: '#F5B041', stroke: '#B9770E', opacity: 0.9 },
@@ -42,8 +28,7 @@ interface Props {
   twa?: number;
 }
 
-const W = 340;
-const H = 320;
+const H = 360;
 
 export default function CatamaranSailView({ recommended, windSpeed, twa }: Props) {
   const recommendedPreset = recommended ? matchPreset(recommended) : null;
@@ -52,12 +37,10 @@ export default function CatamaranSailView({ recommended, windSpeed, twa }: Props
   const showingRecommended = selected === 'recommended' && recommended;
   const config = showingRecommended ? recommended! : preset.config;
 
-  // Sails eased further off the wind; port-quarter view shows them set to starboard
-  const sheet = twa === undefined ? 18 : Math.min(70, Math.max(10, (twa - 30) * 0.45));
-  const faces = useMemo(() => projectFaces(buildCatamaran(config, sheet), PORT_AFT_HIGH, W, H, 12), [config, sheet]);
+  const sails = profileSails(config);
 
   return (
-    <GroupBox title="Lagoon 440 sail plan · port quarter, high angle">
+    <GroupBox title="Lagoon 440 sail plan · side view">
       <ButtonRow>
         {recommended && !recommendedPreset ? (
           <TouchableOpacity
@@ -89,37 +72,26 @@ export default function CatamaranSailView({ recommended, windSpeed, twa }: Props
       </ButtonRow>
 
       <View style={styles.canvas} accessibilityLabel={`Drawing of the Lagoon 440 with ${describeSails(config)}`}>
-        <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`}>
-          {faces.map((f, i) => {
-            const style = FILL[f.kind];
-            const pts = f.points.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ');
-            if (f.line) {
-              return (
-                <Polyline
-                  key={i}
-                  points={pts}
-                  fill="none"
-                  stroke={style.stroke}
-                  strokeWidth={f.kind === 'mast' ? 2.8 : f.kind === 'boom' ? 2.2 : 0.9}
-                  strokeLinecap="round"
-                />
-              );
-            }
-            return (
-              <Polygon
-                key={i}
-                points={pts}
-                fill={style.fill}
-                fillOpacity={style.opacity ?? 1}
-                stroke={style.stroke}
-                strokeWidth={0.8}
-                strokeLinejoin="round"
-              />
-            );
-          })}
+        <Svg width="100%" height={H} viewBox={`0 0 ${PROFILE_VIEW.width} ${PROFILE_VIEW.height}`}>
+          {/* Sea */}
+          <Rect x={0} y={452} width={PROFILE_VIEW.width} height={PROFILE_VIEW.height - 452} fill="#D6EAF8" />
+          {/* The owner's Lagoon 440 drawing */}
+          <SvgImage href={PROFILE_IMAGE} x={0} y={0} width={PROFILE.width} height={PROFILE.height} testID="sail-plan-outline" />
+          {/* Rig on the drawing's positions */}
+          <Line x1={RIG.shroudTop[0]} y1={RIG.shroudTop[1]} x2={RIG.shroudFoot[0]} y2={RIG.shroudFoot[1]} stroke="#7F8C8D" strokeWidth={0.8} />
+          <Line x1={RIG.forestayTop[0]} y1={RIG.forestayTop[1]} x2={RIG.tack[0]} y2={RIG.tack[1]} stroke="#7F8C8D" strokeWidth={0.9} />
+          {/* Sails of the chosen configuration */}
+          <G testID="sail-plan-sails">
+            {sails.map((sl) => {
+              const st = FILL[sl.kind];
+              return <Path key={sl.kind} d={sl.d} fill={st.fill} fillOpacity={st.opacity ?? 1} stroke={st.stroke} strokeWidth={1} strokeLinejoin="round" testID={`sail-plan-${sl.kind}`} />;
+            })}
+          </G>
+          <Line x1={RIG.masthead[0]} y1={RIG.masthead[1]} x2={RIG.mastFoot[0]} y2={RIG.mastFoot[1]} stroke="#34495E" strokeWidth={2.6} strokeLinecap="round" />
+          <Line x1={RIG.gooseneck[0]} y1={RIG.gooseneck[1]} x2={RIG.boomEnd[0]} y2={RIG.boomEnd[1]} stroke="#34495E" strokeWidth={2.4} strokeLinecap="round" />
           {/* Bow direction hint */}
-          <Line x1={W - 70} y1={20} x2={W - 30} y2={12} stroke="#2E86C1" strokeWidth={1.5} />
-          <SvgText x={W - 72} y={34} fontSize={10} fill="#2E86C1">
+          <Line x1={PROFILE_VIEW.width - 52} y1={470} x2={PROFILE_VIEW.width - 12} y2={470} stroke="#2E86C1" strokeWidth={1.5} />
+          <SvgText x={PROFILE_VIEW.width - 52} y={464} fontSize={11} fill="#2E86C1">
             bow →
           </SvgText>
         </Svg>
