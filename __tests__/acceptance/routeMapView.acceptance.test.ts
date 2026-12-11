@@ -115,6 +115,7 @@ describe('Sail Plans: the Lagoon 440 drawing', () => {
     expect(view).toContain("require('../../assets/lagoon440-profile.png')");
     expect(view).toContain('testID="sail-plan-outline"');
     expect(view).not.toContain('projectFaces('); // no longer the 3D model
+    expect(read('src/screens/PolarScreen.tsx')).toContain("label: 'Sail Plans',"); // not "(3D)" any more
     // Every preset draws its sails; spinnaker preset has the main down
     const kinds = (id: string) => profileSails(SAIL_PRESETS.find((p: any) => p.id === id).config).map((s: any) => s.kind);
     expect(kinds('full-main-genoa')).toEqual(['mainsail', 'headsail']);
