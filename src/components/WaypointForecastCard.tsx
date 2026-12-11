@@ -55,6 +55,7 @@ export default function WaypointForecastCard({ waypoints, latitude, longitude, p
           <Row label="Wind direction" value={`${Math.round(f.windDirection)}°`} />
           <Row label="Wind speed" value={`${f.windSpeed.toFixed(1)} kt`} />
           <Row label="Heading" value={`${Math.round(f.heading)}°`} />
+          <Row label="Tide speed" value={f.tide ? `${f.tide.drift.toFixed(1)} kt towards ${Math.round(f.tide.set)}°` : 'no tide data'} />
           <Row label="True wind angle" value={`${Math.abs(Math.round(f.twa))}° ${f.twa < 0 ? 'port' : f.twa > 0 ? 'starboard' : ''}`.trim()} />
           <View style={styles.sails} testID="waypoint-forecast-sails">
             <Text style={styles.sailsLabel}>Recommended sails</Text>
@@ -78,6 +79,7 @@ export default function WaypointForecastCard({ waypoints, latitude, longitude, p
           boatHeading={f.heading}
           boatSpeed={rec.expectedSpeed}
           sailRecommendation={rec}
+          current={f.tide}
         />
       </View>
     ) : null}

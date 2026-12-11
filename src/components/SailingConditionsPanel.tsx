@@ -13,6 +13,10 @@ import { firstLeg, nearestLeg, waypointPosition } from '../utils/waypointForecas
 import { KnownPosition, latestPosition, subscribePosition } from '../services/positionBus';
 import { getActivePolar } from '../services/polarCloud';
 
+/** The tide at a waypoint (0 kn is slack water, not missing) */
+const tideAt = (w: { currentSpeed?: number; currentDirection?: number }) =>
+  w.currentSpeed !== undefined ? { set: w.currentDirection ?? 0, drift: w.currentSpeed } : undefined;
+
 /** A position older than this is not shown as live */
 export const LIVE_MAX_AGE_MS = 60 * 1000;
 
@@ -58,13 +62,13 @@ export default function SailingConditionsPanel({ route }: { route: Route | null 
     if (!live) {
       // Planning: the first leg's waypoint
       const w = route?.waypoints?.[1];
-      return planLeg && w ? { name: planLeg.to, bearing: planLeg.course, distance: planLeg.distance, current: w.currentSpeed ? { set: w.currentDirection ?? 0, drift: w.currentSpeed } : undefined } : null;
+      return planLeg && w ? { name: planLeg.to, bearing: planLeg.course, distance: planLeg.distance, current: tideAt(w) } : null;
     }
     if (!route?.waypoints?.length) return null;
     const leg = nearestLeg(route.waypoints, live.position);
     const w = leg ? route.waypoints[leg.index + 1] : route.waypoints[0];
     const p = waypointPosition(w);
-    return { name: w.name, bearing: calculateBearing(live.position, p), distance: calculateDistance(live.position, p), current: w.currentSpeed ? { set: w.currentDirection ?? 0, drift: w.currentSpeed } : undefined };
+    return { name: w.name, bearing: calculateBearing(live.position, p), distance: calculateDistance(live.position, p), current: tideAt(w) };
   }, [live, route, planLeg]);
 
   return (

@@ -59,12 +59,33 @@ export function forecastAt(series: WindForecast[] | undefined, time: Date): Fore
           direction: dir,
           gustSpeed: lerp(a.gustSpeed, b.gustSpeed),
           waveHeight: lerp(a.waveHeight, b.waveHeight),
+          ...interpolateCurrent(a, b, w),
         },
         beyondRange: false,
       };
     }
   }
   return { forecast: { ...last }, beyondRange: true };
+}
+
+/**
+ * Tide / ocean current between two steps (v3.1.4). Interpolated as a vector: a tidal stream
+ * that turns or reverses passes through slack water rather than swinging round at full speed.
+ * When only one step has a current, the nearer step's is used.
+ */
+export function interpolateCurrent(a: WindForecast, b: WindForecast, w: number): { currentSpeed?: number; currentDirection?: number } {
+  const has = (f: WindForecast) => typeof f.currentSpeed === 'number' && typeof f.currentDirection === 'number';
+  if (!has(a) && !has(b)) return {};
+  if (!has(a) || !has(b)) {
+    const f = has(a) ? (w < 0.5 ? a : null) : w >= 0.5 ? b : null;
+    return f ? { currentSpeed: f.currentSpeed, currentDirection: f.currentDirection } : {};
+  }
+  const rad = Math.PI / 180;
+  const x = (1 - w) * a.currentSpeed! * Math.sin(a.currentDirection! * rad) + w * b.currentSpeed! * Math.sin(b.currentDirection! * rad);
+  const y = (1 - w) * a.currentSpeed! * Math.cos(a.currentDirection! * rad) + w * b.currentSpeed! * Math.cos(b.currentDirection! * rad);
+  const speed = Math.round(Math.hypot(x, y) * 10) / 10;
+  const direction = speed === 0 ? a.currentDirection! : Math.round(((Math.atan2(x, y) / rad) % 360 + 360) % 360) % 360;
+  return { currentSpeed: speed, currentDirection: direction };
 }
 
 /** Wind speed (knots) and "from" direction from u/v components in m/s (meteorological convention). */

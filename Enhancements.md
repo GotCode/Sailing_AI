@@ -135,3 +135,4 @@ Sailing Tab:
 ✅ Route Map: wind rose on the left, Conditions above the map on the right
 ✅ Fix: Route Review & Edit wind rose sails the route's first leg when there is no live position (it pointed north, the reverse of a southbound route)
 ✅ Departure and Arrive by: 📅 pops up a month calendar to pick the day (no past departure, no arrival before departure)
+✅ Wind rose: every field the same size in two columns; TIDE field with the tide speed at the waypoint; light orange tide arrow at the centre (direction and speed, B&G style); tide from the Open-Meteo marine API

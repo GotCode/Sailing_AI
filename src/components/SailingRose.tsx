@@ -13,7 +13,8 @@
 //    laylines at the limits of the recent wind shifts; the dashed lines are the target-TWA
 //    laylines for the wind now (with the current).
 //  - COG: orange hourglass on the compass ring; waypoint bearing: yellow dot on the ring;
-//    tide: blue arrow at the centre with its drift in knots, pointing where it flows.
+//    tide: light orange arrow at the centre (v3.1.4, as on B&G displays), longer with more
+//    drift, pointing where it flows, with its speed in knots; the TIDE field shows it too.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Svg, { Circle, G, Image as SvgImage, Line, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
@@ -94,7 +95,7 @@ const COLORS = {
   apparent: '#1565C0',
   cog: '#FF8F00',
   waypoint: '#FDD835',
-  current: '#1E88E5',
+  current: '#FFB74D', // tide: light orange (v3.1.4)
   lift: '#43A047',
   header: '#E53935',
 };
@@ -141,13 +142,16 @@ function Tile({ t }: { t: TileData }) {
   return (
     <View style={styles.tile} testID={t.testID}>
       <View style={styles.tileHead}>
-        <Text style={styles.tileLabel}>{t.label}</Text>
+        <Text style={styles.tileLabel} numberOfLines={1}>{t.label}</Text>
         {t.unit ? <Text style={styles.tileUnit}>{t.unit}</Text> : null}
       </View>
       <Text style={[styles.tileValue, t.color ? { color: t.color } : null]} numberOfLines={1} adjustsFontSizeToFit>
         {t.value}
       </Text>
-      {t.small ? <Text style={styles.tileSmall}>{t.small}</Text> : null}
+      {/* The second line is always there so every field is the same size */}
+      <Text style={styles.tileSmall} numberOfLines={1}>
+        {t.small || '\u00A0'}
+      </Text>
     </View>
   );
 }
@@ -252,7 +256,7 @@ const SailingRose: React.FC<SailingRoseProps> = ({
   const cogMark = m.cog !== undefined ? pt((R_BEZEL + R_INNER) / 2, m.cog) : null;
   const wpt = bearingToWaypoint !== undefined ? pt((R_BEZEL + R_INNER) / 2, bearingToWaypoint) : null;
   const showCurrent = !!current && current.drift > 0.05;
-  const curLen = showCurrent ? Math.min(46, 20 + current!.drift * 10) : 0;
+  const curLen = showCurrent ? Math.min(60, 24 + current!.drift * 12) : 0;
   const curStart = showCurrent ? pt(curLen / 2, current!.set + 180) : null;
   const curEnd = showCurrent ? pt(curLen / 2, current!.set) : null;
 
@@ -327,12 +331,14 @@ const SailingRose: React.FC<SailingRoseProps> = ({
         )}
 
 
-        {/* Current: set and drift at the centre */}
+        {/* Tide: set and drift at the centre, light orange */}
         {curStart && curEnd ? (
           <G>
+            {/* Dark orange outline so it stands out on the boat picture */}
+            <Line x1={curStart.x} y1={curStart.y} x2={curEnd.x} y2={curEnd.y} stroke="#E65100" strokeWidth={9} />
             <Line x1={curStart.x} y1={curStart.y} x2={curEnd.x} y2={curEnd.y} stroke={COLORS.current} strokeWidth={7} />
-            <Polygon points={arrowHead(curStart.x, curStart.y, curEnd.x, curEnd.y, 14)} fill={COLORS.current} />
-            <SvgText x={C} y={C + 4} fontSize={11} fontWeight="bold" fill="#FFF" stroke="#0D47A1" strokeWidth={0.4} textAnchor="middle">
+            <Polygon points={arrowHead(curStart.x, curStart.y, curEnd.x, curEnd.y, 14)} fill={COLORS.current} stroke="#E65100" strokeWidth={1} />
+            <SvgText x={C} y={C + 4} fontSize={11} fontWeight="bold" fill="#4E2A00" textAnchor="middle">
               {current!.drift.toFixed(1)}
             </SvgText>
           </G>
@@ -406,7 +412,10 @@ const SailingRose: React.FC<SailingRoseProps> = ({
     ...(bearingToWaypoint !== undefined ? [{ label: 'WPT BRG', unit: `°${ref}`, value: deg(bearingToWaypoint), small: waypointName }] : []),
     { label: 'SOG', unit: 'kn', value: sog !== undefined ? sog.toFixed(1) : '—' },
     { label: 'COG', unit: `°${ref}`, value: m.cog !== undefined ? deg(m.cog) : '—' },
-    ...(showCurrent ? [{ label: 'CURRENT', unit: 'kn', value: current!.drift.toFixed(1), small: `set ${deg(current!.set)}°${ref}` }] : []),
+    // Tide speed at the waypoint: always shown (— when the forecast has none)
+    showCurrent
+      ? { label: 'TIDE', unit: 'kn', value: current!.drift.toFixed(1), small: `to ${deg(current!.set)}°${ref}`, color: COLORS.current, testID: 'rose-tide' }
+      : { label: 'TIDE', unit: 'kn', value: current ? '0.0' : '—', small: current ? 'slack' : 'no tide data', testID: 'rose-tide' },
     ...(m.shifts ? [{ label: 'SHIFTS', unit: '°', value: `${m.shifts.left}/+${m.shifts.right}`, small: `around ${deg(m.shifts.mean)}°${ref}`, testID: 'rose-shifts' }] : []),
     ...(waveHeight !== undefined ? [{ label: 'WAVES', unit: 'm', value: waveHeight.toFixed(1), small: conditions }] : []),
     ...(sailName(sailRecommendation) ? [{ label: 'SAIL', value: sailName(sailRecommendation)!, small: `${sailRecommendation!.expectedSpeed.toFixed(1)} kn expected` }] : []),
@@ -431,7 +440,7 @@ const SailingRose: React.FC<SailingRoseProps> = ({
           [COLORS.port, 'Port layline / header'],
           [COLORS.starboard, 'Stbd layline / lift'],
           [COLORS.waypoint, 'Waypoint'],
-          [COLORS.current, 'Current'],
+          [COLORS.current, 'Tide'],
           [COLORS.cog, 'COG'],
         ].map(([color, text]) => (
           <View key={text} style={styles.legendItem}>
@@ -454,7 +463,8 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 6, marginHorizontal: -1 },
   gridCell: { width: '50%', padding: 1 },
   // Half the v3.1.2 size (value 24 -> 13)
-  tile: { backgroundColor: '#1E2126', borderRadius: 3, paddingHorizontal: 5, paddingVertical: 2, borderWidth: 1, borderColor: '#2C3036' },
+  // Every field the same size (v3.1.4)
+  tile: { height: 46, justifyContent: 'space-between', backgroundColor: '#1E2126', borderRadius: 3, paddingHorizontal: 5, paddingVertical: 2, borderWidth: 1, borderColor: '#2C3036' },
   tileHead: { flexDirection: 'row', justifyContent: 'space-between' },
   tileLabel: { color: '#E0E0E0', fontSize: 8, fontWeight: 'bold' },
   tileUnit: { color: '#9E9E9E', fontSize: 8 },

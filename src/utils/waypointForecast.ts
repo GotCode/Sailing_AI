@@ -84,7 +84,12 @@ export interface PointForecast {
   legTo?: string;
   /** Distance from the route (nm); null when there is no route */
   offRouteNm: number | null;
+  /** Tide at the nearer waypoint of the leg (route only, when its forecast has one) */
+  tide?: { set: number; drift: number };
 }
+
+const tideOf = (w: Waypoint): { tide?: { set: number; drift: number } } =>
+  w.currentSpeed !== undefined ? { tide: { set: w.currentDirection ?? 0, drift: w.currentSpeed } } : {};
 
 const windOf = (w: Waypoint) => {
   const f: any = w.weatherForecast;
@@ -119,6 +124,7 @@ export function forecastAtPoint(waypoints: Waypoint[], p: GPSCoordinates, previo
         legFrom: from.name,
         legTo: to.name,
         offRouteNm: Math.round(leg.distanceNm * 10) / 10,
+        ...tideOf(leg.t < 0.5 ? from : to),
       };
     }
   }
