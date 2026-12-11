@@ -9,7 +9,7 @@ import SailConfigDisplay from './SailConfigDisplay';
 import { Route, SailingMode } from '../types/sailing';
 import { PolarDiagram } from '../types/polar';
 import { calculateBearing, calculateDistance, recommendSailConfiguration } from '../utils/sailingCalculations';
-import { nearestLeg, waypointPosition } from '../utils/waypointForecast';
+import { firstLeg, nearestLeg, waypointPosition } from '../utils/waypointForecast';
 import { KnownPosition, latestPosition, subscribePosition } from '../services/positionBus';
 import { getActivePolar } from '../services/polarCloud';
 
@@ -40,8 +40,13 @@ export default function SailingConditionsPanel({ route }: { route: Route | null 
 
   const tws = live?.wind?.speedKts ?? (parseFloat(windSpeed) || 10);
   const twa = parseFloat(trueWindAngle) || 90;
-  const heading = live?.headingDeg ?? 0;
+  // Without a live heading the boat sails the route's first leg (it pointed north, 000°, before:
+  // the reverse of a southbound route)
+  const planLeg = useMemo(() => firstLeg(route?.waypoints), [route]);
+  const heading = live?.headingDeg ?? planLeg?.course ?? 0;
   const angle = live?.wind ? Math.abs((((live.wind.directionDeg - heading) % 360) + 540) % 360 - 180) : twa;
+  // The entered wind angle is taken on starboard: the wind comes from heading + TWA
+  const windDirection = live?.wind?.directionDeg ?? (((heading + twa) % 360) + 360) % 360;
 
   const recommendation = useMemo(
     () => recommendSailConfiguration(tws, Math.min(180, Math.max(0, angle)), SailingMode.MIXED, polar, { waveHeight: live?.waveHeight ?? 0 }),
@@ -50,12 +55,17 @@ export default function SailingConditionsPanel({ route }: { route: Route | null 
 
   // The next waypoint of this route from the live position
   const next = useMemo(() => {
-    if (!live || !route?.waypoints?.length) return null;
+    if (!live) {
+      // Planning: the first leg's waypoint
+      const w = route?.waypoints?.[1];
+      return planLeg && w ? { name: planLeg.to, bearing: planLeg.course, distance: planLeg.distance, current: w.currentSpeed ? { set: w.currentDirection ?? 0, drift: w.currentSpeed } : undefined } : null;
+    }
+    if (!route?.waypoints?.length) return null;
     const leg = nearestLeg(route.waypoints, live.position);
     const w = leg ? route.waypoints[leg.index + 1] : route.waypoints[0];
     const p = waypointPosition(w);
     return { name: w.name, bearing: calculateBearing(live.position, p), distance: calculateDistance(live.position, p), current: w.currentSpeed ? { set: w.currentDirection ?? 0, drift: w.currentSpeed } : undefined };
-  }, [live, route]);
+  }, [live, route, planLeg]);
 
   return (
     <View style={styles.section} testID="sailing-conditions">
@@ -67,6 +77,10 @@ export default function SailingConditionsPanel({ route }: { route: Route | null 
       {live ? (
         <Text style={styles.live} testID="sailing-conditions-live">
           Live: {live.source === 'simulation' ? 'route simulation' : 'Realtime GPS Tracking'} (Sailing tab)
+        </Text>
+      ) : planLeg ? (
+        <Text style={styles.course} testID="sailing-conditions-course">
+          Heading {planLeg.course}°: the route's course {planLeg.from} → {planLeg.to}
         </Text>
       ) : null}
       <View style={styles.row}>
@@ -106,7 +120,7 @@ export default function SailingConditionsPanel({ route }: { route: Route | null 
 
       <SailingRose
         trueWindAngle={twa}
-        windDirection={live?.wind?.directionDeg}
+        windDirection={windDirection}
         windSpeed={tws}
         boatHeading={heading}
         cog={live?.cogDeg ?? undefined}
@@ -129,6 +143,7 @@ export default function SailingConditionsPanel({ route }: { route: Route | null 
 const styles = StyleSheet.create({
   section: { backgroundColor: '#FFFFFF', margin: 10, padding: 14, borderRadius: 10, borderWidth: 1, borderColor: '#E0E0E0' },
   title: { fontSize: 17, fontWeight: 'bold', color: '#1F3A5F', marginBottom: 8 },
+  course: { fontSize: 12, color: '#1F3A5F', fontWeight: '600', marginBottom: 6 },
   live: { fontSize: 12, color: '#2E7D32', fontWeight: '600', marginBottom: 6 },
   row: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' },
   group: { flex: 1, minWidth: 140 },

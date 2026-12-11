@@ -8,7 +8,7 @@
  * DEFAULT_WIND_KTS at DEFAULT_TWA, on the course from the previous waypoint.
  */
 import { GPSCoordinates, Waypoint } from '../types/sailing';
-import { calculateBearing } from './sailingCalculations';
+import { calculateBearing, calculateDistance } from './sailingCalculations';
 
 export const ROUTE_CORRIDOR_NM = 20;
 export const DEFAULT_WIND_KTS = 10;
@@ -47,6 +47,27 @@ export function nearestLeg(waypoints: Waypoint[], p: GPSCoordinates): NearestLeg
     if (!best || d < best.distanceNm) best = { index: i, t, distanceNm: d };
   }
   return best;
+}
+
+export interface RouteLeg {
+  /** Course from the leg's start to its end (degrees true) */
+  course: number;
+  from: string;
+  to: string;
+  /** Nautical miles */
+  distance: number;
+}
+
+/**
+ * The route's first leg (Start to the next waypoint): its planned course over ground, or the
+ * rhumb line when the plan has none. null without a leg.
+ */
+export function firstLeg(waypoints: Waypoint[] | undefined): RouteLeg | null {
+  if (!waypoints || waypoints.length < 2) return null;
+  const a = waypoints[0];
+  const b = waypoints[1];
+  const course = Number.isFinite(b.cog as number) ? (b.cog as number) : calculateBearing(waypointPosition(a), waypointPosition(b));
+  return { course: Math.round(norm(course)), from: a.name, to: b.name, distance: calculateDistance(waypointPosition(a), waypointPosition(b)) };
 }
 
 export interface PointForecast {
