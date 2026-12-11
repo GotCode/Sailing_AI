@@ -77,12 +77,11 @@ const HISTORY = 30;
 /**
  * Catamaran deck plan after the Lagoon 440 layout (offsets from the centre, bow up; v3.1.4):
  * beam about 0.58 of the length, hulls about 0.45 of the half beam wide with pointed bows and
- * square sterns, forward beam and foredeck, bridge-deck saloon, aft cockpit; cabins (blue),
- * heads (green) and saloon (yellow) coloured as on the builder's plan. The centre line ahead of
- * the forward beam marks the heading.
+ * square sterns, forward beam and foredeck, bridge-deck saloon, aft cockpit. Drawn as a plain
+ * grey outline, like the monohull. The centre line ahead of the forward beam marks the heading.
  */
 const CAT = { halfBeam: 36, hullWidth: 16, bow: -62, stern: 62, beam: -28, saloon: -15, cockpit: 25, cockpitEnd: 47, bowsprit: -50 };
-const CAT_COLORS = { hull: '#9FD3DE', cabin: '#5FB0C4', head: '#C5E08A', saloon: '#F6D27A', table: '#E0B24E', deck: '#FFFFFF', line: '#4F6D7A' };
+const CAT_COLORS = { hull: '#E3E7EC', deck: '#EEF1F4', cabin: '#B0BEC5', line: '#7A828C', mark: '#455A64' };
 /** Monohull outline (offsets from the centre, bow up) */
 const MONO = { halfBeam: 22, bow: -70, stern: 62, transomHalf: 15 };
 
@@ -300,48 +299,39 @@ const SailingRose: React.FC<SailingRoseProps> = ({
 
         {/* Boat (Settings → Wind Rose Boat Shape), seen from above, bow up */}
         {boatShape === 'catamaran' ? (
-        // Catamaran: deck plan of the Lagoon 440 (hulls, foredeck, saloon, cockpit)
+        // Catamaran: Lagoon 440 outline in grey (hulls, foredeck, saloon, cockpit)
         <G testID="rose-catamaran">
           {(() => {
             const inner = CAT.halfBeam - CAT.hullWidth; // inner side of each hull
             const mid = CAT.halfBeam - CAT.hullWidth / 2; // hull centre line
             const knuckle = CAT.bow + 37; // where the bow reaches full width
             const L = CAT_COLORS.line;
-            const room = (key: string, side: number, y1: number, y2: number, fill: string) => (
-              <Rect key={key} x={C + side * mid - CAT.hullWidth / 2 + 2} y={C + y1} width={CAT.hullWidth - 4} height={y2 - y1} rx={2} fill={fill} />
-            );
             return (
               <>
                 {/* Foredeck and trampoline, bridge deck and cockpit between the hulls */}
                 <Rect x={C - inner} y={C + CAT.beam} width={2 * inner} height={CAT.saloon - CAT.beam} fill={CAT_COLORS.deck} stroke={L} strokeWidth={0.6} strokeDasharray="2,2" />
                 <Rect x={C - inner} y={C + CAT.saloon} width={2 * inner} height={CAT.cockpitEnd - CAT.saloon} fill={CAT_COLORS.deck} stroke={L} strokeWidth={1} />
-                <Rect x={C - inner + 5} y={C + CAT.saloon + 3} width={2 * inner - 10} height={CAT.cockpit - CAT.saloon - 5} rx={3} fill={CAT_COLORS.saloon} stroke={L} strokeWidth={0.6} />
-                <Rect x={C - 8} y={C + CAT.saloon + 9} width={16} height={12} rx={2} fill={CAT_COLORS.table} />
-                <Rect x={C - 6} y={C + CAT.cockpit + 6} width={12} height={10} rx={2} fill="#CFD8DC" />
+                <Rect x={C - inner + 5} y={C + CAT.saloon + 3} width={2 * inner - 10} height={CAT.cockpit - CAT.saloon - 5} rx={3} fill={CAT_COLORS.cabin} stroke={L} strokeWidth={0.8} />
+                <Line x1={C - inner} y1={C + CAT.cockpit} x2={C + inner} y2={C + CAT.cockpit} stroke={L} strokeWidth={0.8} />
                 {/* Hulls: pointed bows, square sterns */}
                 {[-1, 1].map((side) => {
                   const o = C + side * CAT.halfBeam;
                   const i = C + side * inner;
                   const m = C + side * mid;
                   return (
-                    <G key={`hull${side}`}>
-                      <Path
-                        d={`M ${m} ${C + CAT.bow} Q ${o} ${C + CAT.bow + 12} ${o} ${C + knuckle} L ${o} ${C + CAT.stern} L ${i} ${C + CAT.stern} L ${i} ${C + knuckle} Q ${i} ${C + CAT.bow + 12} ${m} ${C + CAT.bow} Z`}
-                        fill={CAT_COLORS.hull}
-                        stroke={L}
-                        strokeWidth={1.4}
-                      />
-                      {room(`fwd${side}`, side, -40, -30, CAT_COLORS.cabin)}
-                      {side > 0 ? room('headS', side, -23, -11, CAT_COLORS.head) : room('midP', side, -23, -7, CAT_COLORS.cabin)}
-                      {side > 0 ? room('midS', side, -9, 10, CAT_COLORS.cabin) : room('headP', side, -5, 8, CAT_COLORS.head)}
-                      {room(`aft${side}`, side, 32, 56, CAT_COLORS.cabin)}
-                    </G>
+                    <Path
+                      key={`hull${side}`}
+                      d={`M ${m} ${C + CAT.bow} Q ${o} ${C + CAT.bow + 12} ${o} ${C + knuckle} L ${o} ${C + CAT.stern} L ${i} ${C + CAT.stern} L ${i} ${C + knuckle} Q ${i} ${C + CAT.bow + 12} ${m} ${C + CAT.bow} Z`}
+                      fill={CAT_COLORS.hull}
+                      stroke={L}
+                      strokeWidth={1.4}
+                    />
                   );
                 })}
                 {/* Forward beam, and the centre line ahead of it marking the heading */}
                 <Line x1={C - CAT.halfBeam + CAT.hullWidth} y1={C + CAT.beam} x2={C + CAT.halfBeam - CAT.hullWidth} y2={C + CAT.beam} stroke={L} strokeWidth={2.5} />
-                <Line x1={C} y1={C + CAT.beam} x2={C} y2={C + CAT.bowsprit} stroke={L} strokeWidth={2} strokeLinecap="round" />
-                <Circle cx={C} cy={C + CAT.bowsprit} r={2} fill={L} />
+                <Line x1={C} y1={C + CAT.beam} x2={C} y2={C + CAT.bowsprit} stroke={CAT_COLORS.mark} strokeWidth={2} strokeLinecap="round" />
+                <Circle cx={C} cy={C + CAT.bowsprit} r={2} fill={CAT_COLORS.mark} />
               </>
             );
           })()}

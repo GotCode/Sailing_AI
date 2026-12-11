@@ -233,14 +233,13 @@ describe('v3.1.2 magnetic variation, pointer letters and catamaran', () => {
     expect(bowsprit).toBeGreaterThan(bow); // not past the bows
   });
 
-  it('AT-V314-04 the catamaran is drawn after the Lagoon 440 deck plan: cabins, heads, saloon, foredeck, cockpit', () => {
+  it('AT-V314-04 the catamaran is the Lagoon 440 outline in plain grey: hulls, foredeck, saloon, cockpit', () => {
     const rose = read('src/components/SailingRose.tsx');
-    expect(rose).toContain("const CAT_COLORS = { hull: '#9FD3DE', cabin: '#5FB0C4', head: '#C5E08A', saloon: '#F6D27A'");
-    for (const part of ['CAT_COLORS.cabin', 'CAT_COLORS.head', 'CAT_COLORS.saloon', 'CAT_COLORS.deck', 'CAT.cockpit', 'CAT.saloon']) {
-      expect(rose).toContain(part);
-    }
-    expect(rose).toContain("room(`aft${side}`, side, 32, 56, CAT_COLORS.cabin)"); // aft cabins in both hulls
-    expect(rose).toContain("room(`fwd${side}`, side, -40, -30, CAT_COLORS.cabin)"); // forward cabins
+    expect(rose).toContain("const CAT_COLORS = { hull: '#E3E7EC', deck: '#EEF1F4', cabin: '#B0BEC5', line: '#7A828C', mark: '#455A64' };");
+    for (const part of ['CAT.saloon', 'CAT.cockpit', 'CAT.cockpitEnd', 'CAT.beam']) expect(rose).toContain(part);
+    // No coloured rooms: the same greys as the monohull
+    expect(rose).not.toMatch(/#9FD3DE|#5FB0C4|#C5E08A|#F6D27A/);
+    expect(rose).not.toContain('room(');
   });
 
   it('AT-V312-15 Settings "Wind Rose Boat Shape": Monohull (default) or Catamaran, drawn accordingly', async () => {
